@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError, useAction } from '@mish/api-client';
 import { joinGroup, type GroupJoinResult } from '@mish/api-client/courses';
@@ -10,6 +11,7 @@ import { TextField } from '@mish/ui/text-field';
 import { reloadCourseLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { unanswered } from '../common/unanswered';
+import { hrefs } from '../routes';
 import styles from './groups.module.css';
 
 /**
@@ -17,9 +19,10 @@ import styles from './groups.module.css';
  * gave is sent as typed (the server ignores case, spaces and hyphens). Wrong, off, expired: one text that tells nothing about the group
  * (JOIN_CODE_INVALID); after 10 failures an hour the server answers 429, shown with its own wait (TOO_MANY_ATTEMPTS),
  * from a minute up in whole minutes.
- * Joining gives membership only: what the group may read is the teacher's grant.
+ * Joining gives membership only: what the group may read is the teacher's grant. The result says whose group it is and
+ * links what that grant opened (#1057, CRS-047).
  */
-export default function JoinDialog({ onClose }: { onClose: () => void }) {
+export default function JoinDialog({ basePath, onClose }: { basePath: string; onClose: () => void }) {
   const { t } = useTranslation('groups');
   const problemText = useProblemText();
   const queryClient = useQueryClient();
@@ -91,8 +94,9 @@ export default function JoinDialog({ onClose }: { onClose: () => void }) {
       {joined ? (
         <div ref={resultRef} tabIndex={-1}>
           <Notification tone="success" title={t('join.done', { name: joined.name })}>
-            {t('join.doneText')}
+            {joined.ownerName ? t('join.teacher', { name: joined.ownerName }) : null}
           </Notification>
+          <Opened joined={joined} basePath={basePath} />
         </div>
       ) : (
         <form
@@ -127,5 +131,41 @@ export default function JoinDialog({ onClose }: { onClose: () => void }) {
         </form>
       )}
     </Dialog>
+  );
+}
+
+/** The chapters remote's base path (apps/shell/src/remotes.ts): the courses remote links to it by path. */
+const CHAPTERS = '/chapters';
+
+/** What the group opened to the student (CRS-047): each a link; nothing yet is said calmly. */
+function Opened({ joined, basePath }: { joined: GroupJoinResult; basePath: string }) {
+  const { t } = useTranslation('groups');
+  const lists = [
+    {
+      title: t('join.chapters'),
+      links: (joined.chapters ?? []).map((c) => ({ ...c, to: `${CHAPTERS}/${encodeURIComponent(c.id)}` })),
+    },
+    {
+      title: t('join.courses'),
+      links: (joined.courses ?? []).map((c) => ({ ...c, to: hrefs.detail(basePath, c.id) })),
+    },
+  ].filter((list) => list.links.length > 0);
+  if (lists.length === 0) return <p className={styles.openedLead}>{t('join.nothing')}</p>;
+  return (
+    <>
+      <p className={styles.openedLead}>{t('join.opened')}</p>
+      {lists.map((list) => (
+        <Fragment key={list.title}>
+          <h3 className={styles.openedTitle}>{list.title}</h3>
+          <ul className={styles.opened}>
+            {list.links.map((link) => (
+              <li key={link.id}>
+                <Link to={link.to}>{link.name}</Link>
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </>
   );
 }

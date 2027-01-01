@@ -16,6 +16,7 @@ import {
   type Ref,
 } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { isEmptyAnswer } from '@mish/quiz-core';
 import { ApiError } from '@mish/api-client';
 import { useAuth } from '@mish/auth';
 import { useWideLayout } from '@mish/remote-kit/scene-layout';
@@ -148,6 +149,16 @@ function StepNumbers({
   );
 }
 
+/** The index of the first question with no answer on the server or waiting in this browser; none: the summary's. */
+function firstUnanswered(attempt: Attempt, queued: QueuedAnswers | undefined): number {
+  const saved = new Map(attempt.savedAnswers.map((s) => [s.questionId, s.answer]));
+  const index = attempt.questions.findIndex((q) => {
+    const answer = queued?.[q.questionId]?.answer ?? saved.get(q.questionId);
+    return answer === undefined || isEmptyAnswer(answer);
+  });
+  return index < 0 ? attempt.questions.length : index;
+}
+
 export function AttemptView({
   Page,
   attempt: initial,
@@ -160,11 +171,13 @@ export function AttemptView({
   const { t } = useTranslation('quiz-player');
   const [attempt, setAttempt] = useState(initial);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  const [step, setStep] = useState(0);
+  // #1057: a quiz continued later opens at the first question without an answer, on the summary when all have one.
+  const [firstStep] = useState(() => firstUnanswered(initial, queued));
+  const [step, setStep] = useState(firstStep);
   const smallBar = useWideLayout(undefined, undefined, SMALL_BAR_QUERY);
   const lowWindow = useWideLayout(undefined, undefined, LOW_QUERY);
   /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
-  const stepRef = useRef(0);
+  const stepRef = useRef(firstStep);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
   // #385 D: also on the first render after "Pokračovat v kvízu".
   const focusStepRef = useRef(focusStep);

@@ -262,10 +262,14 @@
     "submit": "Join",
     "pending": "Joining",
     "done": "Joined the group {name}",
-    "doneText": "The courses your teacher granted to this group are in Courses, the chapters among the chapters.",
     "toCourses": "Go to courses",
     "another": "Join with another code",
-    "unknown": "We could not tell whether you have joined the group. The server did not answer. Send the same code again: if you have joined already, it is only confirmed. If the code is refused, ask your teacher whether you are in the group."
+    "unknown": "We could not tell whether you have joined the group. The server did not answer. Send the same code again: if you have joined already, it is only confirmed. If the code is refused, ask your teacher whether you are in the group.",
+    "teacher": "Teacher: {name}",
+    "opened": "The group has opened for you:",
+    "chapters": "Chapters",
+    "courses": "Courses",
+    "nothing": "The group has not opened any chapter or course for you yet. Once your teacher shares something, you will find it in Courses and among the chapters."
   },
   "left": {
     "notCreated": "The group was not created",

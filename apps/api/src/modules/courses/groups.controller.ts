@@ -32,6 +32,7 @@ import {
   type JoinCodeState,
   type OwnerChange,
 } from './group';
+import { CoursesService, type GroupOpening } from './courses.service';
 import { GroupLoader } from './group.loader';
 import { GroupsService } from './groups.service';
 
@@ -53,7 +54,10 @@ const groupOf = (resource: ResourceFacts) => resource.entity as GroupDocument;
  */
 @Controller('groups')
 export class GroupsController {
-  constructor(private readonly groups: GroupsService) {}
+  constructor(
+    private readonly groups: GroupsService,
+    private readonly courses: CoursesService,
+  ) {}
 
   @Get()
   @Operation('listGroups', { filter: true })
@@ -77,6 +81,15 @@ export class GroupsController {
     return group;
   }
 
+  /** CRS-046; a static path before `:groupId`, as `join`. */
+  @Get('memberships')
+  @Operation('listMyGroups')
+  async memberships(
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<{ elements: { id: string; name: string; ownerName: string | null }[] }> {
+    return { elements: await this.groups.memberships(principal.sub) };
+  }
+
   /** Static path before `:groupId` (Express matches in order; `join` is not an id the loader would accept anyway). */
   @Post('join')
   @HttpCode(200)
@@ -84,8 +97,9 @@ export class GroupsController {
   async join(
     @Body(new ZodBody(groupJoinSchema)) body: { code: string },
     @CurrentPrincipal() principal: Principal,
-  ): Promise<{ groupId: string; name: string }> {
-    return unwrap(await this.groups.join(principal, body.code));
+  ): Promise<{ groupId: string; name: string } & GroupOpening> {
+    const joined = unwrap(await this.groups.join(principal, body.code));
+    return { ...joined, ...(await this.courses.groupOpening(principal, joined.groupId)) };
   }
 
   @Get(':groupId')

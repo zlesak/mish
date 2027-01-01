@@ -483,12 +483,46 @@ export interface GroupJoinInput {
   code: string;
 }
 
+export interface GroupOpened {
+  id: Id;
+  name: string;
+}
+
 /**
  * Skupina, do které se přihlášený zapsal.
  */
 export interface GroupJoinResult {
   groupId: Id;
   name: string;
+  /**
+   * Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
+   * @nullable
+   */
+  ownerName: string | null;
+  /**
+   * Publikované kapitoly zpřístupněné této skupině (CRS-047).
+   * @maxItems 100
+   */
+  chapters: GroupOpened[];
+  /**
+   * Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu.
+   * @maxItems 100
+   */
+  courses: GroupOpened[];
+}
+
+export interface GroupMembership {
+  id: Id;
+  name: string;
+  /**
+   * Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
+   * @nullable
+   */
+  ownerName: string | null;
+}
+
+export interface GroupMembershipList {
+  elements: GroupMembership[];
 }
 
 /**
@@ -3404,6 +3438,128 @@ export const useDeleteGroupJoinCode = <TError = Problem | GroupConflictResponse,
   return useMutation(getDeleteGroupJoinCodeMutationOptions(options), queryClient);
 };
 
+export const getListMyGroupsUrl = () => {
+  return `/api/groups/memberships`;
+};
+
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export const listMyGroups = async (options?: Parameters<typeof apiFetch>[1]): Promise<GroupMembershipList> => {
+  return apiFetch<GroupMembershipList>(getListMyGroupsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListMyGroupsQueryKey = () => {
+  return [`/api/groups/memberships`] as const;
+};
+
+export const getListMyGroupsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyGroups>>,
+  TError = Problem,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>>;
+  request?: SecondParameter<typeof apiFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyGroupsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyGroups>>> = ({ signal }) =>
+    listMyGroups({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyGroups>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListMyGroupsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyGroups>>>;
+export type ListMyGroupsQueryError = Problem;
+
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyGroups>>,
+          TError,
+          Awaited<ReturnType<typeof listMyGroups>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyGroups>>,
+          TError,
+          Awaited<ReturnType<typeof listMyGroups>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListMyGroupsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getJoinGroupUrl = () => {
   return `/api/groups/join`;
 };
@@ -3416,8 +3572,10 @@ export const getJoinGroupUrl = () => {
  * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
  * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
  * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
- * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
- * skupiny.
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese id a název
+ * skupiny, jméno jejího vlastníka a to, co skupina přihlášenému otevřela (zlesak/mish#1057, CRS-047):
+ * publikované kapitoly s platným zpřístupněním té skupině a publikované kurzy s platným zpřístupněním té
+ * skupině, v nichž smí číst aspoň jednu kapitolu; od každého nejvýš 100, podle názvu.
  *
  * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
  * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
@@ -3470,8 +3628,10 @@ export type JoinGroupMutationVariables = { data: GroupJoinInput };
  * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
  * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
  * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
- * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
- * skupiny.
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese id a název
+ * skupiny, jméno jejího vlastníka a to, co skupina přihlášenému otevřela (zlesak/mish#1057, CRS-047):
+ * publikované kapitoly s platným zpřístupněním té skupině a publikované kurzy s platným zpřístupněním té
+ * skupině, v nichž smí číst aspoň jednu kapitolu; od každého nejvýš 100, podle názvu.
  *
  * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
  * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).

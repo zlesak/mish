@@ -118,6 +118,12 @@ const question = async (text: string) => {
   await screen.findByText(text);
   return screen.getByRole('group', { name: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 };
+/** The first question of a continued attempt, which opens at the first one without an answer (#1057). */
+const firstQuestion = async () => {
+  const names = [t('player.nav.questionAnswered', { n: 1 }), t('player.nav.questionUnanswered', { n: 1 })];
+  fireEvent.click(await screen.findByRole('button', { name: (name) => names.includes(name) }));
+  return question('Která kost je nejdelší?');
+};
 const submitCalls = (fake: ReturnType<typeof fakeApi>) => fake.callsTo('POST', '/api/attempts/a1/submit');
 /** What the timer shows to the eye (#450): "Zbývá m:ss"; its words for screen readers are a hidden sibling. */
 const timerShows = () => screen.getByRole('timer').querySelector('[aria-hidden="true"]')?.textContent;
@@ -208,7 +214,7 @@ describe('starting and resuming (R44, R48)', () => {
     expect(screen.getByText(t('player.resume.time', { time: '5:00' }))).toBeTruthy();
     expect(screen.getByText(t('player.resume.time', { time: '5 minut' }))).toBeTruthy(); // the same in words (#450)
     await user.click(screen.getByRole('button', { name: t('player.resume.continue') }));
-    const q1 = await question('Která kost je nejdelší?');
+    const q1 = await firstQuestion();
     // The saved answer is back (same answers after a closed window).
     expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
@@ -262,6 +268,39 @@ describe('starting and resuming (R44, R48)', () => {
     await question('Která kost je nejdelší?');
     await waitFor(() => expect(document.activeElement?.id).toBe('quiz-step'));
     expect(document.activeElement?.tagName).toBe('LEGEND');
+  });
+
+  const saved = (...ids: string[]) =>
+    ids.map((questionId): SavedAnswer => ({
+      questionId,
+      savedSeq: 1,
+      answer:
+        questionId === 'q2' ? { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] } : { type: 'SINGLE_CHOICE', itemId: 'a2' },
+    }));
+  const resumeWith = async (savedAnswers: SavedAnswer[]) => {
+    vi.stubGlobal('fetch', resumable(() => json(attempt({ savedAnswers }))).api);
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+  };
+
+  it('#1057: a quiz continued later opens at the first question without an answer', async () => {
+    await resumeWith(saved('q1', 'q2'));
+    await question('Jak se jmenuje stehenní kost?');
+    await waitFor(() => expect(document.activeElement?.id).toBe('quiz-step'));
+  });
+
+  it('#1057: with every question answered it opens at the summary', async () => {
+    await resumeWith(
+      questions.map((q) => ({
+        questionId: q.questionId,
+        savedSeq: 1,
+        answer: { type: 'OPEN_TEXT', text: 'x' } as const,
+      })),
+    );
+    expect(
+      await screen.findByRole('heading', { name: t('player.summary.doneTitle', { count: questions.length }) }),
+    ).toBeTruthy();
   });
 
   it('#385 D: an attempt started without the resume question leaves the focus where the navigation put it', async () => {
@@ -558,7 +597,7 @@ describe('signing out during an attempt', () => {
     await act(async () => void (await goTo('/quizzes/quiz9')));
     online = true;
     await act(async () => void (await goTo(PATH, { state: START_STATE })));
-    await question('Která kost je nejdelší?');
+    await firstQuestion();
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
@@ -785,7 +824,7 @@ describe('#616: a submission that ends after the student left', () => {
     expect(currentLocation()).toBe('/quizzes/quiz9');
     await press();
     await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
-    const q1 = await question('Která kost je nejdelší?');
+    const q1 = await firstQuestion();
     expect((within(q1).getAllByRole('radio')[1] as HTMLInputElement).checked).toBe(true);
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(1);
   });
@@ -1150,7 +1189,7 @@ describe('#616: a submission that ends after the student left', () => {
           json(attempt({ ...(submitted() ? timing(0) : timing(900)), savedAnswers: [stored] })),
       });
       const user = await open();
-      const radios = within(await question('Která kost je nejdelší?')).getAllByRole('radio');
+      const radios = within(await firstQuestion()).getAllByRole('radio');
       await user.click(radios[0]!);
       await settle();
       await user.click(radios[1]!);
@@ -1159,7 +1198,7 @@ describe('#616: a submission that ends after the student left', () => {
       await leave();
       await back();
       await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
-      await question('Která kost je nejdelší?');
+      await firstQuestion();
       held.open();
       await tries(fake, 2);
       const sent = (submitCalls(fake)[1]!.body as AttemptSubmit).answers;
@@ -1503,7 +1542,7 @@ describe('answering and saving (R48)', () => {
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
     render(started(i18n, PATH));
-    const q1 = await question('Která kost je nejdelší?');
+    const q1 = await firstQuestion();
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await within(q1).findByText(t('player.save.saved'))).toBeTruthy();
     await waitFor(() =>
@@ -2003,7 +2042,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt({ savedAnswers: all }), 201) }).api);
     const user = userEvent.setup();
     render(started(i18n, PATH));
-    await question('Která kost je nejdelší?');
+    await firstQuestion();
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     expect(
       await screen.findByRole('heading', { level: 2, name: t('player.summary.doneTitle', { count: 6 }) }),
@@ -2159,7 +2198,7 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     expect(puts(fake, 'q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
     await continueAttempt(user);
-    const q1 = await question('Která kost je nejdelší?');
+    const q1 = await firstQuestion();
     await waitFor(() =>
       expect((within(q1).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true),
     );
@@ -2183,7 +2222,7 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1)); // tried on the resume screen, no connection
     online = true;
     await continueAttempt(user);
-    const q1 = await question('Která kost je nejdelší?');
+    const q1 = await firstQuestion();
     // The player restores it and sends it again with its own clientSeq (the replay of the page load is unchanged).
     await waitFor(() =>
       expect((within(q1).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true),
@@ -2218,7 +2257,7 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     expect(puts(fake, 'q1')[0]!.body).toEqual({ clientSeq: 4, answer: tibiaNew });
     await continueAttempt(user);
-    await question('Která kost je nejdelší?');
+    await firstQuestion();
     // Taken over by this tab at "Pokračovat" (nothing left to send: the record of this tab is deleted too).
     await waitFor(() => expect(store.records.size).toBe(0));
     expect(puts(fake, 'q1')).toHaveLength(1);
@@ -2248,7 +2287,7 @@ describe('offline queue (R65, #137)', () => {
       ),
     );
     await user.click(button);
-    await question('Která kost je nejdelší?');
+    await firstQuestion();
     await waitFor(() => expect(puts(fake, 'q2')).toHaveLength(1));
     await waitFor(() => expect(store.records.size).toBe(0)); // merged into this tab's record, then nothing to send
     expect(puts(fake, 'q1')).toHaveLength(1);
@@ -2550,7 +2589,7 @@ describe('offline queue (R65, #137)', () => {
     const user = userEvent.setup({ delay: null });
     render(started(i18n, PATH));
     await continueAttempt(user);
-    const q1 = await question('Která kost je nejdelší?');
+    const q1 = await firstQuestion();
     expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
     await act(async () => undefined);
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(0);
@@ -3381,7 +3420,7 @@ describe('one attempt in two windows (#716)', () => {
         answeredElsewhere = 'a2';
         await act(async () => void (await goTo(PATH)));
         await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
-        await question('Která kost je nejdelší?');
+        await firstQuestion();
       };
       return { fake, user, back, release: () => act(async () => release()) };
     }

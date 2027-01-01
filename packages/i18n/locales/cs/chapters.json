@@ -169,7 +169,8 @@
       "noResult": "Zatím jste kvíz nevyplnili.",
       "empty": "Ke kapitole zatím nejsou žádné kvízy.",
       "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}",
-      "all": "Zobrazit {count, plural, one {# kvíz} few {všechny # kvízy} other {všech # kvízů}} kapitoly"
+      "all": "Zobrazit {count, plural, one {# kvíz} few {všechny # kvízy} other {všech # kvízů}} kapitoly",
+      "ahead": "{count, plural, one {Po kapitole následuje kvíz.} few {Po kapitole následují # kvízy.} other {Po kapitole následuje # kvízů.}}"
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {

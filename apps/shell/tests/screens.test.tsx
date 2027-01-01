@@ -189,6 +189,7 @@ describe('profile (#62 for v1)', () => {
     const links = [...contents.querySelector('ul')!.querySelectorAll('a')];
     expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
       ['#study', t('study:title')],
+      ['#groups', t('profile:groups.title')],
       ['#learning-data', t('profile:data.title')],
       ['#settings', t('profile:settings')],
     ]);

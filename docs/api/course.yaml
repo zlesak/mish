@@ -794,6 +794,27 @@ paths:
         '409':
           $ref: '#/components/responses/GroupConflict'
 
+  /groups/memberships:
+    get:
+      tags: [groups]
+      operationId: listMyGroups
+      summary: Skupiny, ve kterých je přihlášený členem
+      description: |
+        Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+        zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+        nemůže (odebírá ho vlastník, `removeGroupMember`).
+      x-mish-roles: []
+      x-mish-permission: [group.read-membership]
+      responses:
+        '200':
+          description: Skupiny přihlášeného.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMembershipList'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+
   /groups/join:
     post:
       tags: [groups]
@@ -807,8 +828,10 @@ paths:
         počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
         s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
         neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
-        ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
-        skupiny.
+        ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese id a název
+        skupiny, jméno jejího vlastníka a to, co skupina přihlášenému otevřela (zlesak/mish#1057, CRS-047):
+        publikované kapitoly s platným zpřístupněním té skupině a publikované kurzy s platným zpřístupněním té
+        skupině, v nichž smí číst aspoň jednu kapitolu; od každého nejvýš 100, podle názvu.
 
         **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
         nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
@@ -1249,12 +1272,60 @@ components:
     GroupJoinResult:
       type: object
       description: Skupina, do které se přihlášený zapsal.
-      required: [groupId, name]
+      required: [groupId, name, ownerName, chapters, courses]
       properties:
         groupId:
           $ref: './common.yaml#/components/schemas/Id'
         name:
           type: string
+        ownerName:
+          type: [string, 'null']
+          description: Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
+        chapters:
+          type: array
+          maxItems: 100
+          description: Publikované kapitoly zpřístupněné této skupině (CRS-047).
+          items:
+            $ref: '#/components/schemas/GroupOpened'
+        courses:
+          type: array
+          maxItems: 100
+          description: Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu.
+          items:
+            $ref: '#/components/schemas/GroupOpened'
+
+    GroupOpened:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+
+    GroupMembershipList:
+      type: object
+      additionalProperties: false
+      required: [elements]
+      properties:
+        elements:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupMembership'
+
+    GroupMembership:
+      type: object
+      additionalProperties: false
+      required: [id, name, ownerName]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name:
+          type: string
+        ownerName:
+          type: [string, 'null']
+          description: Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
 
     GroupPage:
       description: Stránka skupin.

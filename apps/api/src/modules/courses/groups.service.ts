@@ -108,6 +108,16 @@ export class GroupsService {
     return { total, page: query.page, elements: await this.named(elements, principal) };
   }
 
+  /** listMyGroups (CRS-046): only the caller's own memberships, each with the owner's name and nothing more. */
+  async memberships(sub: string): Promise<{ id: string; name: string; ownerName: string | null }[]> {
+    const docs = await this.collection
+      .find({ memberIds: sub }, { projection: { name: 1, ownerId: 1 } })
+      .sort({ nameKey: 1, _id: 1 })
+      .toArray();
+    const names = await this.users.displayNames([...new Set(docs.map((d) => d.ownerId))]);
+    return docs.map((d) => ({ id: d._id, name: d.name, ownerName: names.get(d.ownerId) ?? null }));
+  }
+
   /** getGroup and the answer of every write: members with name and login (known users), the code's state. */
   async detail(doc: GroupDocument, principal: Principal): Promise<GroupView> {
     const view = toDetailView(doc, await this.users.profiles(doc.memberIds), this.clock());

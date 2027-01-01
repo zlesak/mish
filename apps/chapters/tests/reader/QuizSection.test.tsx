@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
@@ -14,7 +14,7 @@ const chapter = {
   name: 'Stehenní kost',
   version: 3,
   state: 'published',
-  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] },
+  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] as Record<string, unknown>[] },
 };
 const quiz = (id: string, name: string, timeLimit = 0) => ({
   id,
@@ -166,6 +166,33 @@ describe('Ověřte si znalosti', () => {
     quizzes = [quiz('q1', 'Kosti stehna')];
     await userEvent.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+});
+
+describe('#1057 at the end of the chapter it is said that a quiz follows', () => {
+  it('on the last subchapter: a line under the text with a button that takes the keyboard to the quizzes', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?subchapter=s1'));
+    const hint = await screen.findByText(t('reader.quizzes.ahead', { count: 1 }));
+    const heading = await screen.findByRole('heading', { level: 2, name: t('reader.quizzes.title') });
+    await user.click(within(hint.parentElement!).getByRole('button', { name: t('reader.quizzes.title') }));
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('not before the last subchapter, and not without a quiz', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    // An introduction before the one subchapter, so the start is not the end.
+    chapter.content.blocks.unshift({ id: 'p0', type: 'paragraph', data: { text: 'Úvodem.' } });
+    onTestFinished(() => void chapter.content.blocks.shift());
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(screen.queryByText(t('reader.quizzes.ahead', { count: 1 }))).toBeNull();
+    cleanup();
+    quizzes = [];
+    render(remote(i18n, '/chapters/c1?subchapter=s1'));
+    await waitFor(() => expect(requests('/api/quizzes').length).toBeGreaterThan(1));
+    expect(screen.queryByText(t('reader.quizzes.ahead', { count: 1 }))).toBeNull();
   });
 });
 

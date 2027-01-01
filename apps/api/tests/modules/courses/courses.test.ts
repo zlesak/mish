@@ -785,9 +785,10 @@ describe('CRS-017: the join code belongs to the group, is valid from–to and is
     const code = issued.body.code as string;
     expect(code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/);
     const joined = await join(code);
-    expect([joined.status, joined.body]).toEqual([200, { groupId, name: '1. ročník' }]);
+    expect(joined.status).toBe(200);
+    expect(joined.body).toMatchObject({ groupId, name: '1. ročník', chapters: [], courses: [] });
     expectShape('course.yaml#/components/schemas/GroupJoinResult', joined.body);
-    expect((await join(code)).body).toEqual({ groupId, name: '1. ročník' });
+    expect((await join(code)).body).toEqual(joined.body);
     expect((await groups().findOne({ _id: groupId }))!.memberIds).toEqual(['erik']);
     // The detail shows the code's state, never the code.
     const detail = await call('get', `/api/groups/${groupId}`, alice);
@@ -1174,6 +1175,7 @@ const GROUP_OPS = [
   'deleteGroupJoinCode',
   'joinGroup',
   'changeGroupOwner',
+  'listMyGroups',
 ];
 const cases = GROUP_OPS.flatMap((op) => cellCases(matrix, op, { writeStepConditions: ['group-manual'] }));
 
@@ -1228,6 +1230,8 @@ async function callCase(c: CellCase) {
         return call('post', `${base}/join-code`, who, { validTo: at(60).toISOString() });
       case 'deleteGroupJoinCode':
         return call('delete', `${base}/join-code`, who);
+      case 'listMyGroups':
+        return call('get', '/api/groups/memberships', who);
       case 'joinGroup':
         return call('post', '/api/groups/join', who, { code: 'ZZZZZZZZ' });
       case 'changeGroupOwner':
@@ -1316,7 +1320,7 @@ describe('groups: every matrix cell over HTTP (generated)', () => {
   it('covers every cell of group.* except group.sync (Moodle, after v1, no operation)', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     const actions = [...matrix.actions.keys()].filter((a) => a.startsWith('group.') && a !== 'group.sync');
-    expect(actions.length).toBe(7);
+    expect(actions.length).toBe(8);
     for (const a of actions)
       for (const role of ['student', 'teacher', 'admin'] as const)
         expect(covered, `${a}/${role}`).toContain(`${a}/${role}`);
