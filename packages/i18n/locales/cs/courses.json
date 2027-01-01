@@ -15,10 +15,10 @@
     "published": "Publikováno"
   },
   "foreign": {
-    "coOwners": "Jen zpřístupnění spoluvlastníků",
-    "outside": "Mimo zpřístupnění kurzu",
-    "help": "Zpřístupnění kurzu platí pro kapitolu, když ji ten, kdo zpřístupnění založil, vlastní nebo mu ji vlastník nasdílel. Zpřístupnění správce platí pro všechny kapitoly.",
-    "helpAdmin": "Zpřístupnění kurzu, které založíte jako správce, platí pro všechny kapitoly kurzu. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel."
+    "coOwners": "Vaše zpřístupnění neplatí",
+    "outside": "Zpřístupnění vlastníků neplatí",
+    "help": "Zpřístupnění kurzu platí pro kapitoly, které jeho autor vlastní nebo má nasdílené. Správcovo platí pro všechny.",
+    "helpAdmin": "Vaše správcovské zpřístupnění platí pro všechny kapitoly. Zpřístupnění vlastníků jen pro jejich vlastní a nasdílené."
   },
   "list": {
     "title": "Kurzy",
@@ -139,7 +139,23 @@
       "down": "Posunout {name} dolů",
       "downShort": "Dolů",
       "remove": "Odebrat {name} z kurzu",
-      "removeShort": "Odebrat"
+      "removeShort": "Odebrat",
+      "seen": {
+        "draft": "Studenti ji neuvidí: je to koncept",
+        "yes": "Studenti z kurzu ji uvidí",
+        "courseDraft": "V kurzu ji uvidí po jeho publikování",
+        "no": "Kurz ji teď nikomu nezpřístupňuje"
+      },
+      "removeDialog": {
+        "title": "Odebrat „{name}“ z kurzu?",
+        "gone": "Studenti ji v kurzu přestanou vidět.",
+        "access": "Kdo ji čte jen díky zpřístupnění kurzu, o ni přijde.",
+        "targets": "Zpřístupnění kurzu: {targets}",
+        "later": "Projeví se po uložení kurzu.",
+        "close": "Zavřít",
+        "keep": "Ponechat",
+        "confirm": "Odebrat z kurzu"
+      }
     },
     "pending": "Ukládám",
     "save": "Uložit změny",
@@ -151,12 +167,16 @@
       "confirm": "Smazat kurz",
       "done": "Kurz je smazaný",
       "goes": {
-        "course": "Kurz a jeho zpřístupnění, i to, které z něj zdědily kapitoly"
+        "course": "Kurz a jeho zpřístupnění, i to, které z něj zdědily kapitoly",
+        "grants": "Zpřístupnění kurzu: {targets}",
+        "access": "Přístup z kurzu ke kapitolám {names}. Kdo je nemá zpřístupněné jinak, přestane je číst.",
+        "accessUnknown": "Přístup ke kapitolám získaný jen z tohoto kurzu"
       },
       "stays": {
         "chapters": "Kapitoly a jejich vlastní zpřístupnění",
         "results": "Kvízy, postup čtení a výsledky studentů"
-      }
+      },
+      "forGood": "Smazání nejde vzít zpět."
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -183,7 +203,8 @@
       "back": "Zpět na kurz"
     },
     "saveDraft": "Uložit koncept",
-    "publish": "Publikovat"
+    "publish": "Publikovat",
+    "dirty": "Změny nejsou uložené"
   },
   "errors": {
     "LAST_OWNER": "Kurz musí mít aspoň jednoho vlastníka.",
@@ -194,7 +215,7 @@
   },
   "owners": {
     "title": "Vlastníci",
-    "help": "Vlastníci kurz upravují a zpřístupňují. Kurz musí mít aspoň jednoho vlastníka. Spoluvlastník spravuje kurz; jeho zpřístupnění platí jen pro kapitoly, ke kterým má právo, vaše kapitoly mu tím nesdílíte.",
+    "help": "Vlastníci kurz upravují a zpřístupňují. Vaše kapitoly tím spoluvlastníkovi nesdílíte.",
     "list": "Vlastníci kurzu",
     "you": "{name} (vy)",
     "unknown": "Učitel …{tail}",
@@ -218,7 +239,34 @@
         "text": "Zkuste jiné jméno nebo přihlašovací jméno."
       },
       "hint": "Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
-    }
+    },
+    "choose": "Vybrat učitele",
+    "change": "Vybrat jiného učitele",
+    "chosen": "Vybráno: {name}",
+    "none": "Zatím nikdo není vybraný",
+    "submit": "Přidat",
+    "pending": "Přidávám",
+    "required": "Vyberte učitele.",
+    "added": "Spoluvlastník je přidaný",
+    "removed": "Spoluvlastník je odebraný",
+    "unknownResult": "Nepodařilo se zjistit, jestli se vlastníci změnili",
+    "confirm": {
+      "title": "Odebrat spoluvlastníka?",
+      "titleSelf": "Odejít z kurzu?",
+      "other": "{name} přestane kurz upravovat a zpřístupňovat.",
+      "self": "Kurz přestanete upravovat a zpřístupňovat. Vrátit vás může jiný vlastník nebo správce.",
+      "selfAdmin": "Přestanete být vlastníkem. Jako správce ho dál upravíte.",
+      "keeps": "Kapitoly a zpřístupnění kurzu zůstanou, studenti o nic nepřijdou.",
+      "ownGrants": "Vaše zpřístupnění budou platit dál a už je neodeberete.",
+      "unsaved": "Neuložené změny kurzu se ztratí.",
+      "close": "Zavřít",
+      "keep": "Ponechat",
+      "leave": "Odejít z kurzu",
+      "remove": "Odebrat",
+      "pending": "Odebírám"
+    },
+    "left": "Odešli jste z kurzu",
+    "leftText": "„{name}“ najdete dál mezi všemi kurzy."
   },
   "picker": {
     "title": "Přidat kapitolu do kurzu",
@@ -241,12 +289,13 @@
       "title": "Zobrazené kapitoly už v kurzu jsou",
       "text": "Další najdete podle názvu.",
       "textWhole": "Hledání neodpovídá žádná jiná kapitola."
-    }
+    },
+    "hintShared": "Nabízejí se jen vaše a nasdílené kapitoly, cizí tu chybí. Kapitola se do kurzu nekopíruje."
   },
   "access": {
     "title": "Zpřístupnění kurzu",
-    "intro": "Zpřístupnění kurzu se propíše do kapitol, které vlastníte nebo které vám vlastník nasdílel, i do těch přidaných později. Ostatní kapitoly zpřístupňuje jejich vlastník.",
-    "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel.",
+    "intro": "Platí pro vaše a nasdílené kapitoly kurzu, i pro ty přidané později.",
+    "introAdmin": "Platí pro všechny kapitoly kurzu, i pro ty přidané později.",
     "savedAtOnce": "Ukládá se hned, bez ukládání kurzu.",
     "loading": "Načítám zpřístupnění",
     "error": "Zpřístupnění se nepodařilo načíst",
@@ -268,9 +317,12 @@
     "target": {
       "all": "Všichni přihlášení",
       "group": "Skupina {name}",
-      "groupHidden": "Skupina (není mezi vašimi)",
+      "groupHidden": "Skupina jiného učitele",
       "user": "Student {name}",
-      "userUnknown": "Student …{tail}"
+      "userUnknown": "Student …{tail}",
+      "groupUnnamed": "Skupina (název není k dispozici)",
+      "groupOwned": "Skupina {name} (vlastní {owner})",
+      "members": "{target} ({count, plural, one {# student} few {# studenti} other {# studentů}})"
     },
     "interval": {
       "always": "Bez omezení",
@@ -290,12 +342,15 @@
       "pending": "Odebírám",
       "done": "Zpřístupnění je odebrané",
       "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno",
-      "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený."
+      "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
+      "chapters": "Kdo je nemá zpřístupněné jinak, přijde o kapitoly {names}.",
+      "foreignGroup": "Skupina není vaše, znovu ji zpřístupnit nemůžete."
     },
     "reach": {
       "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",
       "unreached": "Neplatí pro: {names}"
-    }
+    },
+    "draft": "Kurz je koncept, studenti ho uvidí až po publikování. Publikované kapitoly ze zpřístupnění ale mohou číst už teď."
   },
   "left": {
     "notCreated": "Kurz nebyl založen",
@@ -307,5 +362,9 @@
     "deleteUnknown": "Nepodařilo se zjistit, jestli byl kurz smazán",
     "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
     "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
+  },
+  "people": {
+    "stored": "Vlastníci a zpřístupnění se ukládají hned. Obsah kurzu uloží lišta.",
+    "progress": "Kdo kurz prošel, se tu neukazuje. Postup čtení vidí jen student sám."
   }
 }

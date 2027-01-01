@@ -263,6 +263,27 @@ describe('removing', () => {
   });
 });
 
+describe('removing another teacher’s group', () => {
+  it('says before it that the group cannot be granted again; not for one’s own', async () => {
+    const user = userEvent.setup();
+    grants = [
+      grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: null }),
+      grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Kruh' }),
+    ];
+    panel();
+    const press = async (target: string) => {
+      await user.click(await screen.findByRole('button', { name: t('remove.label', { target }) }));
+      return screen.findByRole('alertdialog', { name: t('remove.title') });
+    };
+    const foreign = await press(t('target.groupHidden'));
+    expect(within(foreign).getByText(t('remove.foreignGroup'))).toBeTruthy();
+    await user.click(within(foreign).getByRole('button', { name: t('remove.cancel') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const own = await press(t('target.group', { name: 'Kruh' }));
+    expect(within(own).queryByText(t('remove.foreignGroup'))).toBeNull();
+  });
+});
+
 describe('adding', () => {
   async function openForm(user: ReturnType<typeof userEvent.setup>) {
     panel();

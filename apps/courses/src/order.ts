@@ -42,3 +42,42 @@ export function move<T>(items: readonly T[], from: number, to: number): readonly
   next.splice(target, 0, moved as T);
   return next;
 }
+
+/** What the course's saved content says about students and one of its chapters. */
+export type Seen = 'draft' | 'yes' | 'courseDraft' | 'no';
+
+/** The parts of a course grant that say whether it opens a chapter now. */
+export interface ReachingGrant {
+  unreachedChapterIds?: readonly string[] | undefined;
+  validFrom?: string | null | undefined;
+  validTo?: string | null | undefined;
+}
+
+export const opensNow = ({ validFrom, validTo }: ReachingGrant, now: number) =>
+  (!validFrom || Date.parse(validFrom) <= now) && (!validTo || now <= Date.parse(validTo));
+
+/**
+ * Whether students see a chapter, as far as the course's answers tell: a draft is hidden; a course grant that holds now
+ * and reaches the saved chapter opens it. The chapter's own grants are not asked for, so nothing is said about
+ * "nobody": only that the course opens it to nobody. Null = not known (the grants are not read, or not saved yet).
+ */
+export function seenBy(
+  chapter: Pick<EditorChapter, 'chapterId' | 'state'>,
+  {
+    grants,
+    saved,
+    published,
+    now,
+  }: {
+    grants: readonly ReachingGrant[] | undefined;
+    /** The chapters the course holds on the server. */
+    saved: readonly string[];
+    published: boolean;
+    now: number;
+  },
+): Seen | null {
+  if (chapter.state === 'draft') return 'draft';
+  if (!grants || !saved.includes(chapter.chapterId)) return null;
+  if (!grants.some((g) => opensNow(g, now) && !g.unreachedChapterIds?.includes(chapter.chapterId))) return 'no';
+  return published ? 'yes' : 'courseDraft';
+}

@@ -18,11 +18,13 @@ import {
   deleteCourse,
   getCourse,
   getGetCourseQueryKey,
+  updateCourse,
   useGetCourse,
   type Course,
   type CourseInput,
 } from '@mish/api-client/courses';
 import { usePartialNote, useTranslation } from '@mish/i18n';
+import { confirmedWrite } from '@mish/access';
 import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import { SaveBar } from '@mish/ui/save-bar';
@@ -42,12 +44,13 @@ import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { unanswered } from './common/unanswered';
 import { useViewer } from './common/viewer';
+import { useCourseGrants } from './courseGrants';
 import { hrefs } from './routes';
 import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
 import { CourseAccess } from './CourseAccess';
 import { isCourseMissing, useCourseManager, useDebounced } from './manage';
-import { MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
-import { OwnersSection } from './OwnersSection';
+import { seenBy, MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
+import { OwnersSection, type StoredOwners } from './OwnersSection';
 import styles from './courses.module.css';
 
 /** The name field, as the reason in the save bar points at it. */
@@ -290,6 +293,9 @@ function EditorForm({
   const [conflict, setConflict] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [storingOwners, setStoringOwners] = useState(false);
+  const { grants, targetWithCount } = useCourseGrants(course?.id);
+  const [now] = useState(() => Date.now());
   const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
   // ADR 0010 R100 (CRS-035): the grant an admin makes reaches every chapter of the course, so for an admin no chapter
   // is marked; a teacher's grants reach the chapters she owns or has a right to.
@@ -313,6 +319,119 @@ function EditorForm({
   const reload = async () => {
     if (!course?.id) return;
     await reloadCourse(queryClient, course.id);
+  };
+
+  /**
+   * The owners are stored at once, over the saved content: what is typed in the form and not saved stays unsaved.
+   */
+  const storeOwners = async (next: readonly string[]): Promise<StoredOwners> => {
+    if (!stored?.id || savingRef.current) return { ok: false, closed: true };
+    if (!navigator.onLine) return { ok: false, error: t('left.offline') };
+    const id = stored.id;
+    const leaves = !viewer.isAdmin && !next.includes(viewer.user?.id ?? '');
+    let result: StoredOwners = { ok: true };
+    let read: Course | undefined;
+    const applied = (fresh: Course) => {
+      // Someone else may have written too, if only a read tells: the old version then makes the next save say so.
+      if (fresh.version === version + 1) setVersion(fresh.version);
+      setStored((old) => old && { ...old, ownerIds: fresh.ownerIds, owners: fresh.owners });
+      setOwnerIds(fresh.ownerIds);
+      setServerNames(courseNames(fresh));
+      const reach = new Map(toItems(fresh).map((c) => [c.chapterId, c.grantingOwnerIds]));
+      setChapters((current) =>
+        current.map((c) => {
+          const owners = reach.get(c.chapterId);
+          return owners === undefined ? c : { ...c, grantingOwnerIds: owners };
+        }),
+      );
+    };
+    savingRef.current = true;
+    setStoringOwners(true);
+    dropCopies();
+    try {
+      await confirmedWrite<Course>({
+        send: () =>
+          updateCourse(id, {
+            name: stored.name ?? '',
+            description: stored.description ?? null,
+            state: stored.state,
+            chapterIds: [...stored.chapterIds],
+            ownerIds: [...next],
+            version,
+          }),
+        holds: async () => {
+          // eslint-disable-next-line mish/no-dropped-rejection -- without the course the outcome is said to be unknown
+          read = await getCourse(id).catch(() => undefined);
+          return !!read && sameOwners(read.ownerIds, next);
+        },
+        done: async (answer) => {
+          const fresh = 'value' in answer ? answer.value : read!;
+          if (leaves) {
+            guard.saved();
+            showToast({
+              tone: 'info',
+              title: t('owners.left'),
+              description: t('owners.leftText', { name: stored.name ?? '' }),
+            });
+            if (isOpen()) void navigate(hrefs.list(basePath));
+          } else applied(fresh);
+          await reloadCourseLists(queryClient);
+          if (!leaves) await reloadCourse(queryClient, id);
+        },
+        refused: (error) => {
+          if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
+            result = { ok: false, closed: true };
+            setConflict(true);
+            void reload();
+          } else result = { ok: false, error: saveErrors(error, chapters, next, ownerName).join(' ') };
+        },
+        unknown: () => {
+          result = { ok: false, error: `${t('owners.unknownResult')}. ${t('left.checkState')}` };
+        },
+      });
+    } finally {
+      savingRef.current = false;
+      setStoringOwners(false);
+    }
+    return result;
+  };
+
+  const savedIds = stored?.chapterIds ?? [];
+  const seen = (chapter: EditorChapter) =>
+    seenBy(chapter, { grants: grants.data, saved: savedIds, published: stored?.state === 'published', now });
+
+  /** Chapters that a grant of the course reaches, by name. */
+  const opened = (stored?.chapters ?? []).filter((c) =>
+    grants.data?.some((g) => !g.unreachedChapterIds?.includes(c.chapterId)),
+  );
+  const targets = (of: NonNullable<typeof grants.data>) => [...new Set(of.map(targetWithCount))].join(', ');
+
+  /** What removing a chapter takes from students once the course is saved; null = it is only a change of the form. */
+  const removalWarning = (chapter: EditorChapter): string[] | null => {
+    if (!savedIds.includes(chapter.chapterId)) return null;
+    const reaching = grants.data?.filter((g) => !g.unreachedChapterIds?.includes(chapter.chapterId));
+    const known = reaching !== undefined && !grants.isError;
+    // A draft course shows nobody anything; without a grant that reaches the chapter, nobody loses it either.
+    const shown = stored?.state === 'published';
+    if (known && reaching.length === 0 && !shown) return null;
+    return [
+      ...(shown ? [t('editor.chapters.removeDialog.gone')] : []),
+      ...(!known || reaching.length > 0 ? [t('editor.chapters.removeDialog.access')] : []),
+      ...(known && reaching.length > 0
+        ? [t('editor.chapters.removeDialog.targets', { targets: targets(reaching) })]
+        : []),
+      t('editor.chapters.removeDialog.later'),
+    ];
+  };
+
+  const deleteGoes = () => {
+    const known = grants.data !== undefined && !grants.isError;
+    const names = opened.map((c) => `„${c.name.trim() || t('common.unnamed')}“`).join(', ');
+    return [
+      t('editor.delete.goes.course'),
+      ...(known && grants.data!.length > 0 ? [t('editor.delete.goes.grants', { targets: targets(grants.data!) })] : []),
+      ...(known ? (names ? [t('editor.delete.goes.access', { names })] : []) : [t('editor.delete.goes.accessUnknown')]),
+    ];
   };
 
   /**
@@ -512,6 +631,8 @@ function EditorForm({
                 items={chapters}
                 viewerId={viewer.user?.id}
                 reachesAll={reachesAll}
+                seen={seen}
+                removalWarning={removalWarning}
                 onChange={setChapters}
               />
               <div className={styles.actions}>
@@ -525,19 +646,10 @@ function EditorForm({
             </section>
           </div>
 
-          {editing ? (
-            <OwnersSection
-              ownerIds={ownerIds}
-              ownerName={ownerName}
-              viewerId={viewer.user?.id ?? ''}
-              onChange={setOwnerIds}
-              onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
-            />
-          ) : null}
-
           {/* After everything it saves; the access below is stored at once and the delete is no save. */}
           <SaveBar
             label={t('editor.bar')}
+            status={editing && unsaved ? <span>{t('editor.dirty')}</span> : null}
             notices={
               takesLong || nameError || failures.length > 0 ? (
                 <>
@@ -577,19 +689,40 @@ function EditorForm({
             }
             more={[{ ...backAction, inMenu: !backStays }, ...(course?.id ? [openAction(course.id)] : [])]}
           >
-            <Button type="submit" isPending={busy && !deleting} pendingLabel={t('editor.pending')}>
+            <Button
+              type="submit"
+              isDisabled={storingOwners}
+              isPending={busy && !deleting}
+              pendingLabel={t('editor.pending')}
+            >
               <SaveWords stored={stored?.state} chosen={state} />
             </Button>
           </SaveBar>
         </form>
 
+        {/* People and access: apart from the content, and stored at once. */}
         {editing && course.id ? (
-          <CourseAccess
-            courseId={course.id}
-            chapters={course.chapters ?? []}
-            groupsHref={hrefs.groups(basePath)}
-            onChanged={() => void reload()}
-          />
+          <>
+            <p className={`${styles.atOnce} ${styles.apart}`}>{t('people.stored')}</p>
+            <OwnersSection
+              ownerIds={ownerIds}
+              ownerName={ownerName}
+              viewerId={viewer.user?.id ?? ''}
+              viewerAdmin={viewer.isAdmin}
+              unsaved={unsaved}
+              ownGrants={!!grants.data?.some((g) => g.creatorId === viewer.user?.id)}
+              disabled={busy || storingOwners}
+              store={storeOwners}
+              onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
+            />
+            <CourseAccess
+              courseId={course.id}
+              draft={stored?.state === 'draft'}
+              chapters={course.chapters ?? []}
+              groupsHref={hrefs.groups(basePath)}
+              onChanged={() => void reload()}
+            />
+          </>
         ) : null}
 
         {course?.id ? (
@@ -649,9 +782,10 @@ function EditorForm({
         confirmLabel={t('editor.delete.confirm')}
         isPending={busy && deleting}
         onConfirm={() => void removal.run(remove)}
-        goes={[t('editor.delete.goes.course')]}
+        goes={deleteGoes()}
         stays={[t('editor.delete.stays.chapters'), t('editor.delete.stays.results')]}
       >
+        <p>{t('editor.delete.forGood')}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
       </DeleteDialog>
 
@@ -762,7 +896,7 @@ function ChapterPicker({
                   description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
                 }
         }
-        hint={t('picker.hint')}
+        hint={reachesAll ? t('picker.hint') : t('picker.hintShared')}
       />
     </LazySection>
   );

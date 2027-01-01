@@ -15,10 +15,10 @@
     "published": "Published"
   },
   "foreign": {
-    "coOwners": "Only co-owners' grants",
-    "outside": "Outside the course's grants",
-    "help": "A course grant applies to a chapter when whoever created the grant owns the chapter or its owner shared it with them. An administrator's grant applies to every chapter.",
-    "helpAdmin": "A course grant you make as an administrator applies to every chapter of the course. Grants made by the course's owners apply only to chapters they own or that their owner shared with them."
+    "coOwners": "Your grants miss it",
+    "outside": "Owners’ grants miss it",
+    "help": "A course grant applies to the chapters its author owns or has shared. An administrator's applies to all.",
+    "helpAdmin": "Your administrator grant applies to every chapter. Owners' grants apply only to chapters they own or have shared."
   },
   "list": {
     "title": "Courses",
@@ -139,7 +139,23 @@
       "down": "Move {name} down",
       "downShort": "Down",
       "remove": "Remove {name} from the course",
-      "removeShort": "Remove"
+      "removeShort": "Remove",
+      "seen": {
+        "draft": "Students will not see it: it is a draft",
+        "yes": "Students of the course will see it",
+        "courseDraft": "Seen in the course once it is published",
+        "no": "The course grants it to nobody now"
+      },
+      "removeDialog": {
+        "title": "Remove “{name}” from the course?",
+        "gone": "Students will no longer see it in the course.",
+        "access": "Whoever reads it only through the course's grants loses it.",
+        "targets": "Course grants: {targets}",
+        "later": "It takes effect when you save the course.",
+        "close": "Close",
+        "keep": "Keep",
+        "confirm": "Remove from the course"
+      }
     },
     "pending": "Saving",
     "save": "Save changes",
@@ -151,12 +167,16 @@
       "confirm": "Delete course",
       "done": "The course is deleted",
       "goes": {
-        "course": "The course and its access, also what its chapters inherited from it"
+        "course": "The course and its access, also what its chapters inherited from it",
+        "grants": "Course grants: {targets}",
+        "access": "Access from the course to the chapters {names}. Whoever has no other grant stops reading them.",
+        "accessUnknown": "Access to chapters gained only from this course"
       },
       "stays": {
         "chapters": "The chapters and their own access",
         "results": "Quizzes, reading progress and students' results"
-      }
+      },
+      "forGood": "Deleting cannot be undone."
     },
     "leave": {
       "title": "Leave without saving?",
@@ -183,7 +203,8 @@
       "back": "Back to the course"
     },
     "saveDraft": "Save draft",
-    "publish": "Publish"
+    "publish": "Publish",
+    "dirty": "Changes are not saved"
   },
   "errors": {
     "LAST_OWNER": "A course needs at least one owner.",
@@ -194,7 +215,7 @@
   },
   "owners": {
     "title": "Owners",
-    "help": "Owners edit the course and grant access to it. A course needs at least one owner. A co-owner manages the course; their grants apply only to chapters they have a right to – adding them does not share your chapters with them.",
+    "help": "Owners edit the course and grant access to it. This does not share your chapters with a co-owner.",
     "list": "Owners of the course",
     "you": "{name} (you)",
     "unknown": "Teacher …{tail}",
@@ -218,7 +239,34 @@
         "text": "Try another name or username."
       },
       "hint": "Only teachers who have signed in to the application are offered."
-    }
+    },
+    "choose": "Choose a teacher",
+    "change": "Choose another teacher",
+    "chosen": "Chosen: {name}",
+    "none": "Nobody chosen yet",
+    "submit": "Add",
+    "pending": "Adding",
+    "required": "Choose a teacher.",
+    "added": "The co-owner is added",
+    "removed": "The co-owner is removed",
+    "unknownResult": "We could not tell whether the owners changed",
+    "confirm": {
+      "title": "Remove the co-owner?",
+      "titleSelf": "Leave the course?",
+      "other": "{name} will no longer edit the course or grant access to it.",
+      "self": "You will no longer edit the course or grant access to it. Another owner or an administrator can add you back.",
+      "selfAdmin": "You will no longer be an owner. As an administrator you can still edit it.",
+      "keeps": "The course's chapters and grants stay; students lose nothing.",
+      "ownGrants": "Your grants stay in force and you will not be able to remove them.",
+      "unsaved": "Unsaved changes of the course will be lost.",
+      "close": "Close",
+      "keep": "Keep",
+      "leave": "Leave the course",
+      "remove": "Remove",
+      "pending": "Removing"
+    },
+    "left": "You left the course",
+    "leftText": "“{name}” is still among all courses."
   },
   "picker": {
     "title": "Add a chapter to the course",
@@ -241,12 +289,13 @@
       "title": "The chapters shown are already in the course",
       "text": "Find others by name.",
       "textWhole": "No other chapter matches."
-    }
+    },
+    "hintShared": "Only your chapters and those shared with you are offered; others are missing. A chapter is not copied into the course."
   },
   "access": {
     "title": "Course access",
-    "intro": "A course grant applies to the chapters you own or that their owner shared with you, including ones added later. Other chapters are granted by their owners.",
-    "introAdmin": "A course grant you make as an administrator applies to every chapter of the course, including ones added later. Grants made by the course's owners apply only to chapters they own or that their owner shared with them.",
+    "intro": "Applies to your chapters and those shared with you, including ones added later.",
+    "introAdmin": "Applies to every chapter of the course, including ones added later.",
     "savedAtOnce": "Saved at once, without saving the course.",
     "loading": "Loading grants",
     "error": "The grants could not be loaded",
@@ -268,9 +317,12 @@
     "target": {
       "all": "All signed-in users",
       "group": "Group {name}",
-      "groupHidden": "Group (not one of yours)",
+      "groupHidden": "Another teacher's group",
       "user": "Student {name}",
-      "userUnknown": "Student …{tail}"
+      "userUnknown": "Student …{tail}",
+      "groupUnnamed": "Group (name not available)",
+      "groupOwned": "Group {name} (owned by {owner})",
+      "members": "{target} ({count, plural, one {# student} other {# students}})"
     },
     "interval": {
       "always": "No limit",
@@ -290,12 +342,15 @@
       "pending": "Removing",
       "done": "The grant is removed",
       "unknown": "We could not tell whether the access was removed",
-      "gone": "This access no longer exists, the list has been reloaded."
+      "gone": "This access no longer exists, the list has been reloaded.",
+      "chapters": "Whoever has no other grant loses the chapters {names}.",
+      "foreignGroup": "The group is not yours; you cannot grant it again."
     },
     "reach": {
       "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",
       "unreached": "Does not apply to: {names}"
-    }
+    },
+    "draft": "The course is a draft; students will see it only once it is published. They may already read published chapters through these grants."
   },
   "left": {
     "notCreated": "The course was not created",
@@ -307,5 +362,9 @@
     "deleteUnknown": "We could not tell whether the course was deleted",
     "checkState": "The server did not answer. Reload the page and check whether the action was done.",
     "offline": "You are offline, so nothing was sent. Try again once you are connected."
+  },
+  "people": {
+    "stored": "Owners and grants are saved at once. The bar saves the course's content.",
+    "progress": "Who has been through the course is not shown here. Reading progress is seen only by the student."
   }
 }

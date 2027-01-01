@@ -47,7 +47,8 @@
     "done": "Access removed.",
     "gone": "This access no longer exists, the list has been reloaded.",
     "inherited": "This access is inherited from a course and is removed in the course.",
-    "unknown": "We could not tell whether the access was removed"
+    "unknown": "We could not tell whether the access was removed",
+    "foreignGroup": "The group is not yours; you cannot grant it again."
   },
   "add": {
     "title": "Add access",
@@ -76,7 +77,8 @@
       "button": "Choose a group",
       "change": "Change group",
       "chosen": "Chosen group: {name}",
-      "none": "No group chosen"
+      "none": "No group chosen",
+      "ownedBy": "{name} (owned by {owner})"
     },
     "from": "From (optional)",
     "to": "Until (optional)",
@@ -200,7 +202,7 @@
       "button": "Remove",
       "label": "Remove collaborator {name}",
       "title": "Remove the collaborator?",
-      "text": "{name} will no longer be able to add the chapter to their courses, and their course grants stop applying to it at once. The chapter stays in their courses.",
+      "text": "{name} will no longer be able to add the chapter to their courses, and their course grants stop applying to it at once. Students who read it only through them stop seeing it. The chapter stays in their courses.",
       "close": "Close",
       "cancel": "Keep",
       "confirm": "Remove",
