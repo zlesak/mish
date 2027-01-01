@@ -1,6 +1,6 @@
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { err, ok, transact, TransactionAbort, type AppError, type AuditLog, type Result } from '@mish/service-kit';
-import { covers, notOver, planLoss } from '../../shared/access-loss';
+import { covers, lossFrom, notOver, planLoss } from '../../shared/access-loss';
 import type { AccessCheck, ChapterAccessFields } from './access';
 import {
   CHAPTERS_COLLECTION,
@@ -127,7 +127,7 @@ export class ChapterCollaborators {
     return {
       students: count.students,
       everyone: plan.everyone.size > 0,
-      from: plan.from?.toISOString() ?? null,
+      from: lossFrom(plan, count.students),
       courses: courses
         .map((courseId, key) => ({
           courseId,
