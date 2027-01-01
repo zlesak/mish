@@ -1,8 +1,8 @@
 // What the form says above its fields about the save: the processing on its way, a failed publish, the version just
 // read, and why a save did not work.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type Ref } from 'react';
 import { isApiError, isServerFault } from '@mish/api-client';
-import { useTranslation } from '@mish/i18n';
+import { useTranslation, type TFunction } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Progress } from '@mish/ui/progress';
@@ -27,7 +27,6 @@ export function SaveNotices({
   onReload: () => void;
 }) {
   const { t } = useTranslation('models');
-  const problemText = useProblemText();
   const { error, publishError, filesFailed, loadedNotice, reload } = state;
   const operation = state.saving?.operation;
   // The focus (WCAG 2.4.3): the notice about the version just read.
@@ -35,17 +34,6 @@ export function SaveNotices({
   useEffect(() => {
     if (reloaded) loadedNoticeRef.current?.focus();
   }, [reloaded]);
-  const goneFiles = (error as { files?: string } | null)?.files;
-  const saveCode = isApiError(error) ? error.code : '';
-  const saveUnknown = saveCode === 'SAVE_UNKNOWN';
-  /** The title says no more than the text: a create without a known result may have been stored too. */
-  const resultUnknown = saveUnknown || saveCode === 'CREATE_UNKNOWN';
-  const createProblem =
-    saveCode === 'CREATE_UNKNOWN'
-      ? t('form.createUnknown.text')
-      : saveCode === 'CREATE_STALE'
-        ? t('form.createStale.text')
-        : undefined;
   return (
     <>
       {operation ? (
@@ -58,67 +46,95 @@ export function SaveNotices({
       ) : null}
       {/* Not next to "could not be saved": the two titles would contradict each other. */}
       {publishError && !error && !published ? (
-        <div ref={revealNotice}>
-          {isApiError(publishError.error) && publishError.error.status === 403 ? (
-            // #657: the model changed owners meanwhile: nothing about a draft or another try.
-            <Notification tone="danger" title={t('form.forbidden.title')}>
-              <p>{problemText(publishError.error)}</p>
-              {publishError.edited ? <p>{t('form.forbidden.saved')}</p> : null}
-            </Notification>
-          ) : (
-            <Notification
-              tone="warning"
-              title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
-            >
-              {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
-              {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
-            </Notification>
-          )}
-        </div>
+        <PublishFailed failure={publishError} publishUnknown={publishUnknown} allSaved={allSaved} />
       ) : null}
       {reload.failure ? (
         <ReloadFailed failure={reload.failure} isPending={reload.pending} onRetry={onReload} />
       ) : loadedNotice ? (
-        <div ref={loadedNoticeRef} tabIndex={-1}>
-          {/* Focused instead of announced: read once. */}
-          <Notification tone="info" live="off" title={t('form.reloaded.title')}>
-            {t('form.reloaded.text')}
-          </Notification>
-        </div>
+        <ReloadedNotice ref={loadedNoticeRef} />
       ) : null}
-      {error ? (
-        <div ref={revealNotice}>
-          <Notification
-            tone="danger"
-            title={
-              resultUnknown
-                ? t('form.left.saveUnknown')
-                : filesFailed
-                  ? t('form.left.filesFailed')
-                  : t('form.saveFailed')
-            }
-          >
-            {createProblem
-              ? createProblem
-              : goneFiles !== undefined
-                ? goneFiles
-                  ? t('form.fileGone.text', { files: goneFiles })
-                  : t('form.fileGone.unnamed')
-                : saveUnknown
-                  ? isServerFault(error)
-                    ? t('common:saveServerFault')
-                    : t('form.saveUnknown.text')
-                  : saveCode === 'PICTURE_FAILED'
-                    ? (error as { quota?: boolean }).quota
-                      ? t('form.picture.quota')
-                      : t('form.picture.onlyFailed')
-                    : isApiError(error) && error.code === 'NOT_SAVED'
-                      ? t('form.notSaved.text')
-                      : problemText(error)}
-          </Notification>
-        </div>
-      ) : null}
+      {error ? <SaveFailed error={error} filesFailed={filesFailed} /> : null}
     </>
+  );
+}
+
+/** The model was saved, or may have been, and its publish was not. */
+function PublishFailed({
+  failure,
+  publishUnknown,
+  allSaved,
+}: {
+  failure: NonNullable<SaveState['publishError']>;
+  publishUnknown: boolean;
+  allSaved: boolean;
+}) {
+  const { t } = useTranslation('models');
+  const problemText = useProblemText();
+  return (
+    <div ref={revealNotice}>
+      {isApiError(failure.error) && failure.error.status === 403 ? (
+        // #657: the model changed owners meanwhile: nothing about a draft or another try.
+        <Notification tone="danger" title={t('form.forbidden.title')}>
+          <p>{problemText(failure.error)}</p>
+          {failure.edited ? <p>{t('form.forbidden.saved')}</p> : null}
+        </Notification>
+      ) : (
+        <Notification
+          tone="warning"
+          title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
+        >
+          {failure.error ? <p>{problemText(failure.error)}</p> : null}
+          {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
+        </Notification>
+      )}
+    </div>
+  );
+}
+
+/** The form started from the version just read. */
+function ReloadedNotice({ ref }: { ref: Ref<HTMLDivElement> }) {
+  const { t } = useTranslation('models');
+  return (
+    <div ref={ref} tabIndex={-1}>
+      {/* Focused instead of announced: read once. */}
+      <Notification tone="info" live="off" title={t('form.reloaded.title')}>
+        {t('form.reloaded.text')}
+      </Notification>
+    </div>
+  );
+}
+
+const codeOf = (error: unknown) => (isApiError(error) ? error.code : '');
+
+/** The title says no more than the text: a create without a known result may have been stored too. */
+function failureTitle(t: TFunction<'models'>, code: string, filesFailed: unknown): string {
+  if (code === 'SAVE_UNKNOWN' || code === 'CREATE_UNKNOWN') return t('form.left.saveUnknown');
+  return filesFailed ? t('form.left.filesFailed') : t('form.saveFailed');
+}
+
+/** Why the save did not work. */
+function failureText(t: TFunction<'models'>, problemText: ReturnType<typeof useProblemText>, error: unknown) {
+  const code = codeOf(error);
+  if (code === 'CREATE_UNKNOWN') return t('form.createUnknown.text');
+  if (code === 'CREATE_STALE') return t('form.createStale.text');
+  const goneFiles = (error as { files?: string }).files;
+  if (goneFiles !== undefined)
+    return goneFiles ? t('form.fileGone.text', { files: goneFiles }) : t('form.fileGone.unnamed');
+  if (code === 'SAVE_UNKNOWN') return isServerFault(error) ? t('common:saveServerFault') : t('form.saveUnknown.text');
+  if (code === 'PICTURE_FAILED')
+    return (error as { quota?: boolean }).quota ? t('form.picture.quota') : t('form.picture.onlyFailed');
+  return code === 'NOT_SAVED' ? t('form.notSaved.text') : problemText(error);
+}
+
+function SaveFailed({ error, filesFailed }: { error: unknown; filesFailed: unknown }) {
+  const { t } = useTranslation('models');
+  const problemText = useProblemText();
+  return (
+    <div ref={revealNotice}>
+      <Notification tone="danger" title={failureTitle(t, codeOf(error), filesFailed)}>
+        {failureText(t, problemText, error)}
+      </Notification>
+    </div>
   );
 }
 
