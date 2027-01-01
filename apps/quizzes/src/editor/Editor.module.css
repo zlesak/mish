@@ -428,6 +428,13 @@
   align-items: center;
 }
 
+/* The control of the model; the button of the scene goes under it where the row is too narrow. */
+.modelSlot {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  max-inline-size: 24rem;
+}
+
 .modelName {
   font-weight: var(--mish-text-body-strong-weight);
   overflow-wrap: anywhere;

@@ -13,6 +13,10 @@ export interface SelectDialogItem {
   label: string;
   /** Second name in italics, e.g. the Latin name of a model ("Femur") or a teacher's e-mail. */
   secondary?: string;
+  /** A small picture before the name, decorative: the name says what it is. */
+  picture?: ReactNode;
+  /** A line under the name (who made it, when); it describes the button, its name stays the label. */
+  meta?: string;
 }
 
 export interface SelectDialogProps {
@@ -81,6 +85,9 @@ export function SelectDialog({
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState(selectedId);
   const searchId = useId();
+  const listId = useId();
+  // One item with a picture gives every item its place, so the names stand under each other.
+  const pictured = items.some((item) => item.picture !== undefined);
   // Opening again starts fresh: empty search (also the server's, DEVCR M2-3-3), the current item chosen. Works in the
   // controlled mode (`isOpen`); inside a DialogTrigger the state outlives closing.
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -157,19 +164,46 @@ export function SelectDialog({
         </p>
         {shown.length ? (
           <ul className={styles.list} aria-label={listLabel}>
-            {shown.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-pressed={chosen === item.id}
-                  className={styles.option}
-                  onClick={() => setChosen(item.id)}
-                >
-                  <span className={styles.label}>{item.label}</span>
+            {shown.map((item) => {
+              const id = `${listId}-${item.id}`;
+              const text = (
+                <>
+                  <span id={`${id}-label`} className={styles.label}>
+                    {item.label}
+                  </span>
                   {item.secondary ? <i className={styles.secondary}>{item.secondary}</i> : null}
-                </button>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-pressed={chosen === item.id}
+                    {...(item.meta ? { 'aria-labelledby': `${id}-label`, 'aria-describedby': `${id}-meta` } : null)}
+                    className={cx(styles.option, pictured && styles.pictured)}
+                    onClick={() => setChosen(item.id)}
+                  >
+                    {pictured ? (
+                      <>
+                        <span className={styles.picture} aria-hidden="true">
+                          {item.picture}
+                        </span>
+                        <span className={styles.text}>
+                          {text}
+                          {item.meta ? (
+                            <span id={`${id}-meta`} className={styles.meta}>
+                              {item.meta}
+                            </span>
+                          ) : null}
+                        </span>
+                      </>
+                    ) : (
+                      text
+                    )}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <EmptyState kind="no-result" headingLevel={3} {...empty} />

@@ -85,7 +85,7 @@
 .modelRow,
 .modelRowEmpty {
   display: grid;
-  grid-template-columns: minmax(10rem, 1fr) minmax(10rem, 1.4fr) auto;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.4fr);
   gap: var(--mish-space-2) var(--mish-space-3);
   align-items: center;
   padding: var(--mish-space-2) var(--mish-space-3);
@@ -105,27 +105,11 @@
   overflow-wrap: break-word;
 }
 
-.modelName,
-.rowActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-  align-items: center;
-  min-inline-size: 0;
-}
-
-/* The model's name, written by people. */
-.itemName {
-  min-inline-size: 0;
-  overflow-wrap: break-word;
-}
-
+/* Under the control it says something about. */
 .mainArea {
-  display: flex;
-  grid-column: 1 / -1;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-  align-items: center;
+  grid-column: 2;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .lost {
@@ -176,6 +160,10 @@
   .modelRow,
   .modelRowEmpty {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mainArea {
+    grid-column: 1;
   }
 }
 

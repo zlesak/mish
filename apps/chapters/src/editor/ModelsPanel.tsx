@@ -2,6 +2,7 @@ import { useCallback, useId, useRef, useState } from 'react';
 import type { Model } from '@mish/api-client/models';
 import type { ModelViewerHandle } from '@mish/3d-viewer';
 import { useTranslation } from '@mish/i18n';
+import { ModelControl, type ModelControlAction } from '@mish/remote-kit/model-control';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Scene } from '../reader/Scene';
@@ -67,59 +68,92 @@ export function ModelsPanel(props: ModelsPanelProps) {
   const fault = (key: string) =>
     props.faulty?.has(key) ? <span className={styles.lost}>{t('editor.models.faulty')}</span> : null;
 
-  const modelCell = (id: string | undefined, empty: string, tone = styles.muted) =>
-    id ? (
-      <span className={styles.modelName}>
-        <span className={styles.itemName}>{nameOf(id)}</span>
-        <Button
-          variant="quiet"
-          aria-pressed={previewId === id}
-          aria-label={t('editor.models.previewOf', { name: nameOf(id) })}
-          onPress={() => setPreviewId((current) => (current === id ? null : id))}
-        >
-          {previewId === id ? t('editor.models.hidePreview') : t('editor.models.preview')}
-        </Button>
-      </span>
-    ) : (
-      <span className={tone}>{empty}</span>
-    );
+  /** "Prohlédnout model": the viewer under the rows, and away again. */
+  const previewAction = (id: string): ModelControlAction => ({
+    label: previewId === id ? t('editor.models.hidePreview') : t('editor.models.preview'),
+    run: () => setPreviewId((current) => (current === id ? null : id)),
+  });
 
-  /** "Hlavní oblast" of the model a row shows (CH-050): chosen, lost with its model, or not there to choose. */
-  const mainArea = (key: string, row: string, modelId: string | null) => {
+  /** The model is read and has no area to offer. */
+  const withoutAreas = (modelId: string | null) =>
+    props.areasReady && props.models.some((m) => m.id === modelId) && !props.choices.some((c) => c.modelId === modelId);
+
+  /** "Hlavní oblast" of the model a row shows (CH-050): its actions, and what is said about it under the control. */
+  const mainArea = (key: string, row: string, modelId: string | null, own: boolean) => {
     const area = areaAt(props.mainAreas, key);
     const offered = props.choices.filter((c) => c.modelId === modelId);
-    const known = props.areasReady && props.models.some((m) => m.id === modelId);
-    if (!area && !offered.length && !known) return null;
     const chosen = area && offered.find((c) => c.textureId === area.textureId && c.areaId === area.areaId);
-    let text = offered.length ? t('editor.mainArea.none') : t('editor.mainArea.noAreas');
+    let text = '';
     if (chosen) text = t('editor.mainArea.value', { texture: chosen.textureName, area: chosen.areaName });
     // Not read (loading, or the lookup failed): nothing is said about what the model has.
     else if (area) text = props.areasReady ? t('editor.mainArea.lost') : t('editor.mainArea.pending');
+    // Of the chapter's model the rows would all repeat it: the chapter's row says it for them.
+    else if (own && withoutAreas(modelId)) text = t('editor.mainArea.noAreas');
+    const actions: ModelControlAction[] = [];
+    if (modelId && offered.length)
+      actions.push({
+        label: area ? t('editor.mainArea.change') : t('editor.mainArea.choose'),
+        run: () => props.onChooseArea(key, row, modelId),
+      });
+    if (area)
+      actions.push({
+        label: t('editor.mainArea.remove'),
+        run: () => {
+          props.onRemoveArea(key);
+          document.getElementById(modelRowId(props.id, key))?.focus();
+        },
+      });
+    return {
+      actions,
+      said: text ? (
+        <span className={`${styles.mainArea} ${area && !chosen && props.areasReady ? styles.lost : styles.muted}`}>
+          {text}
+        </span>
+      ) : null,
+    };
+  };
+
+  /** The control of the model a row holds: the chapter's model, or one of a subchapter's own. */
+  const control = (
+    row: string,
+    id: string | undefined,
+    empty: string,
+    actions: readonly ModelControlAction[],
+    invalid?: boolean,
+  ) => (
+    <ModelControl
+      label={
+        id
+          ? t('editor.models.optionsOf', { shown: nameOf(id), row })
+          : actions.length > 1
+            ? t('editor.models.optionsOf', { shown: empty, row })
+            : t('editor.models.chooseOf', { row })
+      }
+      model={id ? { id, name: nameOf(id), pictureId: props.models.find((m) => m.id === id)?.pictureId } : undefined}
+      empty={actions.length > 1 ? empty : t('editor.models.choose')}
+      hint={actions.length > 1 ? undefined : empty}
+      actions={actions}
+      invalid={invalid}
+    />
+  );
+
+  /** The introduction has no model of its own: the chapter's, and its main area. */
+  const introRow = () => {
+    const name = t('editor.models.intro');
+    const area = mainArea('', name, mainModelId, false);
+    const actions = [...area.actions, ...(mainModelId ? [previewAction(mainModelId)] : [])];
     return (
-      <div className={styles.mainArea}>
-        <span className={area && !chosen && props.areasReady ? styles.lost : styles.muted}>{text}</span>
-        {modelId && offered.length ? (
-          <Button
-            variant="quiet"
-            aria-label={area ? t('editor.mainArea.changeOf', { row }) : t('editor.mainArea.chooseOf', { row })}
-            onPress={() => props.onChooseArea(key, row, modelId)}
-          >
-            {area ? t('editor.mainArea.change') : t('editor.mainArea.choose')}
-          </Button>
-        ) : null}
-        {area ? (
-          <Button
-            variant="quiet"
-            aria-label={t('editor.mainArea.removeOf', { row })}
-            onPress={() => {
-              props.onRemoveArea(key);
-              document.getElementById(modelRowId(props.id, key))?.focus();
-            }}
-          >
-            {t('editor.mainArea.remove')}
-          </Button>
-        ) : null}
-      </div>
+      <li id={modelRowId(props.id, '')} className={styles.modelRow} data-row="intro" tabIndex={-1}>
+        <span className={styles.rowTitle}>
+          {name} {fault('')}
+        </span>
+        {actions.length > 1 ? (
+          control(name, undefined, t('editor.models.none'), actions)
+        ) : (
+          <span className={styles.muted}>{t('editor.models.none')}</span>
+        )}
+        {area.said}
+      </li>
     );
   };
 
@@ -168,41 +202,46 @@ export function ModelsPanel(props: ModelsPanelProps) {
       <ul className={styles.modelRows}>
         <li className={styles.modelRow} data-row="main">
           <span className={styles.rowTitle}>{t('editor.models.main')}</span>
-          {modelCell(
+          {control(
+            t('editor.models.main'),
             mainModelId ?? undefined,
             t('editor.models.mainMissing'),
-            props.mainMissing ? styles.lost : styles.muted,
+            [
+              {
+                label: mainModelId ? t('editor.models.change') : t('editor.models.choose'),
+                run: () =>
+                  props.onPick({ headingId: null, title: null, ...(mainModelId ? { selectedId: mainModelId } : {}) }),
+              },
+              ...(mainModelId ? [previewAction(mainModelId)] : []),
+            ],
+            props.mainMissing,
           )}
-          <span className={styles.rowActions}>
-            <Button
-              variant={mainModelId ? 'quiet' : 'secondary'}
-              aria-label={
-                mainModelId
-                  ? t('editor.models.changeOf', { row: t('editor.models.main') })
-                  : t('editor.models.chooseOf', { row: t('editor.models.main') })
-              }
-              onPress={() =>
-                props.onPick({ headingId: null, title: null, ...(mainModelId ? { selectedId: mainModelId } : {}) })
-              }
-            >
-              {mainModelId ? t('editor.models.change') : t('editor.models.choose')}
-            </Button>
-          </span>
+          {withoutAreas(mainModelId) &&
+          (props.intro || rows.some((row) => !Object.hasOwn(subchapterModels, row.id))) ? (
+            <span className={`${styles.mainArea} ${styles.muted}`}>{t('editor.mainArea.noAreasMain')}</span>
+          ) : null}
         </li>
-        {props.intro && (props.only ?? '') === '' ? (
-          <li id={modelRowId(props.id, '')} className={styles.modelRow} data-row="intro" tabIndex={-1}>
-            <span className={styles.rowTitle}>
-              {t('editor.models.intro')} {fault('')}
-            </span>
-            <span className={styles.muted}>{t('editor.models.none')}</span>
-            {mainArea('', t('editor.models.intro'), mainModelId)}
-          </li>
-        ) : null}
+        {props.intro && (props.only ?? '') === '' ? introRow() : null}
         {rows.map((row, index) => {
           if (props.only !== undefined && props.only !== row.id) return null;
           const own = Object.hasOwn(subchapterModels, row.id) ? subchapterModels[row.id] : undefined;
+          const shown = own ?? mainModelId;
           const title = row.title || t('editor.models.untitled');
           const label = t('editor.models.row', { number: index + 1, title });
+          const area = mainArea(row.id, label, shown, own !== undefined);
+          const actions: ModelControlAction[] = [
+            {
+              label: own
+                ? t('editor.models.change')
+                : mainModelId
+                  ? t('editor.models.chooseOwn')
+                  : t('editor.models.choose'),
+              run: () => props.onPick({ headingId: row.id, title, ...(own ? { selectedId: own } : {}) }),
+            },
+            ...(own ? [{ label: t('editor.models.remove'), run: () => props.onRemove(row.id) }] : []),
+            ...area.actions,
+            ...(shown ? [previewAction(shown)] : []),
+          ];
           return (
             <li
               key={row.id}
@@ -214,28 +253,8 @@ export function ModelsPanel(props: ModelsPanelProps) {
               <span className={styles.rowTitle}>
                 {label} {fault(row.id)}
               </span>
-              {modelCell(own, t('editor.models.none'))}
-              <span className={styles.rowActions}>
-                <Button
-                  variant={own ? 'quiet' : 'secondary'}
-                  aria-label={
-                    own ? t('editor.models.changeOf', { row: label }) : t('editor.models.chooseOf', { row: label })
-                  }
-                  onPress={() => props.onPick({ headingId: row.id, title, ...(own ? { selectedId: own } : {}) })}
-                >
-                  {own ? t('editor.models.change') : t('editor.models.choose')}
-                </Button>
-                {own ? (
-                  <Button
-                    variant="quiet"
-                    aria-label={t('editor.models.removeOf', { row: label })}
-                    onPress={() => props.onRemove(row.id)}
-                  >
-                    {t('editor.models.remove')}
-                  </Button>
-                ) : null}
-              </span>
-              {mainArea(row.id, label, own ?? mainModelId)}
+              {control(label, own, t('editor.models.none'), actions)}
+              {area.said}
             </li>
           );
         })}

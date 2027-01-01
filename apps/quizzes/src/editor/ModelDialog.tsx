@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels, useListModelsByIds } from '@mish/api-client/models';
-import { usePartialNote, useTranslation } from '@mish/i18n';
+import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
+import { ModelThumb } from '@mish/remote-kit/model-thumb';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { linkButtonClass } from '@mish/ui/button';
 
@@ -36,6 +37,7 @@ export function ModelDialog(props: ModelDialogProps) {
 
 function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
   const partialNote = usePartialNote();
+  const format = useFormat();
   const { t } = useTranslation('quiz-editor');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -54,7 +56,17 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
   const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
   const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
   const items = [...(outside.length > 0 ? (chosen.data ?? []) : []), ...listed].flatMap((m) =>
-    m.id ? [{ id: m.id, label: m.name?.trim() || t('common.unnamed') }] : [],
+    m.id
+      ? [
+          {
+            id: m.id,
+            label: m.name?.trim() || t('common.unnamed'),
+            picture: <ModelThumb modelId={m.id} pictureId={m.pictureId} />,
+            // Who uploaded it and when. The listing names no count of areas.
+            meta: [m.creatorName, m.created ? format.date(m.created) : ''].filter(Boolean).join(' · '),
+          },
+        ]
+      : [],
   );
   // The name of a picked model that a later search no longer lists.
   const [names] = useState(() => new Map<string, string>());

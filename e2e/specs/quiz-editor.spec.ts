@@ -13,7 +13,7 @@ import { seededModels } from '../lib/editor';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { measure, recordJs } from '../lib/release';
 import { settle } from '../lib/routes';
-import { fill, nameField, openQuizEditor, startsWith, t } from '../lib/quiz-editor';
+import { fill, nameField, openQuizEditor, showScene, startsWith, t } from '../lib/quiz-editor';
 import { createOwnQuiz, deleteQuizzes, quizName, readStoredQuiz, type OwnQuiz } from '../lib/quiz-editor-fixture';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
@@ -83,7 +83,7 @@ test(
     const requested = recordJs(page);
     await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
     await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
-    await page.getByRole('button', { name: t.texture.showScene }).click();
+    await showScene(page);
     await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, MODEL_RENDERED, {
       timeout: 60_000,
     });
@@ -188,7 +188,7 @@ test(
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.skip(!webgl2, 'no WebGL 2 here');
     await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
-    await page.getByRole('button', { name: t.texture.showScene }).click();
+    await showScene(page);
     const scene = page.getByRole('region', { name: t.texture.sceneLabel });
     // The model itself: the region has the line with the hint under it too.
     const model = scene.locator('canvas');

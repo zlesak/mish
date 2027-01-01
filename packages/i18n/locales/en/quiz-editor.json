@@ -238,7 +238,9 @@
     "hideScene": "Hide the model",
     "sceneLabel": "3D model for choosing the correct area",
     "sceneLoading": "Loading the 3D viewer",
-    "sceneFailed": "The 3D viewer could not be shown. Choose the area from the list."
+    "sceneFailed": "The 3D viewer could not be shown. Choose the area from the list.",
+    "changeOf": "{name} – change model: question {n}",
+    "chooseOf": "Choose model: question {n}"
   },
   "picker": {
     "title": "Choose a model for the question",
