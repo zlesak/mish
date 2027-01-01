@@ -1959,6 +1959,26 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     expect(screen.queryByRole('button', { name: t('player.submit.button') })).toBeNull();
   });
 
+  it('#999: in a low window the time and the saving stand by Previous / Next, which stay at its foot', async () => {
+    vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q1': saving() }).api);
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('(height < 35rem)'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    const foot = document.querySelector<HTMLElement>('[data-foot]')!;
+    expect(within(foot).getByRole('timer')).toBeTruthy();
+    expect(screen.getAllByRole('timer')).toHaveLength(1);
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    expect(await within(foot).findByText(t('player.save.saved'))).toBeTruthy();
+    expect(within(q1).queryByText(t('player.save.saved'))).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('ASM-025: with everything answered the summary says so and the button is "Odeslat kvíz"', async () => {
     const all = questions.map((q) => ({
       questionId: q.questionId,

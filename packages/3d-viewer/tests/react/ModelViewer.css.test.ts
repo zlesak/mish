@@ -148,3 +148,13 @@ describe('#1001 the focus rings around the view cube, on the navy stage', () => 
     expect(css).toMatch(/\.cubeTool\.cubeTool:focus-visible \{\s*outline-color: var\(--mish-color-on-stage\);/);
   });
 });
+
+describe('the row of the selection in the small scene (#999)', () => {
+  it('is one line with an ellipsis; a whole scene and an opened panel show the whole name', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8');
+    const small = ":global([data-compact] > section:not(:has(button[aria-expanded='true'])))";
+    expect(css).toContain(`${small} .row {\n  flex-wrap: nowrap;`);
+    const text = css.slice(css.indexOf(`${small} .rowText {`));
+    expect(text).toMatch(/^[^}]*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/);
+  });
+});

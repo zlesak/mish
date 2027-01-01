@@ -851,6 +851,18 @@ fieldset.card {
   justify-content: flex-start;
 }
 
+/* #999: the time and the state of saving between Previous and Next of a low window: side by side, so the foot stays as
+   low as it was; where there is no room, one over the other. */
+.footState {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-2);
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
 .linkButton,
 .linkButtonSecondary {
   display: inline-flex;

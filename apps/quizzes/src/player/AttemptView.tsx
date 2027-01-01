@@ -32,7 +32,7 @@ import { useTypeLabel } from './labels';
 import { TimeWarningContext, useTimeWarning } from './timeWarning';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
-import { AttemptColumns, SMALL_BAR_QUERY } from './AttemptColumns';
+import { AttemptColumns, LOW_QUERY, SMALL_BAR_QUERY } from './AttemptColumns';
 import { reachScrolled } from './sceneStage';
 import styles from './Player.module.css';
 
@@ -114,6 +114,7 @@ export function AttemptView({
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [step, setStep] = useState(0);
   const smallBar = useWideLayout(undefined, undefined, SMALL_BAR_QUERY);
+  const lowWindow = useWideLayout(undefined, undefined, LOW_QUERY);
   /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
   const stepRef = useRef(0);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
@@ -738,8 +739,8 @@ export function AttemptView({
                 </nav>
 
                 <div className={`${styles.barActions} ${styles.attemptActions}`}>
-                  <QuizTimer countdown={countdown} />
-                  {smallBar ? saveState : null}
+                  {lowWindow ? null : <QuizTimer countdown={countdown} />}
+                  {smallBar && !lowWindow ? saveState : null}
                 </div>
                 <div
                   className={styles.barTrack}
@@ -761,9 +762,16 @@ export function AttemptView({
                 <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
                   {t('player.nav.previous')}
                 </Button>
-                <span className={styles.muted}>
-                  {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
-                </span>
+                {lowWindow ? (
+                  <div className={styles.footState}>
+                    <QuizTimer countdown={countdown} />
+                    {saveState}
+                  </div>
+                ) : (
+                  <span className={styles.muted}>
+                    {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
+                  </span>
+                )}
                 {/* A key: React Aria keeps the id a button was mounted with, and this place held "Next". */}
                 {onSummary ? (
                   <Button
@@ -918,7 +926,7 @@ export function AttemptView({
                   onFlush={() => saver.flush(current.questionId)}
                   disabled={sending || !!ending}
                 />
-                {smallBar ? null : saveState}
+                {smallBar || lowWindow ? null : saveState}
               </fieldset>
             ) : (
               <section

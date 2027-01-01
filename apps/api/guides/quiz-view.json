@@ -120,7 +120,7 @@
             "items": []
           },
           {
-            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nahoře je jedna lišta pro všechny otázky: název kvízu s postupem „Zodpovězeno X z Y“, čísla otázek s položkou <b>Shrnutí</b> a zbývající čas. Na telefonu je to jeden řádek s čísly, časem a stavem uložení. Na telefonu a tabletu jsou tlačítka <b>Předchozí</b> a <b>Další otázka</b> u spodního okraje obrazovky.",
+            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nahoře je jedna lišta pro všechny otázky: název kvízu s postupem „Zodpovězeno X z Y“, čísla otázek s položkou <b>Shrnutí</b> a zbývající čas. Na telefonu je to jeden řádek s čísly, časem a stavem uložení; v nízkém okně (telefon na šířku) stojí čas a stav uložení mezi tlačítky <b>Předchozí</b> a <b>Další otázka</b> dole. Na telefonu a tabletu jsou tlačítka <b>Předchozí</b> a <b>Další otázka</b> u spodního okraje obrazovky.",
             "meta": {},
             "items": []
           },

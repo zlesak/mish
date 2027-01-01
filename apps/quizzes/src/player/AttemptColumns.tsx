@@ -13,6 +13,9 @@ import styles from './AttemptColumns.module.css';
 /** #999: a phone, upright or on its side: the bar of an attempt is one row (the stylesheets' small bar). */
 export const SMALL_BAR_QUERY = '(width < 40rem), (width < 64rem) and (height < 35rem)';
 
+/** #999: a window too low for a stuck bar: the time and the state of saving stand in the foot, which stays. */
+export const LOW_QUERY = '(width < 64rem) and (height < 35rem)';
+
 /** The model stands beside the question: a computer, and a phone on its side (#999; AttemptColumns.module.css). */
 const BESIDE_QUERY = '(width >= 64rem), (width >= 40rem) and (height < 35rem) and (orientation: landscape)';
 

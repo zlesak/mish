@@ -274,12 +274,16 @@ export function ReaderColumns({ text, scene, notice = false, title, titleId, tit
     // else resizes it.
     if (probeRef.current) observer?.observe(probeRef.current);
     window.addEventListener('resize', measure);
-    window.addEventListener('scroll', compact, { passive: true });
+    // A computer's scene stays as it is: a scroll reads nothing there.
+    const scrolled = () => {
+      if (!window.matchMedia?.(WIDE_QUERY).matches) compact();
+    };
+    window.addEventListener('scroll', scrolled, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', compact);
+      window.removeEventListener('scroll', scrolled);
     };
   }, [hasScene, collapsed, size.enlarged, notice]);
 

@@ -68,12 +68,24 @@ describe('a question on a model on a phone (#999)', () => {
 
   it('on its side the model stands beside the question, and nothing is stuck', () => {
     expect(columns).toContain('(width >= 40rem) and (height < 35rem) and (orientation: landscape)');
-    expect(columns).toMatch(/\.layout:has\(\.stage:not\(:empty\)\) \.bar \{\s*position: static;/);
+    // The bar sticks beside the question on a computer only.
+    for (const block of columns.split('@media').slice(1))
+      if (block.includes('(orientation: landscape)')) expect(block).not.toMatch(/\.bar \{\s*position: sticky;/);
   });
 
   it('the letters stay 44 px to the finger', () => {
     expect(player).toMatch(
       /\.letterOption \{[^}]*min-inline-size: var\(--mish-size-target-min\);\s*min-block-size: var\(--mish-size-target-min\);/,
     );
+  });
+});
+
+describe('an attempt on a phone on its side (#999)', () => {
+  const columns = fs.readFileSync(path.join(__dirname, '../../src/player/AttemptColumns.module.css'), 'utf8');
+
+  it('the computer’s bar, with its insets, is from 64rem only: narrower it would make the page scroll sideways', () => {
+    for (const block of columns.split('@media').slice(1))
+      if (block.includes('--quiz-inset)'))
+        expect(block.slice(0, block.indexOf('{')).trim()).toBe('screen and (width >= 64rem)');
   });
 });
