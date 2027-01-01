@@ -532,6 +532,23 @@ describe('the answer comes after the editor was left', () => {
     expect(kept).toContainEqual(expect.objectContaining({ body: expect.objectContaining({ name: 'Poslaný' }) }));
   });
 
+  it('a failure while an unsettled publish is said gets out, and no second message follows', async () => {
+    answers['POST /api/quizzes/q1/publish'] = () => problem(409, 'VERSION_CONFLICT');
+    const answer = gated(() => json({ ...stored, name: 'Poslaný', version: 4 }));
+    answers['PUT /api/quizzes/q1'] = answer.answer;
+    const { current, view } = editor(stored);
+    await rename(current, 'Poslaný');
+    const done = current.save.requestSave('publish');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    view.unmount();
+    vi.mocked(showToast).mockImplementationOnce(() => {
+      throw new Error('toast failed');
+    });
+    answer.release();
+    await expect(done).rejects.toThrow('toast failed');
+    expect(vi.mocked(showToast)).toHaveBeenCalledTimes(1);
+  });
+
   it('saved: said with the name of the quiz', async () => {
     const calls = await leave(() => json({ ...stored, name: 'Poslaný', version: 4 }));
     expect(calls).toEqual([[{ tone: 'success', title: t('toast.saved'), description: 'Poslaný' }]]);
