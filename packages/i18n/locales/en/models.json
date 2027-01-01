@@ -452,6 +452,7 @@
     "goToFile": "Go to the file",
     "hintErrors": "While there are errors, the model cannot be saved or published. Warnings do not prevent it; we ask about them before publishing.",
     "hintWarnings": "Warnings do not prevent saving. We ask about them before publishing.",
+    "waiting": "Files are still being uploaded or checked.",
     "recognised": "Model recognised: {type} with {count, plural, =0 {no texture} one {# texture} other {# textures}}",
     "recognisedOwn": "Model recognised: GLB. Textures of its own in the file: {own}. Added textures: {count}.",
     "recognisedStored": "Model recognised: GLB. Added textures: {count}.",

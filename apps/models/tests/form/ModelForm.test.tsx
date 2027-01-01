@@ -2812,4 +2812,39 @@ describe('the quiet check of the form (#994)', () => {
     await user.click(within(alert).getByRole('button', { name: t('check.FORM_NAME_MISSING') }));
     expect(document.activeElement).toBe(name);
   });
+
+  /** The upload of the next file ends when the returned function is called. */
+  function heldUpload() {
+    const real = vi.mocked(uploadFile).getMockImplementation()!;
+    let end!: () => void;
+    vi.mocked(uploadFile).mockImplementationOnce(
+      (...args) => new Promise((done, failed) => (end = () => void real(...args).then(done, failed))),
+    );
+    return () => act(async () => end());
+  }
+  async function namedWithFile() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'n');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    return user;
+  }
+
+  it('a file on its way is said neutrally, not counted as an error', async () => {
+    heldUpload();
+    await namedWithFile();
+    expect(await panel().findByText(t('check.waiting'))).toBeTruthy();
+    expect(panel().getByRole('status').textContent).not.toContain(t('form.checkSummary', { errors: 1, warnings: 0 }));
+  });
+
+  it('the refusal of a save during an upload goes away with it; the keyboard goes back to the pressed button', async () => {
+    const end = heldUpload();
+    const user = await namedWithFile();
+    const draft = screen.getByRole('button', { name: t('form.saveDraft') });
+    await user.click(draft);
+    expect(document.activeElement!.contains(screen.getByRole('alert'))).toBe(true);
+    await end();
+    await waitFor(() => expect(screen.queryByText(t('form.blocked'))).toBeNull());
+    expect(document.activeElement).toBe(draft);
+  });
 });

@@ -1087,9 +1087,13 @@ describe('a save that leaves the form open, or ends unknown', () => {
     });
     await pressSave(user);
     await user.clear(screen.getByRole('textbox', { name: t('form.name') }));
-    release();
-    await waitFor(() => expect(screen.queryByText(t('form.saveUnknown.text'))).toBeNull());
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Inside act: the refusal takes the focus, which user-event's listeners meet with an act() of their own.
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(screen.queryByText(t('form.saveUnknown.text'))).toBeNull();
+    expect(screen.getByText(t('form.blocked'))).toBeTruthy();
     expect(puts()).toHaveLength(1);
   });
 

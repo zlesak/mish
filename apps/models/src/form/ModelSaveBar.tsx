@@ -1,5 +1,5 @@
 // The save bar of the form: the state of the model, what the check found, and the buttons of a save.
-import type { Ref } from 'react';
+import { useCallback, useRef, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { FindingList, type CheckItem } from '@mish/ui/check-panel';
@@ -9,8 +9,6 @@ import { StatusBadge } from '@mish/ui/status-badge';
 import { useSizeText } from './fileText';
 import type { SaveState } from './saveState';
 import styles from './ModelForm.module.css';
-
-const takeFocus = (node: HTMLDivElement | null) => node?.focus();
 
 export function ModelSaveBar({
   ref,
@@ -50,6 +48,20 @@ export function ModelSaveBar({
 }) {
   const { t } = useTranslation('models');
   const sizeText = useSizeText();
+  const pressedRef = useRef<HTMLElement>(null);
+  // Stable: a new function would take the focus again at every render.
+  const takeFocus = useCallback((node: HTMLDivElement) => {
+    node.focus();
+    // The notice goes once its reasons do: the keyboard goes back to the button that was refused.
+    return () => {
+      if (!node.contains(document.activeElement)) return;
+      const button = pressedRef.current;
+      // After the commit: a focus inside it is refused by React, and a form that was left has no button any more.
+      queueMicrotask(() => {
+        if (button?.isConnected && document.activeElement === document.body) button.focus();
+      });
+    };
+  }, []);
   const { saving, checking, impact } = state;
   const checks = (button: 'draft' | 'main') => checking === button && impact === null;
   const pendingLabel = saving ? t('form.saving') : t('form.impact.checking');
@@ -116,7 +128,10 @@ export function ModelSaveBar({
         isDisabled={sending && !draftWaits}
         isPending={draftWaits}
         pendingLabel={pendingLabel}
-        onPress={onSaveDraft}
+        onPress={(e) => {
+          pressedRef.current = e.target as HTMLElement;
+          onSaveDraft();
+        }}
       >
         {editing ? t('form.save') : t('form.saveDraft')}
       </Button>
@@ -125,7 +140,10 @@ export function ModelSaveBar({
         isDisabled={sending && !mainWaits}
         isPending={mainWaits}
         pendingLabel={pendingLabel}
-        onPress={onPublish}
+        onPress={(e) => {
+          pressedRef.current = e.target as HTMLElement;
+          onPublish();
+        }}
         aria-describedby={`${baseId}-who`}
       >
         {t('form.publish')}

@@ -175,3 +175,26 @@ describe('CheckPanel list', () => {
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe('CheckPanel: what repeats or only waits', () => {
+  it('a word of what is left leads to the first of its findings', async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(panel([unfilled('q1', 'otázka', first), unfilled('q2', 'otázka', second)]));
+    await userEvent.click(screen.getByRole('button', { name: 'otázka' }));
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('an error that only waits is not counted, stays in sight and is said once', () => {
+    const waits = (id: string): CheckItem => ({
+      id,
+      severity: 'error',
+      text: `${id} se nahrává.`,
+      waiting: 'Nahrává se',
+    });
+    render(panel([waits('a'), waits('b')]));
+    expect(said()).toBe('Nahrává se');
+    expect(lines().map((line) => line.trim())).toEqual(['a se nahrává.', 'b se nahrává.']);
+  });
+});

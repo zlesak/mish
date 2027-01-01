@@ -286,7 +286,7 @@ function ModelForm({
         allSaved={allSaved}
         onReload={() => void loadCurrent()}
       />
-      <ModelCheck items={items} errors={errors.length > 0} />
+      <ModelCheck items={items} />
 
       <BasicsPanel
         baseId={baseId}

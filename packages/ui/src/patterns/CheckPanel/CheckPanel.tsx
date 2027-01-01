@@ -25,6 +25,11 @@ export interface CheckItem {
    * line of what is left and leads to `link`.
    */
   todo?: string | undefined;
+  /**
+   * Only waiting for something that runs, in a few words, e.g. "Soubory se nahrávají.": an error with it is not counted,
+   * stays in sight as a neutral note, and its words stand in the line instead of "all is well".
+   */
+  waiting?: string | undefined;
   /** Stays in sight while the list is closed, e.g. that the check could not be finished. */
   keep?: boolean;
 }
@@ -151,8 +156,14 @@ export function CheckPanel({
   // The groups closed: those there were when the list was opened. One that forms later stays open.
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const isTodo = (i: CheckItem) => i.severity === 'error' && i.todo !== undefined;
-  const todo = [...new Map(items.filter(isTodo).map((i) => [i.todo, i])).values()];
-  const sorted = items.filter((i) => !isTodo(i)).sort((a, b) => order[a.severity] - order[b.severity]);
+  // The first finding of a word is where the word leads.
+  const todo = items.filter(isTodo).filter((i, at, all) => all.findIndex((o) => o.todo === i.todo) === at);
+  const isWaiting = (i: CheckItem) => i.severity === 'error' && i.waiting !== undefined;
+  const waiting = [...new Set(items.filter(isWaiting).map((i) => i.waiting!))];
+  const sorted = items
+    .filter((i) => !isTodo(i))
+    .map((i): CheckItem => (isWaiting(i) ? { ...i, severity: 'info', keep: true } : i))
+    .sort((a, b) => order[a.severity] - order[b.severity]);
   const errors = sorted.filter((i) => i.severity === 'error').length;
   const warnings = sorted.filter((i) => i.severity === 'warning').length;
   const entries = entriesOf(sorted);
@@ -228,9 +239,11 @@ export function CheckPanel({
           {title}
         </Heading>
         <div role="status" aria-live="polite" aria-atomic="true" className={styles.summary}>
-          {errors || warnings || !todo.length ? (
+          {errors || warnings || (!todo.length && !waiting.length) ? (
             <p className={styles[errors ? 'error' : warnings ? 'warning' : 'ok']}>{summary({ errors, warnings })}</p>
-          ) : null}
+          ) : (
+            waiting.map((words) => <p key={words}>{words}</p>)
+          )}
           {todo.length ? (
             <p>
               {remaining}{' '}

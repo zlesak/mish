@@ -47,6 +47,8 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
     return {
       id: `${severity}-${index}-${finding.code}-${finding.fileKey ?? ''}`,
       todo: refused ? undefined : field?.word,
+      // A file on its way is not something that broke.
+      waiting: ['FILE_UPLOADING', 'FILE_CHECKING'].includes(finding.code) ? t('check.waiting') : undefined,
       severity,
       text: checkText(finding),
       ...(finding.fileKey && [...entries, ...picked].some((e) => e.key === finding.fileKey)
@@ -98,8 +100,9 @@ export function useCheckItems(props: Omit<CheckItemsInput, 't' | 'problemText'>)
   return checkItems({ ...props, t, problemText });
 }
 
-export function ModelCheck({ items, errors }: { items: CheckItem[]; errors: boolean }) {
+export function ModelCheck({ items }: { items: CheckItem[] }) {
   const { t } = useTranslation('models');
+  const errors = items.some((i) => i.severity === 'error' && !i.waiting);
   return (
     <CheckPanel
       title={t('check.title')}

@@ -734,6 +734,7 @@ export function useModelSave(input: ModelSaveInput) {
     if (blocked) {
       const refusedKey = errors.find((e) => e.fileKey)?.fileKey;
       if (refusedKey) focusFile(refusedKey);
+      else if (errors.length > 0) input.onRefused();
     } else if (resume.publish && resume.seen && warnings.some((w) => !resume.seen!.includes(warningId(w))))
       tryPublish();
     else void requestSave(resume.publish);

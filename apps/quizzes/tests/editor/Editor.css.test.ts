@@ -20,3 +20,7 @@ it('#875: the model is no higher than leaves room for the fields above it', () =
     /\.scene \{[^}]*inline-size: 100%;[^}]*max-inline-size: max\(26\.75rem, \(100svh - 20rem\) \* 4 \/ 3\);/,
   );
 });
+
+it('#994: keeps no style that nothing uses', () => {
+  for (const name of ['findingLink', 'dialogList']) expect(css).not.toContain(`.${name} `);
+});
