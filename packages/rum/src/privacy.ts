@@ -50,6 +50,9 @@ export function isRelease(release: string): boolean {
   return RELEASE.test(release);
 }
 
+/** The code of a fault the application made itself (#993), as the page shows it: `3F9A-C21B`. */
+export const FAULT_CODE = /^[0-9A-F]{4}-[0-9A-F]{4}$/;
+
 /** The error class if it is a plain identifier, otherwise `Other` (never free text in `error.type`). */
 export function errorType(name: string): string {
   return ERROR_TYPE.test(name) && !ID_LIKE.test(name) ? name : 'Other';

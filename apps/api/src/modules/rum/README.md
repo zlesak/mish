@@ -25,6 +25,14 @@ s `event.dataset: mish.rum` (ADR 0004 R23, FE-07). Nic neukládá do databáze.
    šablona routy (ne skutečná cesta), verze vydání, nejvýš 20 událostí; cokoli navíc (`sub`, `email`, `url`, …)
    = `400` a nezapíše se nic z dávky.
 
+## Brána (#1048)
+
+Brána `POST /api/rum` do běžného přístupového logu **nezapisuje** (adresa počítače, `Referer`, prohlížeč). Zapíše jen
+požadavek, který skončil jinak než 2xx/3xx, a to bez nich: čas, metodu a cestu, stav, stav od app a id požadavku
+(`mish_rum` v `infra/nginx/templates/default.conf.template`). Chybové řádky nginx k jednotlivým požadavkům této cesty
+(odmítnutí limitem, nedostupná app) adresu a stránku nesou a přeformátovat je nejde, proto je má cesta vypnuté
+(`error_log … crit`). Hlídá to `tools/ci/tests/gateway-request-id.test.ts`.
+
 ## Co se zapisuje (FE-07)
 
 Jen pole s **uzavřeným formátem** (rozhodnutí main k DEVCR-V4 F4): šablona routy (`mish.rum.route`; statický
@@ -32,7 +40,8 @@ segment = slova z malých písmen spojená jednou pomlčkou, max. 30 znaků, nap
 písmena, `--` a pomlčka na kraji = `400` – kolektor posílá šablony z routeru, tohle je pojistka na serveru), remote
 (`mish.rum.remote`: jen `shell`, remoty z `tools/mf-config` nebo `Other`, jinak `400`), verze vydání (`400`, není-li to verze), rodina a hlavní verze
 prohlížeče (`user_agent.name`, `user_agent.version`, odvozené z `User-Agent`), hodnota metriky a třída chyby
-(`error.type`: identifikátor, jinak `Other`). Jediný volný text je `error.message`: e-mail (i s diakritikou
+(`error.type`: identifikátor, jinak `Other`) a u pádu nebo nenačtené části bez id požadavku kód, který stránka
+ukázala (`mish.rum.fault`, přesně tvar `3F9A-C21B`, jinak `400`; #993). Jediný volný text je `error.message`: e-mail (i s diakritikou
 a `%40`), URL, cesta (i Windows), IPv4, telefon, ID, token a dvojice `token=`/`code=`/… se nahradí zástupným znakem a text se zkrátí na 200 znaků
 (`@mish/rum/privacy`, stejný kód jako v prohlížeči). Nezapisuje se `User-Agent`, IP,
 uživatel ani cookies. Data jsou orientační, ne podklad pro rozhodnutí o uživateli.

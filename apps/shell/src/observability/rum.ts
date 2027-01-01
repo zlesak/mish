@@ -5,7 +5,7 @@ import { currentRumRoute, enqueueVital, settleRumRoute, whenRouteKnown } from '.
 
 let rum: Rum | undefined;
 /** Boundary errors from before RUM runs (release.json not read yet), a few at most (DEVCR-V5 NIT 5). */
-const early: unknown[] = [];
+const early: [error: unknown, code?: string | undefined][] = [];
 const MAX_EARLY_ERRORS = 5;
 /** How long events wait for the first page's template (a remote's code is loading). */
 export const ROUTE_WAIT_MS = 10_000;
@@ -77,12 +77,15 @@ export async function startShellRum(
     ...(options.send ? { send: options.send } : {}),
   });
   const started = rum;
-  for (const error of early.splice(0)) whenRouteKnown(() => started.reportError(error));
+  for (const [error, code] of early.splice(0)) whenRouteKnown(() => started.reportError(error, code));
   return rum;
 }
 
-/** For error boundaries (VO-03, MF-06): the error goes to RUM as `boundary`; before RUM runs, it waits (a few). */
-export function reportBoundaryError(error: unknown): void {
-  if (rum) rum.reportError(error);
-  else if (early.length < MAX_EARLY_ERRORS) early.push(error);
+/**
+ * For error boundaries (VO-03, MF-06): the error goes to RUM as `boundary`, with the code the page shows for it; before
+ * RUM runs, it waits (a few).
+ */
+export function reportBoundaryError(error: unknown, code?: string): void {
+  if (rum) rum.reportError(error, code);
+  else if (early.length < MAX_EARLY_ERRORS) early.push([error, code]);
 }

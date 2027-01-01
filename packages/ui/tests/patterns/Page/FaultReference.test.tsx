@@ -16,19 +16,31 @@ afterEach(() => {
 });
 
 describe('faultOf', () => {
-  it.each([400, 403, 404, 410, 500, 503])('a %s the API answered has the first eight characters as code', (status) => {
-    expect(faultOf({ status, instance: ID })).toEqual({ code: '3F9A-C21B', requestId: ID, status });
-  });
+  it.each([400, 403, 404, 410, 413, 429, 500, 502, 503, 504])(
+    'a %s the API answered has the first eight characters as code',
+    (status) => {
+      expect(faultOf({ status, instance: ID })).toEqual({ code: '3F9A-C21B', requestId: ID, status });
+    },
+  );
 
   it.each([
     ['nothing', undefined],
     ['no request id (the gateway, no answer)', { status: 502 }],
     ['an ended session', { status: 401, instance: ID }],
-    ['a rate limit', { status: 429, instance: ID }],
     ['free text in instance', { status: 500, instance: 'jan.novak@example.invalid' }],
     ['a crash', new Error('x')],
   ])('%s has none', (_, error) => {
     expect(faultOf(error)).toBeUndefined();
+  });
+
+  it('the gateway’s own request id (32 hex digits) is one too', () => {
+    const id = '1889c3ba6db11d3564dd0a2cc7ec4193';
+    expect(faultOf({ status: 502, instance: id })).toEqual({ code: '1889-C3BA', requestId: id, status: 502 });
+  });
+
+  it('without a request, the code the application made; the request’s id goes first', () => {
+    expect(faultOf(new Error('x'), '7B1E-00FA')).toEqual({ code: '7B1E-00FA' });
+    expect(faultOf({ status: 500, instance: ID }, '7B1E-00FA')?.code).toBe('3F9A-C21B');
   });
 });
 
@@ -90,6 +102,23 @@ describe('the code of a fault', () => {
     press();
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(writeText.mock.calls[0]![0]).toContain(`${i18n.t('common:fault.answer')}: 503`);
+    vi.unstubAllGlobals();
+  });
+
+  it('of a crash copies the code, the time and the address: there is no request and no answer', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText }, onLine: true });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <FaultReference error={new Error('x')} code="7B1E-00FA" />
+      </I18nextProvider>,
+    );
+    press();
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const copied = writeText.mock.calls[0]![0];
+    expect(copied).toContain('7B1E-00FA');
+    expect(copied).not.toContain(i18n.t('common:fault.request'));
+    expect(copied).not.toContain(i18n.t('common:fault.answer'));
     vi.unstubAllGlobals();
   });
 

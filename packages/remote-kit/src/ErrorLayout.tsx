@@ -15,6 +15,8 @@ export interface ErrorLayoutProps {
   actions?: ReactNode;
   /** The failed request: its code stands under the card, when the administrator can find it. */
   error?: unknown;
+  /** The code the application made and reported for a fault without a request of its own. */
+  code?: string | undefined;
   /** The code's texts, for the crash page, which has no catalogue; `common` otherwise. */
   labels?: FaultLabels | undefined;
 }
@@ -33,7 +35,7 @@ if (typeof window !== 'undefined') setTimeout(() => void load().catch(plain), 50
  * shell's "Rozumím" then goes to the heading. The words are there at once; the looks come with `ErrorCard`, into the
  * same elements, so the heading keeps the focus.
  */
-export function ErrorLayout({ kind, heading, text, alert, children, actions, error, labels }: ErrorLayoutProps) {
+export function ErrorLayout({ kind, heading, text, alert, children, actions, error, code, labels }: ErrorLayoutProps) {
   const [loaded, setLoaded] = useState(card);
   useEffect(() => {
     if (loaded) return;
@@ -48,7 +50,7 @@ export function ErrorLayout({ kind, heading, text, alert, children, actions, err
   }, [loaded]);
   const styles = loaded?.styles;
   const Picture = loaded?.icons[kind];
-  const fault = labels && loaded?.faultOf(error);
+  const fault = labels && loaded?.faultOf(error, code);
   return (
     <div className={styles?.['stage']} data-error-view={kind}>
       <div className={styles?.['card']}>
@@ -71,7 +73,7 @@ export function ErrorLayout({ kind, heading, text, alert, children, actions, err
           (labels ? (
             fault && <loaded.FaultStrip fault={fault} labels={labels} />
           ) : (
-            <loaded.FaultReference error={error} />
+            <loaded.FaultReference error={error} code={code} />
           ))}
       </div>
     </div>

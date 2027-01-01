@@ -68,6 +68,17 @@ describe('shell RUM', () => {
     expect(started).toBeUndefined();
   });
 
+  it('#993: the code of a fault goes with it, also when it happened before RUM ran', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const early = await import('../../src/observability/rum');
+    early.reportBoundaryError(new TypeError('early'), '7B1E-00FA');
+    const { send } = await start({ version: RELEASE });
+    (await import('../../src/observability/route-template')).settleRumRoute();
+    expect((await sentBody(send))['events']).toEqual([
+      { type: 'error', source: 'boundary', name: 'TypeError', message: 'early', fault: '7B1E-00FA' },
+    ]);
+  });
+
   it('boundary errors go to RUM once it runs', async () => {
     const { rum, started, send } = await start({ version: RELEASE });
     (await import('../../src/observability/route-template')).settleRumRoute();

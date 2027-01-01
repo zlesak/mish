@@ -1,5 +1,5 @@
 import { onCLS, onFCP, onINP, onLCP, onTTFB, type Metric } from 'web-vitals';
-import { errorType, isRouteTemplate, rumRemote, scrubMessage } from './privacy.js';
+import { errorType, FAULT_CODE, isRouteTemplate, rumRemote, scrubMessage } from './privacy.js';
 
 /**
  * RUM collector for the shell (FE-07, VO-05, ADR 0004 R23; wired in by W13). Web-vitals and browser errors are queued
@@ -14,7 +14,9 @@ export type RumErrorSource = 'error' | 'unhandledrejection' | 'boundary';
 
 export type RumEvent =
   | { type: 'vital'; name: RumVitalName; value: number; rating: Metric['rating'] }
-  | { type: 'error'; source: RumErrorSource; name: string; message?: string };
+  | { type: 'error'; source: RumErrorSource; name: string; message?: string; fault?: string };
+
+type RumErrorEvent = Extract<RumEvent, { type: 'error' }>;
 
 export interface RumRoute {
   /** Router template, e.g. `/chapters/:chapterId` (never location.pathname). */
@@ -39,8 +41,11 @@ export interface RumOptions {
 }
 
 export interface Rum {
-  /** For React error boundaries (VO-03, MF-06): the error is sent with source `boundary`. */
-  reportError(error: unknown): void;
+  /**
+   * For React error boundaries (VO-03, MF-06): the error is sent with source `boundary`. With `fault`, the code the page
+   * shows for it (FAULT_CODE), it is sent at once and also past the page's limit of errors.
+   */
+  reportError(error: unknown, fault?: string): void;
   /** Sends what is queued now. */
   flush(): void;
   /** Removes the listeners (vitals observers stay until the page unloads, web-vitals has no unsubscribe). */
@@ -59,7 +64,7 @@ export function observeWebVitals(report: (metric: Metric) => void): void {
   onTTFB(report);
 }
 
-function errorEvent(source: RumErrorSource, error: unknown, fallbackMessage?: string): RumEvent {
+function errorEvent(source: RumErrorSource, error: unknown, fallbackMessage?: string): RumErrorEvent {
   if (error instanceof Error) {
     const name = errorType(error.name);
     const message = scrubMessage(error.message);
@@ -102,10 +107,13 @@ export function startRum(options: RumOptions): Rum {
     if (queue.length >= BATCH) flush();
   };
 
-  const enqueueError = (event: RumEvent): void => {
-    if (errors >= MAX_ERRORS_PER_PAGE) return;
+  const enqueueError = (event: RumErrorEvent, fault?: string): void => {
+    const shown = fault !== undefined && FAULT_CODE.test(fault);
+    if (!shown && errors >= MAX_ERRORS_PER_PAGE) return;
     errors++;
-    enqueue(event);
+    enqueue(shown ? { ...event, fault } : event);
+    // A person may read the code out while the page stays open.
+    if (shown) flush();
   };
 
   const onError = (e: ErrorEvent): void => enqueueError(errorEvent('error', e.error, e.message));
@@ -129,7 +137,7 @@ export function startRum(options: RumOptions): Rum {
   );
 
   return {
-    reportError: (error) => enqueueError(errorEvent('boundary', error)),
+    reportError: (error, fault) => enqueueError(errorEvent('boundary', error), fault),
     flush,
     stop: () => {
       stopped = true;
@@ -142,4 +150,4 @@ export function startRum(options: RumOptions): Rum {
   };
 }
 
-export { errorType, isRelease, isRouteTemplate, rumRemote, RUM_REMOTES, scrubMessage } from './privacy.js';
+export { errorType, FAULT_CODE, isRelease, isRouteTemplate, rumRemote, RUM_REMOTES, scrubMessage } from './privacy.js';
