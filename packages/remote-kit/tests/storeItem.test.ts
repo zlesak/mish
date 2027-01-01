@@ -280,3 +280,30 @@ describe('a repeated create', () => {
     expect(calls[2]).toEqual(['older', made, now]);
   });
 });
+
+// What courses and groups need besides.
+describe('a form with its own rule', () => {
+  it('a save that sets the state is found stored in that state', async () => {
+    const saved = item({ version: 4, name: 'New', state: 'published' });
+    answers = { create: [], read: [() => saved], update: [fail(offline())] };
+    expect(await store({ target: item(), state: 'published' })).toEqual({ stored: saved });
+  });
+
+  it('compared by the read item: holding the body it is done, whatever the create was sent with', async () => {
+    await openCreate('First');
+    const made = item({ version: 1, name: 'First' });
+    const now = item({ version: 2, name: 'Second' });
+    answers = { create: [() => made], read: [() => now], update: [] };
+    expect(await store({ body: { name: 'Second' }, asRead: true })).toEqual({ stored: made, read: now });
+    expect(names()).toEqual(['create', 'read']);
+  });
+
+  it('compared by the read item: not holding the body it is written, though the create sent it', async () => {
+    await openCreate('New');
+    const made = item({ version: 1, name: 'New' });
+    const now = item({ version: 2, name: 'Changed by another' });
+    answers = { create: [() => made], read: [() => now], update: [fail(api(409, 'VERSION_CONFLICT'))] };
+    expect(await store({ asRead: true })).toMatchObject({ failure: { known: 'conflict' }, found: made });
+    expect(names()).toEqual(['create', 'read', 'older', 'update']);
+  });
+});
