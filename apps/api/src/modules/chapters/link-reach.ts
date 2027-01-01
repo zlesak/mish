@@ -3,7 +3,7 @@ import type { MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { KIT_MONGO, type Principal } from '@mish/service-kit';
 import { queryValues } from '../../shared/query-values';
-import { grantActive } from './access';
+import { grantActive } from '../../shared/grant-input';
 import { CHAPTERS_COLLECTION, idSchema, type ChapterDocument } from './chapter';
 import { GroupDirectory } from './ports';
 
