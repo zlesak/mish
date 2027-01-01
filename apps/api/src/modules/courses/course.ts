@@ -120,6 +120,8 @@ export interface CourseGrantView {
   readonly validFrom: string | null;
   readonly validTo: string | null;
   readonly creatorId: string;
+  /** CRS-044: the teacher who gave it; null for an admin's grant and for a teacher no longer known. */
+  readonly creatorName: string | null;
   readonly createdByAdmin: boolean;
   readonly created: string;
   /** CRS-039: the course's chapters this grant does not reach (CRS-035); always empty for an admin's grant. */
@@ -154,6 +156,7 @@ export function toGrantView(
   courseId: string,
   g: CourseGrantDocument,
   unreachedChapterIds: readonly string[],
+  names: ReadonlyMap<string, string>,
 ): CourseGrantView {
   return {
     id: g.id,
@@ -162,6 +165,7 @@ export function toGrantView(
     validFrom: g.validFrom?.toISOString() ?? null,
     validTo: g.validTo?.toISOString() ?? null,
     creatorId: g.creatorId,
+    creatorName: g.createdByAdmin ? null : (names.get(g.creatorId) ?? null),
     createdByAdmin: g.createdByAdmin,
     created: g.created.toISOString(),
     unreachedChapterIds: [...unreachedChapterIds],

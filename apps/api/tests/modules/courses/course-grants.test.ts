@@ -1,10 +1,11 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { OUTBOX_COLLECTION, type EventEnvelope, type OutboxDocument } from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
-import { client, COLLECTIONS, startHarness, type Harness, type Who } from './courses.fixture';
+import { UsersPublicApi } from '../../../src/modules/users';
+import { client, COLLECTIONS, expectShape, startHarness, type Harness, type Who } from './courses.fixture';
 
 // Course grants written out to chapters (PV-3, ADR 0009 R85, R86; CRS-005, CRS-027…029, CRS-035, S1, S2) through the
 // outbox and the `chapters` consumer of course events, in the app's composition: the reach by the grant's creator
@@ -385,6 +386,86 @@ describe('CRS-029 (S1): a change of a chapter’s owner recomputes its inherited
     // ChapterUpdated names the new owner (docs/events.md, PV-3).
     const updated = await outbox().find({ 'envelope.type': 'ChapterUpdated', 'envelope.aggregate.id': chD }).toArray();
     expect(updated.map((e) => (e.envelope.data as { ownerId: string }).ownerId).slice(-2)).toEqual(['alice', 'dana']);
+  });
+});
+
+describe('CRS-044: a course grant names who gave it to those who manage the course’s access, and to nobody else', () => {
+  /** alice’s and dana’s course with a grant of each to all signed-in users, and one of the admin’s. */
+  async function twoOwners() {
+    await c.signIn(alice, dana, carol, bart);
+    const chapter = await c.chapter(alice, 'A');
+    const course = await c.course(alice, 'K', [chapter]);
+    const put = await c.call('put', `/api/courses/${course}`, alice, {
+      name: 'K',
+      chapterIds: [chapter],
+      ownerIds: ['alice', 'dana'],
+      version: 2,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const everyone = { type: 'all-authenticated' };
+    const url = `/api/courses/${course}/access-grants`;
+    const answered: (string | null)[] = [];
+    for (const who of [alice, dana, carol]) {
+      const res = await c.call('post', url, who, { target: everyone });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expectShape('course.yaml#/components/schemas/CourseAccessGrant', res.body);
+      answered.push((res.body as { creatorName: string | null }).creatorName);
+    }
+    return { course, url, answered };
+  }
+  const names = async (url: string, who: Who) => {
+    const res = await c.call('get', url, who);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    for (const grant of res.body as unknown[]) expectShape('course.yaml#/components/schemas/CourseAccessGrant', grant);
+    return (res.body as { creatorId: string; creatorName: string | null }[]).map((g) => [g.creatorId, g.creatorName]);
+  };
+
+  it('an owner and an admin read the teachers’ names; an admin’s grant has none; one read of the names per list', async () => {
+    const { url, answered } = await twoOwners();
+    // createCourseAccessGrant answers with the name as the list does.
+    expect(answered).toEqual(['Alice Nováková', 'Dana Učitelka', null]);
+    const read = vi.spyOn(h.app.get(UsersPublicApi, { strict: false }), 'displayNames');
+    const expected = [
+      ['alice', 'Alice Nováková'],
+      ['dana', 'Dana Učitelka'],
+      ['carol', null],
+    ];
+    expect(await names(url, alice)).toEqual(expected);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await names(url, carol)).toEqual(expected);
+    read.mockRestore();
+  });
+
+  it('a giver who is no longer known (#110) has a null name, also after she left the course', async () => {
+    const { course, url } = await twoOwners();
+    const put = await c.call('put', `/api/courses/${course}`, alice, {
+      name: 'K',
+      chapterIds: (await c.call('get', `/api/courses/${course}`, alice)).body.chapterIds,
+      ownerIds: ['alice'],
+      version: 3,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    expect((await names(url, alice))[1]).toEqual(['dana', 'Dana Učitelka']);
+    await h.app.get(UsersPublicApi, { strict: false }).erase('dana');
+    expect((await names(url, alice))[1]).toEqual(['dana', null]);
+  });
+
+  it('a student and a teacher who does not own the course get neither the list nor the name anywhere', async () => {
+    const { course, url } = await twoOwners();
+    await c.deliver();
+    const put = await c.call('put', `/api/courses/${course}`, alice, {
+      name: 'K',
+      chapterIds: (await c.call('get', `/api/courses/${course}`, alice)).body.chapterIds,
+      ownerIds: ['alice'],
+      version: 3,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    for (const who of [bart, dana]) expect((await c.call('get', url, who)).status).toBe(403);
+    for (const path of ['/api/courses', `/api/courses/${course}`]) {
+      const res = await c.call('get', path, bart);
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body)).not.toContain('Dana Učitelka');
+    }
   });
 });
 
