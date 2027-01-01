@@ -114,3 +114,8 @@ export function resumeStepId(
   if (!lastSubchapterId) return null;
   return steps.some((s) => s.id === lastSubchapterId) ? lastSubchapterId : null;
 }
+
+/** The subchapter whose heading or section the fragment names. */
+export const stepWithSection = (steps: readonly ReadingStep[], hash: string): string | null =>
+  steps.find((step) => [step.id, ...step.sections.map((s) => s.id)].some((id) => id && hash === `#content-${id}`))
+    ?.id ?? null;

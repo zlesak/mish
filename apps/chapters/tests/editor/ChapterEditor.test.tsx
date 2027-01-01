@@ -39,6 +39,7 @@ const editor: {
   /** Pictures that could not be stored so far, and a wait of `save()` for one on its way. */
   lost: number;
   uploading?: Promise<void> | undefined;
+  previewThrows?: boolean;
   pending?: (() => void) | undefined;
   focused: string[];
   focusedLinks: unknown[];
@@ -60,6 +61,16 @@ vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
   showToast: vi.fn(),
 }));
+
+vi.mock('../../src/editor/StudentPreview', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/editor/StudentPreview')>();
+  return {
+    StudentPreview: (props: Parameters<typeof real.StudentPreview>[0]) => {
+      if (editor.previewThrows) throw new Error('the preview does not draw');
+      return <real.StudentPreview {...props} />;
+    },
+  };
+});
 
 vi.mock('../../src/editor/content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
@@ -908,10 +919,191 @@ describe('editing a chapter', () => {
   it('#234: "Náhled pro studenty" loads the preview on first use and shows the unsaved text the way a student gets it', async () => {
     await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
     await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
-    expect(await screen.findByText(t('editor.preview.note'))).toBeTruthy();
-    expect(await screen.findByRole('navigation', { name: t('editor.preview.steps') })).toBeTruthy();
+    const strip = await screen.findByRole('region', { name: t('editor.actions.preview') });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stehenní kost');
+    expect(screen.getByRole('button', { name: t('reader.toc.open') })).toBeTruthy();
+    await user().click(within(strip).getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: t('editor.actions.preview') })).toBeNull());
+  });
+
+  it('#994: the preview takes the window; closing it leads back to the same place and saves nothing', async () => {
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    const page = document.querySelector('[data-remote="chapters"]')!.closest<HTMLElement>('body > *')!;
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(420);
+    onTestFinished(() => (scrollTo.mockRestore(), scrollY.mockRestore()));
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
+    await user().click(toggle);
+    // The bar's own button is "Zpět k úpravám" at once; the preview's is there when its code is.
+    await waitFor(() => expect(document.querySelector('[data-preview="students"]')).not.toBeNull());
+    const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    // Nothing of the page is drawn, read or reached behind it.
+    expect(page.style.display).toBe('none');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('main').closest('[data-preview="students"]')).not.toBeNull();
+    scrollTo.mockClear();
+    await user().keyboard('{Escape}');
+    await waitFor(() => expect(document.querySelector('[data-preview="students"]')).toBeNull());
+    expect(page.style.display).toBe('');
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 420);
+    expect(document.activeElement).toBe(toggle);
+    // Neither a save nor a student's reading, and the form is as unchanged as before.
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    expect(calls.filter((c) => c.url.pathname.includes('reading-progress'))).toEqual([]);
+    expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull();
+    expect(drafts.store!.data.size).toBe(0);
+  });
+
+  it('#994: Back closes the preview without a question, Forward opens it again, the next Back asks as before', async () => {
+    window.history.replaceState({ idx: 0, key: 'list' }, '', '/chapters');
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] }, testQueryClient(), () =>
+      render(browserRemote(i18n, '/chapters/c1/edit')),
+    );
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    const entries = window.history.length;
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
+    const preview = () => document.querySelector('[data-preview="students"]');
+    await user().click(toggle);
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(window.history.length).toBe(entries + 1);
+    await browserStep(-1);
+    await waitFor(() => expect(preview()).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.location.pathname).toBe('/chapters/c1/edit');
+    expect(document.activeElement).toBe(toggle);
+    // Forward opens it from where the author is by then, and closing leads back there.
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(777);
+    onTestFinished(() => (scrollTo.mockRestore(), scrollY.mockRestore()));
+    await browserStep(1);
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    scrollY.mockReturnValue(0);
+    scrollTo.mockClear();
+    await browserStep(-1);
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 777));
+    await browserStep(1);
+    await waitFor(() => expect(preview()).not.toBeNull());
+    // Two presses of the button are one step back: the editor stays.
+    const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
+    // jsdom takes two steps asked for at once to the same entry, a browser may not: they are counted.
+    const go = vi.spyOn(window.history, 'go');
+    onTestFinished(() => go.mockRestore());
+    await act(async () => {
+      fireEvent.click(back);
+      fireEvent.click(back);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    await waitFor(() => expect(preview()).toBeNull());
+    expect(go).toHaveBeenCalledExactlyOnceWith(-1);
+    expect(window.history.state).toMatchObject({ key: 'in-app', idx: 1 });
+    await browserStep(-1);
+    expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeTruthy();
+  });
+
+  it('#994: an error of the preview stays in it: the editor and its text are there, the bar leads back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs what a boundary caught.
+    editor.previewThrows = true;
+    onTestFinished(() => void (editor.previewThrows = false));
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    await user().type(name(), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    expect(await screen.findByText(t('editor.preview.failed'))).toBeTruthy();
     await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
-    await waitFor(() => expect(screen.queryByText(t('editor.preview.note'))).toBeNull());
+    await waitFor(() => expect(screen.queryByText(t('editor.preview.failed'))).toBeNull());
+    expect((name() as HTMLInputElement).value).toBe('Stehenní kost II');
+  });
+
+  it('#994: two presses before the page is drawn anew make one entry, and closing always gets out', async () => {
+    window.history.replaceState({ idx: 0, key: 'list' }, '', '/chapters');
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] }, testQueryClient(), () =>
+      render(browserRemote(i18n, '/chapters/c1/edit')),
+    );
+    const entries = window.history.length;
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
+    const preview = () => document.querySelector('[data-preview="students"]');
+    // Inside one `act` nothing is drawn in between, as with a double click.
+    await act(async () => {
+      fireEvent.click(toggle);
+      await new Promise((resolve) => setTimeout(resolve));
+      fireEvent.click(toggle);
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(window.history.length).toBe(entries + 1);
+    // An entry of the preview twice, however it came: closing goes back over both.
+    await act(async () => {
+      const state = window.history.state as { idx: number };
+      window.history.pushState({ ...state, idx: state.idx + 1, key: 'twice' }, '');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(preview()).toBeNull());
+    expect(window.history.state).toMatchObject({ key: 'in-app', idx: 1 });
+  });
+
+  it('#994: no preview while a save is on its way; what the save then says is on the page', async () => {
+    let reject!: (error: Error) => void;
+    writeGate = new Promise<void>((_, refuse) => (reject = refuse));
+    await openStored({ mainModelId: 'femur', subchapterModels: [] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') }) as HTMLButtonElement;
+    await waitFor(() => expect(toggle.disabled).toBe(true));
+    await user().click(toggle);
+    // The narrow bar's menu says it as well.
+    await user().click(screen.getByRole('button', { name: i18n.t('common:saveBar.more') }));
+    const item = await screen.findByRole('menuitem', { name: t('editor.actions.preview') });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    await user().keyboard('{Escape}');
+    expect(document.querySelector('[data-preview="students"]')).toBeNull();
+    await act(async () => {
+      reject(new TypeError('offline'));
+    });
+    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(toggle.disabled).toBe(false);
+  });
+
+  it('#994: a save that starts while the preview is being got ready closes it', async () => {
+    writeGate = new Promise<void>(() => undefined);
+    await openStored({ mainModelId: 'femur', subchapterModels: [] });
+    let uploaded!: () => void;
+    editor.uploading = new Promise<void>((resolve) => (uploaded = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await act(async () => {
+      uploaded();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(calls.some((c) => c.method === 'PUT')).toBe(true);
+    await waitFor(() => expect(document.querySelector('[data-preview="students"]')).toBeNull());
+  });
+
+  it('#994: the preview is not opened for an editor left while it was being got ready', async () => {
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    let uploaded!: () => void;
+    editor.uploading = new Promise<void>((resolve) => (uploaded = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    await act(async () => {
+      await goTo('/chapters');
+    });
+    await act(async () => {
+      uploaded();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(currentLocation()).toBe('/chapters');
+  });
+
+  it('#994: an entry left by the preview of an earlier form (a reload) is stepped back from', async () => {
+    await openStored();
+    await act(async () => {
+      await goTo('/chapters/c1/edit?again', { state: { studentPreview: 'gone' } });
+    });
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1/edit'));
+    expect(document.querySelector('[data-preview="students"]')).toBeNull();
+    // Back from there leaves the editor at once: no entry of the preview is left behind the editor's.
+    expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) })).toBeTruthy();
   });
 
   it('a stale version gets "Kapitola se mezitím změnila"; loading the current version reads it again (CH-023)', async () => {
@@ -1220,12 +1412,14 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
   });
 
-  it('#443: Zahodit during the student preview (name field hidden) goes on to "Zpět k úpravám"', async () => {
+  it('#443: Zahodit under a preview that cannot be shown (name field hidden) goes on to "Zpět k úpravám"', async () => {
     await seed(draftBody('Rozepsaná'));
     await openStored();
     await screen.findByRole('button', { name: t('editor.localDraft.discard') });
+    editor.current = { blocks: [{ id: 'x', type: 'unknown', data: {} }] } as unknown as ChapterContent;
     await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
-    const back = await screen.findByRole('button', { name: t('editor.actions.backToEdit') });
+    expect(await screen.findByText(t('editor.preview.invalid'))).toBeTruthy();
+    const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
     await user().click(screen.getByRole('button', { name: t('editor.localDraft.discard') }));
     await waitFor(() => expect(screen.queryByRole('button', { name: t('editor.localDraft.discard') })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(back));

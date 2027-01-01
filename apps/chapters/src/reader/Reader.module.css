@@ -640,7 +640,15 @@
   clip-path: inset(50%);
 }
 
-.nextPrev a {
+/* A button where the subchapter has no address (the student preview): it looks as the link does. */
+.nextPrev :where(button) {
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nextPrev [data-nav] {
   display: grid;
   align-content: center;
   gap: var(--mish-space-1);
@@ -677,7 +685,7 @@
 .tocItem:focus-visible,
 .section:focus-visible,
 .article:focus-visible,
-.nextPrev a:focus-visible {
+.nextPrev [data-nav]:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
 }
@@ -697,7 +705,7 @@
     padding-inline: var(--mish-space-1);
   }
 
-  .nextPrev a {
+  .nextPrev [data-nav] {
     padding: var(--mish-space-2) var(--mish-space-1);
   }
 

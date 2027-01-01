@@ -158,6 +158,20 @@ test(
     await page.getByRole('button', { name: t.actions.preview }).click();
     await expect(page.locator('[data-preview="students"]')).toBeVisible();
     await check('student preview');
+    // The preview has the whole window: the page behind it is neither seen nor reached; Escape gives it back.
+    await expect(editorBox(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: t.actions.backToEdit })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-preview="students"]')).toHaveCount(0);
+    await expect(editorBox(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: t.actions.preview })).toBeFocused();
+    // Back closes the preview and stays in the editor, without the question about leaving.
+    await page.getByRole('button', { name: t.actions.preview }).click();
+    await expect(page.locator('[data-preview="students"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-preview="students"]')).toHaveCount(0);
+    await expect(editorBox(page)).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     expect(problems).toEqual([]);
   },
 );
