@@ -1,5 +1,5 @@
 src/ChapterOrder.tsx: ChapterOrder: lines 159
-src/CourseAccess.tsx: CourseAccess: lines 233
+src/CourseAccess.tsx: CourseAccess: lines 253
 src/CourseEditor.tsx: EditorForm: complexity 49
 src/CourseEditor.tsx: EditorForm: lines 399
 src/CourseEditor.tsx: EditorLoader: complexity 21
