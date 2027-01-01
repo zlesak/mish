@@ -6,8 +6,7 @@ import type { Filter, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { KIT_AUDIT, KIT_MONGO, type AuditLog, type PendingFilter, type Principal } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
-import { passPercentOf } from '@mish/quiz-core';
-import { listSort } from '../../shared/list-query';
+import { PASS_PERCENT_DEFAULT, passPercentOf } from '@mish/quiz-core';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { resultReadFilter } from './access';
@@ -33,11 +32,30 @@ export const resultStudentsQuerySchema = z.object({
 export type ResultStudentsQuery = z.infer<typeof resultStudentsQuerySchema>;
 
 const SORT_FIELDS = {
-  userName: 'last.userNameKey',
-  lastSubmitted: 'last.created',
-  lastPercentage: 'last.percentage',
-  bestPercentage: 'best.percentage',
+  userName: ['last.userNameKey'],
+  lastSubmitted: ['last.created'],
+  lastPercentage: ['last.percentage'],
+  // The order of "best" itself: a passed one before one that failed, then the percentage.
+  bestPercentage: ['best.passed', 'best.percentage'],
 } as const;
+
+const rowSort = ({ sortBy, sortDir }: Pick<ResultStudentsQuery, 'sortBy' | 'sortDir'>) => {
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return Object.fromEntries([...SORT_FIELDS[sortBy], '_id'].map((field) => [field, dir] as const));
+};
+
+/** isPassed of quiz-core in the pipeline: on points, by the limit of the attempt itself (ASM-075). */
+const PASSED = {
+  $and: [
+    { $gt: ['$maxScore', 0] },
+    {
+      $gte: [
+        { $multiply: ['$totalScore', 100] },
+        { $multiply: [{ $ifNull: ['$passPercent', PASS_PERCENT_DEFAULT] }, '$maxScore'] },
+      ],
+    },
+  ],
+};
 
 interface Attempt {
   _id: string;
@@ -54,7 +72,7 @@ interface Row {
   _id: string;
   attemptCount: number;
   last: Attempt & { userName: string | null };
-  /** Highest percentage; of equal ones the latest (the fields are compared in this order). */
+  /** A passed one, then the highest percentage, then the latest (the fields are compared in this order). */
   best: Omit<Attempt, '_id'> & { id: string };
 }
 
@@ -112,6 +130,7 @@ export class ResultStudentsService {
             last: { $first: '$$ROOT' },
             best: {
               $max: {
+                passed: PASSED,
                 percentage: '$percentage',
                 created: '$created',
                 id: '$_id',
@@ -127,11 +146,7 @@ export class ResultStudentsService {
         ...(name ? [{ $match: { 'last.userNameKey': { $regex: literalRegex(name) } } }] : []),
         {
           $facet: {
-            page: [
-              { $sort: listSort({ sortBy: SORT_FIELDS[query.sortBy], sortDir: query.sortDir }) },
-              { $skip: query.page * query.size },
-              { $limit: query.size },
-            ],
+            page: [{ $sort: rowSort(query) }, { $skip: query.page * query.size }, { $limit: query.size }],
             total: [{ $count: 'n' }],
           },
         },

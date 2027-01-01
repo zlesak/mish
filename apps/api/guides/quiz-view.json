@@ -75,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis a pod ním v jednom řádku počet otázek a bodů, časový limit, povolené pokusy a hranici pro splnění, kterou nastavil učitel (například 60 %). Následuje tlačítko <b>Spustit kvíz</b>, kapitola a to, jestli po odeslání uvidíte správné odpovědi.",
+            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis a pod ním v jednom řádku počet otázek a bodů, časový limit, povolené pokusy a hranici pro splnění, kterou nastavil učitel (například 60 %); máte-li rozepsaný pokus, je to hranice, se kterou začal. Následuje tlačítko <b>Spustit kvíz</b>, kapitola a to, jestli po odeslání uvidíte správné odpovědi.",
             "meta": {},
             "items": []
           }

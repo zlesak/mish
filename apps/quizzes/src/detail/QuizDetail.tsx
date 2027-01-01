@@ -300,6 +300,9 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
   const data = attempts.isFetchedAfterMount ? attempts.data : undefined;
   const used = data && (max !== null || (!data.running && data.attemptsUsed > 0)) ? data.attemptsUsed : null;
   const limit = max === null ? t('detail.facts.attemptsUnlimited') : t('detail.params.attemptsMax', { max });
+  // A running attempt keeps the pass limit it started with (ASM-075).
+  const quizPass = passPercentOf(quiz.passPercent);
+  const pass = data?.running ? passPercentOf(data.running.passPercent) : quizPass;
   return (
     <ul className={styles.facts}>
       <li>{t('detail.facts.questions', { count: quiz.questionCount })}</li>
@@ -307,8 +310,8 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
       <li>{quiz.timeLimit > 0 ? t('detail.facts.time', { minutes: quiz.timeLimit }) : t('detail.facts.noTime')}</li>
       <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
       <li>
-        {t('detail.params.pass')}{' '}
-        {t('detail.params.passValue', { percent: format.percentage(passPercentOf(quiz.passPercent)) })}
+        {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(pass) })}
+        {pass === quizPass ? null : ` ${t('detail.params.passNext', { percent: format.percentage(quizPass) })}`}
       </li>
     </ul>
   );

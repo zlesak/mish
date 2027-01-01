@@ -169,6 +169,23 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
   });
 
+  it('#1021: while an attempt goes on, says its limit, and that new attempts have another', async () => {
+    attempts = {
+      quizId: 'q1',
+      attemptsUsed: 1,
+      running: { attemptId: 'a1', answeredCount: 4, questionCount: 6, passPercent: 60 },
+    };
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes/q1/summary'
+        ? json({ ...quiz, passPercent: 90 })
+        : serveQuiz(input),
+    );
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('link', { name: t('detail.start.resume') });
+    const pass = screen.getByText(new RegExp(t('detail.params.passValue', { percent: '60 %' })));
+    expect(pass.textContent.replaceAll('\u00a0', ' ')).toContain(t('detail.params.passNext', { percent: '90 %' }));
+  });
+
   it('all attempts used: no start, and the last result with a link', async () => {
     attempts = { quizId: 'q1', attemptsUsed: 3, maxAttempts: 3, running: null };
     results = {

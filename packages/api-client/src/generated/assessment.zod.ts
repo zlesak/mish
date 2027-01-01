@@ -2988,7 +2988,8 @@ export const ListQuizResultsResponse = zod
   .describe('Stránka výsledků.');
 
 /**
- * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+ * hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
  * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
  * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
  * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -3037,7 +3038,7 @@ export const ListQuizResultStudentsQueryParams = zod.object({
     .enum(['userName', 'lastSubmitted', 'lastPercentage', 'bestPercentage'])
     .default(listQuizResultStudentsQuerySortByDefault)
     .describe(
-      'Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního\nvýsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.\n',
+      'Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního\nvýsledku, nejlepší výsledek (splněný před nesplněným, pak procenta). Stejné hodnoty rozhodne `userId`.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizResultStudentsQuerySortDirDefault).describe('Směr řazení.'),
   studentName: zod

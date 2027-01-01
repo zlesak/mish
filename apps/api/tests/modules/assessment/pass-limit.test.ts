@@ -97,4 +97,50 @@ describe('the limit of an attempt (#1021)', () => {
     expect(res.body.elements[0].last.passPercent).toBe(95);
     expect(res.body.elements[0].best.passPercent).toBe(80);
   });
+
+  it('takes a passed attempt as the best before a higher percentage that failed, also in the order by the best', async () => {
+    const attempt = async (who: () => Promise<Record<string, string>>, day: number, points: number, limit: number) => {
+      h.clock.set(`2026-01-${day}T10:00:00.000Z`);
+      const key = `best-${day}`;
+      const started = await h
+        .http()
+        .post('/api/attempts')
+        .set({ ...(await who()), 'Idempotency-Key': key })
+        .send({ quizId: 'quiz-1' });
+      await h
+        .http()
+        .post(`/api/attempts/${started.body.attemptId}/submit`)
+        .set({ ...(await who()), 'Idempotency-Key': `pass-${key}` })
+        .send({ answers: [] });
+      await h.t.db
+        .collection<ResultDocument>(RESULTS_COLLECTION)
+        .updateOne(
+          { attemptId: started.body.attemptId },
+          { $set: { totalScore: points, maxScore: 100, percentage: points, passPercent: limit } },
+        );
+    };
+    const bert = () => h.auth('bert', ['student']);
+    // bart: 60 of 100 passed the limit 60 and fails the later limit 90. bert: a failed 80 % and a passed 70 %.
+    await attempt(bart, 15, 60, 60);
+    await attempt(bart, 16, 60, 90);
+    await attempt(bert, 17, 70, 60);
+    await attempt(bert, 18, 80, 90);
+    await h.publish('QuizChanged', {
+      quizId: 'quiz-1',
+      name: 'Kvíz',
+      state: 'published',
+      ownerId: 'alice',
+      chapterId: null,
+      modelIds: [],
+      version: 2,
+    });
+    await h.relay();
+    const res = await get('/api/results/students?quizId=quiz-1&sortBy=bestPercentage&sortDir=desc', alice);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rows = res.body.elements as { userId: string; best: { percentage: number; passPercent: number } }[];
+    expect(rows.map((r) => [r.userId, r.best.percentage, r.best.passPercent])).toEqual([
+      ['bert', 70, 60],
+      ['bart', 60, 60],
+    ]);
+  });
 });
