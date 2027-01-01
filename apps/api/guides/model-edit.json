@@ -68,7 +68,7 @@
             "items": []
           },
           {
-            "content": "U konceptu zvolte <b>Uložit koncept</b>, nebo <b>Publikovat</b>, u publikovaného modelu <b>Uložit změny</b>. Tlačítka jsou v liště u spodního okraje. Když model mezitím uložil někdo jiný, formulář nabídne načíst aktuální verzi, aby se jeho změny nepřepsaly. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "U konceptu zvolte <b>Uložit koncept</b>, nebo <b>Publikovat</b>, u publikovaného modelu <b>Uložit změny</b>. Tlačítka jsou v liště u spodního okraje. Když model mezitím někdo uložil, formulář řekne kdo a nabídne načíst aktuální verzi, aby se ty změny nepřepsaly. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }

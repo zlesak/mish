@@ -192,7 +192,7 @@
   },
   "conflict": {
     "title": "The model has changed meanwhile",
-    "text": "Model {name} has changed since you opened this page. To keep those changes from being overwritten, load the current version.",
+    "text": "{who, select, self {You changed model {name} in another window since you opened this page. To keep those changes from being overwritten, load the current version.} named {Model {name} has changed since you opened this page; {author} saved it last. To keep those changes from being overwritten, load the current version.} other {Model {name} has changed since you opened this page. To keep those changes from being overwritten, load the current version.}}",
     "savedText": "Model {name} is saved, but it has changed again meanwhile. Load the current version and check it before publishing.",
     "reload": "Load the current version and continue",
     "back": "Back to editing",

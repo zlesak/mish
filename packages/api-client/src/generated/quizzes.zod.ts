@@ -1895,6 +1895,12 @@ export const GetQuizResponse = zod
   .describe('Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,\nASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.\n',
+        ),
       questions: zod.array(
         zod
           .union([
@@ -2925,7 +2931,7 @@ export const UpdateQuizBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -4587,7 +4593,7 @@ export const PublishQuizBody = zod
       .int()
       .min(1)
       .describe(
-        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
       ),
   })
   .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
@@ -4717,7 +4723,7 @@ export const UnpublishQuizBody = zod
       .int()
       .min(1)
       .describe(
-        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
       ),
   })
   .describe('Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).');
@@ -4855,7 +4861,7 @@ export const ChangeQuizOwnerBody = zod
       .int()
       .min(1)
       .describe(
-        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
       ),
   })
   .describe(

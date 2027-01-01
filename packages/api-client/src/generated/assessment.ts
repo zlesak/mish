@@ -953,7 +953,9 @@ export type QueryText = string;
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -1636,6 +1638,12 @@ export type QuizIssues = readonly ProblemFieldError[];
  * přiřazení jsou seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
  */
 export type Quiz = QuickQuiz & {
+  /**
+   * Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
+   * ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   questions: Question[];
   issues: QuizIssues;
 };

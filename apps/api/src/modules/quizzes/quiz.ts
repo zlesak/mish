@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SUBJECT_MAX_LENGTH, subjectSchema } from '@mish/service-kit';
+import { SUBJECT_MAX_LENGTH, subjectSchema, type LastSave } from '@mish/service-kit';
 import type { Finding, Item, Question, Quiz } from '@mish/quiz-core';
 import { queryText } from '../../shared/query-text';
 import { queryValues } from '../../shared/query-values';
@@ -51,6 +51,8 @@ export interface QuizDocument {
   updated: Date;
   /** QZ-033: optimistic locking, 1 for a new quiz, +1 on every write. */
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   /**
    * QZ-049 (PV-8): the number of findings of `issues` (the detail's check, QZ-043), stored. Written by the quiz's own
    * writes and by the model-event consumer (issue-projection.ts); `hasIssues=true` lists `issueCount > 0`. Missing on a

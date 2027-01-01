@@ -28,6 +28,7 @@ import {
   noteIdempotentWrite,
   transact,
   TransactionAbort,
+  lastSave,
   versionProblem,
 } from '@mish/service-kit';
 import type { EventData, EventType } from '../../shared/events';
@@ -100,6 +101,18 @@ export class QuizzesService {
     private readonly owners: QuizOwnerDirectory,
     private readonly users: UsersPublicApi,
   ) {}
+
+  /**
+   * getQuiz for a teacher who may not manage the quiz: whose it is, as its results stay with the owner (ASM-055);
+   * nothing for the owner and the admin.
+   */
+  async ownerNameFor(
+    quiz: Pick<QuizDocument, 'ownerId'>,
+    principal: Principal,
+  ): Promise<{ ownerName?: string | null }> {
+    if (principal.roles.has('admin') || quiz.ownerId === principal.sub) return {};
+    return { ownerName: quiz.ownerId === null ? null : await this.users.displayName(quiz.ownerId) };
+  }
 
   get collection(): Collection<QuizDocument> {
     return this.mongo.db().collection<QuizDocument>(QUIZZES_COLLECTION);
@@ -507,7 +520,7 @@ export class QuizzesService {
   ): Promise<QuizDocument> {
     const after = await this.collection.findOneAndUpdate(
       { _id: before._id, version: before.version },
-      { $set: { ...set, updated: new Date() }, $inc: { version: 1 } },
+      { $set: { ...set, updated: new Date(), ...lastSave(before.version + 1) }, $inc: { version: 1 } },
       { session, returnDocument: 'after' },
     );
     if (after === null) throw new TransactionAbort(await this.conflictOrMissing(before._id, session));

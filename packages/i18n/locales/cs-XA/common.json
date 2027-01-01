@@ -39,7 +39,6 @@
     "quizzesOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kvíížů} few{# kvíížů} other{# kvíížů}}.⟧",
     "groupsOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}.⟧",
     "coursesOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kůůřžů} few{# kůůřžů} other{# kůůřžů}}.⟧",
-    "groupNames": "⟦Ňáážvý jšóóů ňááčťěňéé ů {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}.⟧",
     "people": "⟦Hlěěďáňíí vřáčíí ňějvýýš {max, number} jměěň. Pókůůď hlěďááňéhóó ňěvííďíťěě, žpřěšňěěťě hóó.⟧"
   },
   "saveBar": {

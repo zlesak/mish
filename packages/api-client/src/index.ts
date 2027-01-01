@@ -2,7 +2,16 @@
 // clients are separate entry points (`@mish/api-client/<module>`, `.../<module>/zod`), so a remote bundles only its
 // own module's functions, hooks and schemas, and nothing of it is on the shell's first load.
 export { apiFetch } from './fetcher';
-export { ApiError, failureOutcome, isApiError, isUnanswered, toApiError, type ProblemBody } from './problem';
+export {
+  ApiError,
+  failureOutcome,
+  isApiError,
+  isUnanswered,
+  savedBy,
+  toApiError,
+  type ProblemBody,
+  type SavedBy,
+} from './problem';
 export { editorQuery, editorQueryKey } from './editor-query';
 export { useDropGone } from './use-gone';
 export { useAction } from './use-action';

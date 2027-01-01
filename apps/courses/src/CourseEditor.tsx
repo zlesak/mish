@@ -12,6 +12,8 @@ import {
   type OpenCreate,
   useTakesLong,
   useAction,
+  savedBy,
+  type SavedBy,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -292,6 +294,11 @@ function EditorForm({
   const createRef = useRef<OpenCreate<CourseInput>>(undefined);
   const lostRef = useRef<LostSave<Course>>(undefined);
   const [conflict, setConflict] = useState(false);
+  const [conflictBy, setConflictBy] = useState(() => savedBy(undefined));
+  const metConflict = (by: SavedBy) => {
+    setConflictBy(by);
+    setConflict(true);
+  };
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [storingOwners, setStoringOwners] = useState(false);
@@ -383,7 +390,7 @@ function EditorForm({
         refused: (error) => {
           if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
             result = { ok: false, closed: true };
-            setConflict(true);
+            metConflict(savedBy(error));
             void reload();
           } else result = { ok: false, error: saveErrors(error, chapters, next, ownerName).join(' ') };
         },
@@ -515,7 +522,7 @@ function EditorForm({
           setOwnerIds,
           setServerNames,
           setSending,
-          setConflict,
+          metConflict,
           setFailures,
           explain: (error) => saveErrors(error, chapters, ownerIds, ownerName),
         },
@@ -779,7 +786,7 @@ function EditorForm({
         }}
         texts={{
           title: t('editor.conflict.title'),
-          text: t('editor.conflict.text'),
+          text: t('editor.conflict.text', { ...conflictBy }),
           note: t('editor.conflict.reloadNote'),
           back: t('editor.conflict.back'),
           reload: t('editor.conflict.reload'),

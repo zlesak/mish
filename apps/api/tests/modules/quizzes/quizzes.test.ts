@@ -702,6 +702,39 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
   });
 
+  it('#1062: another teacher reads whose quiz it is; its owner, the admin and a summary carry no ownerName', async () => {
+    await get('/api/quizzes', alice);
+    const q = await createQuiz();
+    const ownerName = async (who: Who) => (await get(`/api/quizzes/${q.id}`, who)).body.ownerName as unknown;
+    const theirs = await get(`/api/quizzes/${q.id}`, dana);
+    expectShape(S('Quiz'), theirs.body);
+    const own = await get(`/api/quizzes/${q.id}`, alice);
+    expect(Object.keys(theirs.body).sort()).toEqual([...Object.keys(own.body), 'ownerName'].sort());
+    expect([await ownerName(dana), await ownerName(alice), await ownerName(carol)]).toEqual([
+      'alice',
+      undefined,
+      undefined,
+    ]);
+    expect((await get(`/api/quizzes/${q.id}`, bart)).status).toBe(403);
+    await quizzes().updateOne({ _id: q.id }, { $set: { ownerId: 'nikdo' } });
+    expect(await ownerName(dana)).toBeNull();
+
+    // The save conflict: only who may edit reaches it.
+    await quizzes().updateOne({ _id: q.id }, { $set: { ownerId: 'alice' } });
+    const put = (who: Who, version: number) =>
+      who().then((headers) =>
+        http()
+          .put(`/api/quizzes/${q.id}`)
+          .set(headers)
+          .send({ ...input(), version }),
+      );
+    expect((await put(alice, 1)).status).toBe(200);
+    expect((await put(alice, 1)).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+    await get('/api/quizzes', carol);
+    expect((await put(carol, 1)).body.params).toEqual({ currentVersion: 2, savedByName: 'alice' });
+    expect((await put(dana, 1)).status).toBe(403);
+  });
+
   it('#733: name, searchText and creatorName without diacritics, any case and spacing, literally', async () => {
     const named: Who = async () => ({
       Authorization: `Bearer ${await issuer.token({ sub: 'ondrej', roles: ['teacher'], claims: { name: SEARCHED_NAME } })}`,

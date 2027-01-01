@@ -1346,6 +1346,22 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(await outbox().countDocuments({ type: 'ModelUnpublished' })).toBe(1);
   });
 
+  it('#1062: the conflict says who published or saved the model last', async () => {
+    const id = (await seedModel({ version: 1, state: 'draft' }))._id.toHexString();
+    const publish = async (sub: string, version: number) =>
+      http()
+        .post(`/api/models/${id}/publish`)
+        .set(await auth(sub))
+        .send({ version });
+    expect((await publish('alice-sub', 1)).status).toBe(200);
+    expect((await publish('alice-sub', 1)).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+    const admin = await http()
+      .post(`/api/models/${id}/unpublish`)
+      .set(await auth('carol-sub', ['admin']))
+      .send({ version: 1 });
+    expect(admin.body.params).toEqual({ currentVersion: 2, savedByName: 'alice-sub' });
+  });
+
   it('MOD-018: a stale version is 409 VERSION_CONFLICT with currentVersion and changes nothing', async () => {
     const m = await seedModel({ version: 4 });
     const id = m._id.toHexString();

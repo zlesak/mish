@@ -1,4 +1,5 @@
 // The questions of the form's save: publish despite warnings, leave with unsaved work, and a model someone else changed.
+import { type SavedBy } from '@mish/api-client';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LeaveGuardDialog, type useLeaveGuard } from '@mish/ui/leave-guard';
@@ -97,7 +98,7 @@ export function VersionConflictDialog({
   onDismiss,
   onReload,
 }: {
-  conflict: { saved: boolean } | null;
+  conflict: { saved: boolean; by?: SavedBy } | null;
   name: string;
   dirty: boolean;
   onDismiss: () => void;
@@ -120,7 +121,11 @@ export function VersionConflictDialog({
         </>
       )}
     >
-      <p>{conflict?.saved ? t('conflict.savedText', { name }) : t('conflict.text', { name })}</p>
+      <p>
+        {conflict?.saved
+          ? t('conflict.savedText', { name })
+          : t('conflict.text', { name, who: conflict?.by?.who ?? 'other', author: conflict?.by?.name ?? '' })}
+      </p>
       {dirty ? <p>{t('conflict.lostText')}</p> : null}
     </LazyDialog>
   );

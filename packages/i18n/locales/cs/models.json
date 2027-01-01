@@ -192,7 +192,7 @@
   },
   "conflict": {
     "title": "Model se mezitím změnil",
-    "text": "Model {name} se po otevření této stránky změnil. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.",
+    "text": "{who, select, self {Model {name} jste po otevření této stránky změnili vy v jiném okně. Aby se ty změny nepřepsaly, načtěte aktuální verzi.} named {Model {name} se po otevření této stránky změnil; naposledy ho uložil jiný uživatel: {author}. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.} other {Model {name} se po otevření této stránky změnil. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.}}",
     "savedText": "Model {name} je uložený, ale mezitím se znovu změnil. Načtěte aktuální verzi a před publikováním ji zkontrolujte.",
     "reload": "Načíst aktuální verzi a pokračovat",
     "back": "Zpět k úpravám",

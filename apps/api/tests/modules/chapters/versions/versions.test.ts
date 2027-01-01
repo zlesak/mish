@@ -76,7 +76,7 @@ const fakeOwners: OwnerDirectory = {
 const fakeGroups: GroupDirectory = {
   groupIdsOf: async () => [],
   grantableGroup: async () => null,
-  groupNames: async () => new Map(),
+  grantedGroups: async () => new Map(),
   countLosing: async () => ({ students: 0, perKey: new Map() }),
   courseNames: async () => new Map(),
 };
