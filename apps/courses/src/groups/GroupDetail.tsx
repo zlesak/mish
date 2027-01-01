@@ -1,15 +1,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useLocation } from 'react-router';
-import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong, useAction } from '@mish/api-client';
-import {
-  deleteGroup,
-  getGetGroupQueryKey,
-  getGroup,
-  updateGroup,
-  useGetGroup,
-  type Group,
-} from '@mish/api-client/courses';
+import { isApiError, type LostSave, useTakesLong, useAction } from '@mish/api-client';
+import { deleteGroup, getGetGroupQueryKey, getGroup, useGetGroup, type Group } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -26,6 +19,7 @@ import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
 import { hrefs } from '../routes';
+import { writeGroup } from './groupWrite';
 import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
 import styles from './groups.module.css';
@@ -217,19 +211,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     dropGroupLists(queryClient);
     try {
       const input = { name: trimmed, description: description.trim() || null };
-      const read = () => getGroup(groupId);
       const opened = covered ? newer.version : base.version;
-      const version = await nextVersion(read, opened, undefined, lostRef.current);
-      const stored = await sendSave(
-        () => updateGroup(groupId, { ...input, version }),
-        read,
-        {
-          version,
-          state: undefined,
-          holds: (found) => found.name === trimmed && (found.description ?? null) === input.description,
-        },
-        lostRef,
-      );
+      const stored = await writeGroup({ group, version: opened, input, lostRef });
       const saved = fieldsOf(stored);
       // The heading takes the answer: it must not show the old name while the group is read again.
       queryClient.setQueryData<Group>(getGetGroupQueryKey(groupId), (old) =>

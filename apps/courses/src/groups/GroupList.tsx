@@ -1,26 +1,8 @@
 import { useId, useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import {
-  createdItem,
-  isApiError,
-  nextVersion,
-  sameContent,
-  sendCreate,
-  isServerFault,
-  sendSave,
-  type LostSave,
-  type OpenCreate,
-  useTakesLong,
-} from '@mish/api-client';
-import {
-  createGroup,
-  getGroup,
-  updateGroup,
-  useListGroups,
-  type Group,
-  type GroupInput,
-} from '@mish/api-client/courses';
+import { useTakesLong, type LostSave, type OpenCreate } from '@mish/api-client';
+import { useListGroups, type Group, type GroupInput } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -32,13 +14,12 @@ import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
-import { showToast } from '@mish/ui/toast';
 import { reloadGroupLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
-import { unanswered } from '../common/unanswered';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
+import { writeNewGroup } from './groupWrite';
 import styles from './groups.module.css';
 
 const PAGE_SIZE = 20;
@@ -120,96 +101,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     // Offline before anything is sent: nothing reaches the server, and an open create stays as it was.
     if (!navigator.onLine) return setFailure(t('left.offline'));
     setBusy(true);
-    // The repeated create answered and the group was read: from here on only its edit can fail.
-    let founded = false;
     try {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
-      const first = await sendCreate(
-        (body, key) => createGroup(body, { headers: { 'Idempotency-Key': key } }),
+      await writeNewGroup(
+        { basePath, createRef, lostRef, guard, isOpen, queryClient, t, problemText, setFailure, cancel },
         input,
-        createRef,
-        getGroup,
-      );
-      let group = first.created;
-      // The group was changed after it was made: this form cannot show that version, the group's page can.
-      let changed = false;
-      if (first.repeated) {
-        const open = createRef.current;
-        const found = await createdItem(createRef, () => getGroup(group.id!));
-        founded = true;
-        const holds = (held: Group) =>
-          sameContent({ name: held.name, description: held.description || undefined }, input);
-        if (holds(found)) group = found;
-        else {
-          // Open until the new text is stored: without its answer the next submit comes here again.
-          createRef.current = open;
-          const id = group.id!;
-          const read = () => getGroup(id);
-          try {
-            const version = await nextVersion(read, first.created.version, undefined, lostRef.current);
-            group = await sendSave(
-              () => updateGroup(id, { ...input, description: input.description ?? null, version }),
-              read,
-              { version, state: undefined, holds },
-              lostRef,
-            );
-          } catch (error) {
-            if (!isApiError(error) || error.code !== 'VERSION_CONFLICT') throw error;
-            changed = true;
-          }
-        }
-      }
-      createRef.current = undefined;
-      lostRef.current = undefined;
-      setFailure('');
-      // #584: after leaving, the author stays where they are and the message names the group.
-      const named = isOpen() ? null : { description: trimmed };
-      // A warning stays on screen until it is closed: what was typed does not go without a word.
-      showToast(
-        changed
-          ? {
-              tone: 'warning',
-              title: t('list.createChanged.title'),
-              description: t('list.createChanged.text', { name: trimmed }),
-            }
-          : { tone: 'success', title: t('list.create.done'), ...named },
-      );
-      await refreshList();
-      // #763: this page stays until the code of the next one has arrived; Back then finds no form that would create it again.
-      cancel();
-      guard.release(hrefs.group(basePath, group.id ?? ''));
-    } catch (error) {
-      const code = isApiError(error) ? error.code : '';
-      // Deleted meanwhile: what is known of its versions is not of the next group.
-      if (code === 'CREATE_STALE') lostRef.current = undefined;
-      // The group exists, under the text of the create: the list is to show it.
-      if (founded) void refreshList();
-      if (!isOpen()) {
-        const title = founded
-          ? code === 'SAVE_UNKNOWN' || (code !== 'NOT_SAVED' && unanswered(error))
-            ? t('left.saveUnknown')
-            : t('left.notSaved')
-          : unanswered(error)
-            ? t('left.createUnknown')
-            : t('left.notCreated');
-        showToast({ tone: 'warning', title, description: trimmed });
-      }
-      setFailure(
-        code === 'CREATE_UNKNOWN'
-          ? t('list.createUnknown.text')
-          : code === 'CREATE_STALE'
-            ? t('list.createStale.text')
-            : code === 'NOT_SAVED'
-              ? t('list.editNotSaved.text')
-              : code === 'SAVE_UNKNOWN'
-                ? isServerFault(error)
-                  ? t('common:saveServerFault')
-                  : t('detail.edit.saveUnknown.text')
-                : !unanswered(error)
-                  ? problemText(error)
-                  : founded
-                    ? t('detail.edit.saveUnknown.text')
-                    : t('list.createLost.text'),
       );
     } finally {
       setBusy(false);

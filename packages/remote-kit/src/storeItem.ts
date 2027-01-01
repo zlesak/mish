@@ -41,6 +41,13 @@ export interface StoreItem<B, T> {
   update: (id: string, body: B & { version: number }) => Promise<T>;
   /** Whether a stored item holds what `body` sends: how a save without an answer is recognised. */
   holds: (saved: T) => boolean;
+  /** The state the save leaves the item in, where the update sets one; else the target's. */
+  state?: string;
+  /**
+   * A repeated create is done when the item read after it `holds` the body, whatever the create was sent with; else when
+   * it was sent with this body.
+   */
+  asRead?: boolean;
   /**
    * An earlier create without an answer turned out to have made the item with other content: `found` is what the create
    * answered, `read` the item as it was read after that. Awaited before the body is written over it.
@@ -62,7 +69,10 @@ export type SaveFailure =
   | { known: 'notStored' };
 
 export type StoreOutcome<T> =
-  /** `read`: the item read after a repeated create, which may hold what others changed since. */
+  /**
+   * `read`: the item read after a repeated create, which may hold what others changed since. With `asRead` it is the one
+   * to take: `stored` is then what the create answered and may lack the body.
+   */
   | { stored: T; read?: T }
   | {
       stored?: undefined;
@@ -99,7 +109,8 @@ export async function storeItem<B, T extends VersionedItem>(item: StoreItem<B, T
       const first = await sendCreate(item.create, body, memory.create, read);
       const again = first.repeated ? await createdItem(memory.create, () => read(first.created.id!)) : undefined;
       memory.create.current = undefined;
-      if (sameContent(first.body, body)) return { stored: first.created, ...(again ? { read: again } : {}) };
+      const done = item.asRead && again ? item.holds(again) : sameContent(first.body, body);
+      if (done) return { stored: first.created, ...(again ? { read: again } : {}) };
       target = found = first.created;
       // Other content than was sent: the create was a repeated one, so the item was read.
       await item.onOlderCreate(found, again!);
@@ -108,7 +119,7 @@ export async function storeItem<B, T extends VersionedItem>(item: StoreItem<B, T
     const again = () => read(id!);
     const version = await nextVersion(again, opened, memory.unknownPublish.current, memory.lost.current);
     sent = true;
-    written = { version, state, holds: item.holds };
+    written = { version, state: item.state ?? state, holds: item.holds };
     const stored = await sendSave(() => item.update(id!, { ...body, version }), again, written, memory.lost);
     memory.unknownPublish.current = undefined;
     return { stored };
