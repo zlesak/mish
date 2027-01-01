@@ -25,6 +25,11 @@ span.lastResult {
   min-block-size: 1.75rem;
 }
 
+/* The badge in that room wraps like the others of a row (they are direct children there). */
+span.lastResult > span {
+  white-space: normal;
+}
+
 /* A phone: after the details, so that the room of a quiz without a result is not a gap in the line. */
 @media screen and (width < 48rem) {
   span.lastResult {

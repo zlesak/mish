@@ -9,4 +9,8 @@ describe('the room of the last result', () => {
     const phone = css.slice(css.indexOf('@media screen and (width < 48rem)'));
     expect(phone).toMatch(/span\.lastResult \{[^}]*min-inline-size: min\(10rem, 100%\);/);
   });
+
+  it('lets a long result wrap instead of running out of its card', () => {
+    expect(css).toMatch(/span\.lastResult > span \{\s*white-space: normal;/);
+  });
 });
