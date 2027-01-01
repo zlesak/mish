@@ -197,6 +197,21 @@ function toEndLine(view: EditorView, y: number): boolean {
   return true;
 }
 
+/**
+ * After a press for the browser's menu on that line: some browsers select the word nearest to it, in the name below,
+ * even with the press's default prevented. Nothing new is selected until the next press or key.
+ */
+function selectNothing(root: Document) {
+  const refuse = (event: Event) => event.preventDefault();
+  const next = ['mousedown', 'keydown', 'touchstart'];
+  const stop = () => {
+    root.removeEventListener('selectstart', refuse, true);
+    for (const type of next) root.removeEventListener(type, stop, true);
+  };
+  root.addEventListener('selectstart', refuse, true);
+  for (const type of next) root.addEventListener(type, stop, true);
+}
+
 /** A drag begun on that line selects from it; unlike the editor's own drag it does not scroll the window. */
 function dragFromEndLine(view: EditorView, press: MouseEvent) {
   const root = view.dom.ownerDocument;
@@ -289,7 +304,7 @@ function putBeforeTitle(view: EditorView, slice: Slice): boolean {
 
 /**
  * The whole subchapters in the selection: from the start of a name to the end of a subchapter's text (or to the start
- * of the next name). Null for anything less, the name alone included.
+ * of the next name); of one without text its name is enough. Null for anything less.
  */
 function wholeParts({ doc, selection }: EditorState): { from: number; to: number } | null {
   const { $from, $to, empty } = selection;
@@ -298,8 +313,7 @@ function wholeParts({ doc, selection }: EditorState): { from: number; to: number
   let to: number;
   if ($to.depth === 1 && $to.parentOffset === 0 && isTitle($to.parent)) to = $to.before();
   else {
-    // Still in the name's own block: the name alone, whatever stands under it.
-    if ($to.parentOffset < $to.parent.content.size || $to.index(0) === $from.index(0)) return null;
+    if ($to.parentOffset < $to.parent.content.size) return null;
     to = $to.after(1);
     // No more text in its last block (a list, a table), and nothing but empty lines and empty captions up to the next
     // name.
@@ -309,7 +323,7 @@ function wholeParts({ doc, selection }: EditorState): { from: number; to: number
     const next = doc.nodeAt(to);
     if (next && !isTitle(next)) return null;
   }
-  return to > from + $from.parent.nodeSize ? { from, to } : null;
+  return { from, to };
 }
 
 /**
@@ -796,10 +810,13 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         // Decided as the button goes down: ProseMirror's own press puts the caret into the name below at once (by
         // subchapter that shows the next one), before any click handler.
         mousedown: (view, event) => {
-          if (event.target !== view.dom || event.button !== 0) return false;
+          // A press for the browser's menu (the menu still opens).
+          const menu = event.button === 2 || (isMac() && event.ctrlKey && event.button === 0);
+          if (event.target !== view.dom || (event.button !== 0 && !menu)) return false;
           if (!toEndLine(view, event.clientY)) return false;
           event.preventDefault();
-          dragFromEndLine(view, event);
+          if (menu) selectNothing(view.dom.ownerDocument);
+          else dragFromEndLine(view, event);
           return true;
         },
         touchstart: (_view, event) => {

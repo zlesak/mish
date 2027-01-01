@@ -147,8 +147,40 @@ describe.each([
     expect(captions()).toBe(1);
   });
 
-  it('keeps the name of an empty subchapter with an empty line under it when only the name is cut', () => {
-    open(byPart, [...BLOCKS.slice(0, 3), p('b1', ''), ...BLOCKS.slice(4)]);
+  it.each<[string, ContentBlock[], () => [number, number]]>([
+    ['nothing under its name', [], () => [edge('Beta'), edge('Beta', true)]],
+    ['an empty line under its name', [p('b1', '')], () => [edge('Beta'), edge('Beta', true)]],
+    // The whole chapter only: by subchapter a selection does not leave the shown one.
+    ...(byPart
+      ? []
+      : ([['a selection up to the next name', [], () => [edge('Beta'), edge('Gama')]]] as [
+          string,
+          ContentBlock[],
+          () => [number, number],
+        ][])),
+  ])('moves a subchapter without text by its name: %s', (_what, body, range) => {
+    const blocksBefore = [...BLOCKS.slice(0, 3), ...body, ...BLOCKS.slice(4)];
+    open(byPart, blocksBefore);
+    const before = blocks();
+    select(edge('Beta'));
+    select(...range());
+    const html = cut();
+    expect(blocks()).toEqual(['a:Alfa', 'a1:jedna', 'c:Gama', 'c1:tri']);
+    select(edge('Alfa'));
+    paste(html);
+    expect(blocks()).toEqual([...before.slice(2, -2), 'a:Alfa', 'a1:jedna', 'c:Gama', 'c1:tri']);
+    undo(editor.state, editor.view.dispatch);
+    undo(editor.state, editor.view.dispatch);
+    expect(blocks()).toEqual(before);
+  });
+
+  it('keeps the name where a picture stands under it', () => {
+    const picture: ContentBlock = {
+      id: 'b1',
+      type: 'image',
+      data: { file: { url: 'data:image/png;base64,iVBORw0KGgo=' }, alt: 'kost', caption: '' },
+    };
+    open(byPart, [...BLOCKS.slice(0, 3), picture, ...BLOCKS.slice(4)]);
     select(edge('Beta'));
     select(edge('Beta'), edge('Beta', true));
     cut();

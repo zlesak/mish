@@ -765,9 +765,27 @@ it.each(['shiftKey', 'ctrlKey', 'metaKey', 'altKey'])('the line is given with %s
   expect(editor.state.selection).toBeInstanceOf(EndLine);
 });
 
+/** Whether the browser may begin a selection of its own now. */
+const maySelect = () => document.dispatchEvent(new Event('selectstart', { cancelable: true }));
+
+it.each([
+  ['the right button', 'Win32', { button: 2 }],
+  ['Ctrl on a Mac', 'MacIntel', { ctrlKey: true }],
+])('a press for the menu with %s gives the line, and the browser selects no word with it', (_what, platform, init) => {
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  expect(clickUnder(0, undefined, init).defaultPrevented).toBe(true);
+  expect(editor.state.selection).toBeInstanceOf(EndLine);
+  expect(maySelect()).toBe(false);
+  // The next press selects as usual.
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  expect(maySelect()).toBe(true);
+  vi.restoreAllMocks();
+});
+
 it('another button, or a press on a block itself, is left to the editor', () => {
   start([h('a', 'Alfa'), h('b', 'Beta')], false);
-  clickUnder(0, undefined, { button: 2 });
+  clickUnder(0, undefined, { button: 1 });
   clickUnder(0, undefined, {}, editor.view.dom.firstElementChild!);
   expect(editor.state.selection).not.toBeInstanceOf(EndLine);
 });
