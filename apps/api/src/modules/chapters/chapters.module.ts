@@ -93,7 +93,7 @@ import { ChapterVersionsController } from './versions/versions.controller';
       useFactory: (courses: CoursesPublicApi): GroupDirectory => ({
         groupIdsOf: (sub) => courses.groupIdsOf(sub),
         grantableGroup: (principal, groupId) => courses.grantableGroup(principal, groupId),
-        groupNames: (principal, ids) => courses.groupNames(principal, ids),
+        grantedGroups: (ids) => courses.grantedGroups(ids),
         countLosing: (targets) => courses.countLosing(targets),
         courseNames: (ids) => courses.courseNames(ids),
       }),

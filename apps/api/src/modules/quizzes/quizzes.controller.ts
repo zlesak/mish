@@ -92,9 +92,12 @@ export class QuizzesController {
 
   @Get(':quizId')
   @Operation('getQuiz', { load: QuizLoader })
-  async get(@LoadedResource() resource: ResourceFacts) {
+  async get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
     const quiz = quizOf(resource);
-    return toQuizView(quiz, await this.quizzes.issues(quiz));
+    return {
+      ...toQuizView(quiz, await this.quizzes.issues(quiz)),
+      ...(await this.quizzes.ownerNameFor(quiz, principal)),
+    };
   }
 
   @Get(':quizId/summary')

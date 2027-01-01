@@ -33,6 +33,7 @@ const grant = (id: string, over: Record<string, unknown> = {}) => ({
   unreachedChapterIds: ['c2'],
   creatorId: 'alice-sub',
   creatorName: 'Alice',
+  groupName: 'Kruh 3',
   ...over,
 });
 const baseCourse = () => ({
@@ -378,19 +379,21 @@ describe('the access of a course', () => {
     expect(screen.queryByText(t('access.draft'))).toBeNull();
   });
 
-  it('names another teacher’s group as such, and says before its removal that it cannot be granted again', async () => {
-    grants = [grant('a', { creatorId: 'dana-sub', creatorName: 'Dana' })];
+  it('names another teacher’s group with its owner, and says before its removal whose it is', async () => {
+    const named = { groupName: 'Kruh 7', groupOwnerName: 'Dana Nováková' };
+    grants = [grant('a', { creatorId: 'dana-sub', creatorName: 'Dana', ...named })];
     groups = [];
     const user = await open();
-    const label = t('access.giver.ofNamed', { target: t('access.target.groupHidden'), name: 'Dana' });
+    const target = t('access.target.groupOwned', { name: 'Kruh 7', owner: 'Dana Nováková' });
+    const label = t('access.giver.ofNamed', { target, name: 'Dana' });
     await user.click(await screen.findByRole('button', { name: t('access.remove.label', { target: label }) }));
     const dialog = await screen.findByRole('alertdialog', { name: t('access.remove.title') });
-    expect(dialog.textContent).toContain(t('access.remove.foreignGroup'));
+    expect(dialog.textContent).toContain(t('access.remove.foreignGroup', { owner: 'Dana Nováková' }));
     expect(dialog.textContent).toContain(t('access.remove.chapters', { names: 'Mozeček' }));
   });
 
-  it('names the owner of a group where the list of groups carries it', async () => {
-    groups = [{ id: 'g-own', name: 'Kruh 3', ownerName: 'Eva', memberCount: 1 }];
+  it('names the owner of a group where the grant carries it', async () => {
+    grants = [grant('a', { groupName: 'Kruh 3', groupOwnerName: 'Eva' })];
     await open();
     expect(await screen.findByText(t('access.target.groupOwned', { name: 'Kruh 3', owner: 'Eva' }))).toBeTruthy();
   });
@@ -470,16 +473,22 @@ describe('a question about owners while something is not known or on its way', (
 });
 
 describe('several groups of other teachers', () => {
-  it('are counted in a question, not merged into one', async () => {
+  it('are each named in a question with their owner, deleted ones counted', async () => {
     groups = [];
-    grants = ['x', 'y'].map((id) => grant(id, { target: { type: 'group', groupId: `g-${id}` } }));
+    const to = (id: string, names: Record<string, unknown>) =>
+      grant(id, { target: { type: 'group', groupId: `g-${id}` }, ...names });
+    grants = [
+      to('x', { groupName: 'Kruh 7', groupOwnerName: 'Dana' }),
+      to('y', { groupName: null }),
+      to('z', { groupName: null }),
+    ];
     const user = await open();
     await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
     await user.click(screen.getByRole('button', { name: t('editor.delete.button') }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toContain(
-      t('editor.delete.goes.grants', { targets: t('access.target.groupsHidden', { count: 2 }) }),
-    );
+    const named = t('access.target.groupOwned', { name: 'Kruh 7', owner: 'Dana' });
+    const targets = `${named}, ${t('access.target.groupsGone', { count: 2 })}`;
+    expect(dialog.textContent).toContain(t('editor.delete.goes.grants', { targets }));
   });
 });
 

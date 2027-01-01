@@ -208,7 +208,7 @@ export function useChapterSave(input: ChapterSaveInput) {
         holds: (found) => sameContent(savedFields(found), sent),
       };
     },
-    openConflict: () => openConflict(context()),
+    openConflict: (error?: unknown) => openConflict(context(), null, false, undefined, error),
     /** The `data-opens` of the button a closed conflict dialog returns to. */
     returnsTo: () => fromRef.current,
     /** Something else than a save may meet a conflict: the `data-opens` of its button. */

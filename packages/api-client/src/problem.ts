@@ -40,6 +40,22 @@ export class ApiError extends Error implements ProblemBody {
 
 export const isApiError = (error: unknown): error is ApiError => error instanceof ApiError;
 
+/** Who saved the current version, for the texts of a save conflict (`{who, select, …}`). */
+export interface SavedBy {
+  /** `self`: the caller, in another window; `other`: the server does not say who. */
+  who: 'self' | 'named' | 'other';
+  /** Only with `named`. */
+  name: string;
+}
+
+/** Reads a VERSION_CONFLICT's `params.savedBySelf` / `savedByName`; anything else is `other`. */
+export function savedBy(error: unknown): SavedBy {
+  const params = isApiError(error) && error.code === 'VERSION_CONFLICT' ? error.params : undefined;
+  if (params?.['savedBySelf'] === true) return { who: 'self', name: '' };
+  const name = params?.['savedByName'];
+  return typeof name === 'string' && name !== '' ? { who: 'named', name } : { who: 'other', name: '' };
+}
+
 /** No answer, or only a server's or gateway's error: the request may have been done all the same. */
 export const isUnanswered = (error: unknown): boolean =>
   !isApiError(error) || error.status >= 500 || error.status === 408;

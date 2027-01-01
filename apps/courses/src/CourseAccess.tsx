@@ -10,7 +10,7 @@ import {
   type CourseAccessGrant,
   type CourseChapter,
 } from '@mish/api-client/courses';
-import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { useViewer } from './common/viewer';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -60,13 +60,12 @@ export function CourseAccess({
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const { isAdmin, user } = useViewer();
-  const partialNote = usePartialNote();
   const [adding, setAdding] = useState(false);
   const [now] = useState(() => Date.now());
   const removal = useConfirmedWrite<CourseAccessGrant>();
   const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const { grants, fresh, knownGroups, groupsRead, targetLabel, isForeignGroup } = useCourseGrants(courseId, names);
+  const { grants, fresh, targetLabel, isForeignGroup } = useCourseGrants(courseId, names);
   // The removed row takes the "Odebrat" the dialog would return focus to (useListFocus). React Aria's own return (a
   // frame after the dialog closes) only acts on <body>, so it does not fight this. When the list cannot be reloaded,
   // its error notice replaces the rows: the add button.
@@ -191,10 +190,6 @@ export function CourseAccess({
     });
 
   const list = grants.data ?? [];
-  // Only when a grant's group was not found and pages were left unread.
-  const namesNote = list.some((g) => g.target.type === 'group' && !knownGroups.some((k) => k.id === g.target.groupId))
-    ? partialNote('groupNames', groupsRead)
-    : undefined;
   return (
     <section className={styles.card} aria-labelledby="course-access-title">
       <h2 id="course-access-title" ref={headingRef} tabIndex={-1} className={styles.cardTitle}>
@@ -260,7 +255,6 @@ export function CourseAccess({
           ))}
         </ul>
       )}
-      {namesNote ? <p className={styles.muted}>{namesNote}</p> : null}
       <p className={styles.muted}>{t('people.progress')}</p>
       <div className={styles.actions}>
         <Button
@@ -317,7 +311,13 @@ export function CourseAccess({
         {removing ? <p>{t('access.remove.target', { target: grantLabel(removing) })}</p> : null}
         <p>{t('access.remove.text')}</p>
         {removing ? removalLines(removing).map((line) => <p key={line}>{line}</p>) : null}
-        {removing && isForeignGroup(removing) ? <p>{t('access.remove.foreignGroup')}</p> : null}
+        {removing && isForeignGroup(removing) ? (
+          <p>
+            {removing.groupOwnerName
+              ? t('access.remove.foreignGroup', { owner: removing.groupOwnerName })
+              : t('access.remove.foreignGroupUnknown')}
+          </p>
+        ) : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>
     </section>

@@ -3,7 +3,15 @@
 import type { Dispatch, RefObject } from 'react';
 import type { NavigateFunction } from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
-import { editorQueryKey, failureOutcome, isApiError, nextVersion, publishSaved, sameContent } from '@mish/api-client';
+import {
+  editorQueryKey,
+  failureOutcome,
+  isApiError,
+  nextVersion,
+  publishSaved,
+  sameContent,
+  savedBy,
+} from '@mish/api-client';
 import {
   createChapter,
   deleteChapter,
@@ -82,13 +90,17 @@ export async function openConflict(
   publish: { unknown: boolean } | null = null,
   unsent = false,
   keep?: () => Promise<boolean>,
+  error?: unknown,
 ) {
   // A new chapter's text is on the server; a stored one's is kept for the version the author may load next.
   const store = keep ?? (chapter ? () => localDraft.keep() : undefined);
   const kept = store !== undefined && (await store());
+  // Who saved, where the refusal says it.
+  const by = savedBy(error);
+  const who = by.who === 'other' ? {} : { by };
   const conflict = publish
-    ? ({ about: 'publish', unknown: publish.unknown } as const)
-    : ({ about: 'write', moved: unsent, kept } as const);
+    ? ({ about: 'publish', unknown: publish.unknown, ...who } as const)
+    : ({ about: 'write', moved: unsent, kept, ...who } as const);
   dispatch({ type: 'conflictMet', conflict });
   setOpen('conflict');
 }
@@ -177,7 +189,7 @@ async function notStored(ctx: ChapterWrite, { body, content }: Attempt, outcome:
     };
     const kept = await keepText();
     warnLeftStore(outcome, texts, kept ? t('chapters:editor.left.draft', { name: body.name }) : body.name);
-  } else if (failure.known === 'conflict') await openConflict(ctx, null, !sent, older ? keepText : undefined);
+  } else if (failure.known === 'conflict') await openConflict(ctx, null, !sent, older ? keepText : undefined, error);
   else if (failure.known === 'refused') {
     setRefused(serverFindings(failure.reasons, content, body.mainAreas));
     dispatch({ type: 'failed', failure: { error, of: 'save' }, blocked: true });
@@ -185,7 +197,7 @@ async function notStored(ctx: ChapterWrite, { body, content }: Attempt, outcome:
 }
 
 /** The chapter is saved; publishing met someone else's change, or its result could not be read. */
-async function publishUnsettled(ctx: ChapterWrite, id: string, version: number, unknown: boolean) {
+async function publishUnsettled(ctx: ChapterWrite, id: string, version: number, unknown: boolean, error: unknown) {
   const { events, form, guard, t, dispatch, unknownRef } = ctx;
   void invalidate(ctx, id, true);
   events.emit('content:changed', { kind: 'chapter', id });
@@ -196,7 +208,7 @@ async function publishUnsettled(ctx: ChapterWrite, id: string, version: number, 
     const title = unknown ? t('chapters:editor.publishUnknown.title') : t('chapters:editor.publishConflict.title');
     return warnLeft(title, form.draft.name.trim());
   }
-  await openConflict(ctx, { unknown });
+  await openConflict(ctx, { unknown }, false, undefined, error);
 }
 
 /** Says that the published chapter has no reader yet, with the way to its access on the chapter's page. */
@@ -283,17 +295,19 @@ async function afterStore(
   if (intent === 'publish' && chapter?.state !== 'published') {
     // The dialog's copy of the chapter's access is out of date once it is published: the page reads it anew.
     queryClient.removeQueries({ queryKey: getListChapterAccessGrantsQueryKey(id) });
+    let refusal: unknown;
     const outcome = await publishSaved(
       () => publishChapter(id, { version, ...(access ? { access } : {}) }),
       () => getChapter(id),
       version,
+      (error) => (refusal = error),
     );
     if (outcome !== 'published') {
       // A new chapter goes on under its edit address.
       await typed(ctx, attempt);
       if (!guard.isOpen()) await keepTyped(ctx, attempt, id, version);
       else if (!chapter) stay(ctx, attempt, stored);
-      return () => publishUnsettled(ctx, id, version, outcome === 'unknown');
+      return () => publishUnsettled(ctx, id, version, outcome === 'unknown', refusal);
     }
     current = { ...stored, state: 'published', version: version + 1 };
   }
@@ -384,7 +398,8 @@ export async function removeChapter(ctx: ChapterWrite) {
         isApiError(error) && error.status === 404 ? ctx.problemText(error) : t('chapters:editor.left.notDeleted');
       const title = !sent || outcome === 'refused' ? refused : t('chapters:editor.left.deleteUnknown');
       if (outcome) warnLeft(title, chapter.name ?? '');
-    } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(ctx, null, !sent);
+    } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
+      await openConflict(ctx, null, !sent, undefined, error);
     else {
       setOpen(null);
       const of = sent && failureOutcome(error) === 'unanswered' ? 'delete-unknown' : 'delete';

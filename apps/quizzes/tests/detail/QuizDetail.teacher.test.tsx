@@ -583,13 +583,13 @@ describe('the results of a colleague’s quiz stay with its owner', () => {
   };
   const anyNote = () => screen.queryByText(/Výsledky studentů vidí jen|Only the quiz’s owner/);
 
-  it('says so with the owner’s name where the quiz carries it (the author who still owns it)', async () => {
-    await show({ ownerId: 'dana-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
-    expect(screen.getByText(t('detail.teacher.resultsOwner.named', { name: 'Dana' }))).toBeTruthy();
+  it('says so with the owner’s name, also after a change of the owner', async () => {
+    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana', ownerName: 'Eva' });
+    expect(screen.getByText(t('detail.teacher.resultsOwner.named', { name: 'Eva' }))).toBeTruthy();
   });
 
-  it('says it without a name after a change of the owner', async () => {
-    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
+  it('says it without a name where the owner is not known', async () => {
+    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana', ownerName: null });
     const note = screen.getByText(t('detail.teacher.resultsOwner.unnamed'));
     // A line of the page's body, not among the header's actions, which would narrow it to a word a line.
     const panel = screen.getByRole('heading', { name: t('detail.about') }).closest('section')!;

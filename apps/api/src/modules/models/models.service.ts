@@ -16,6 +16,7 @@ import {
   noteIdempotentWrite,
   transact,
   TransactionAbort,
+  lastSave,
   versionProblem,
 } from '@mish/service-kit';
 import {
@@ -407,6 +408,7 @@ export class ModelsService {
         ...(input.orientation === undefined ? {} : { orientation: input.orientation }),
         ...(input.origin === undefined ? {} : { origin: input.origin }),
         updated: new Date(),
+        ...lastSave(input.version + 1),
       };
       let operation: OperationView;
       if (input.files === undefined) {
@@ -579,7 +581,7 @@ export class ModelsService {
           state: current.state,
           ...(target === 'published' ? { processingState: 'ready', files: { $ne: null } } : {}),
         },
-        { $set: { state: target, updated: new Date() }, $inc: { version: 1 } },
+        { $set: { state: target, updated: new Date(), ...lastSave(version + 1) }, $inc: { version: 1 } },
         { session, returnDocument: 'after' },
       );
       if (after === null) throw new TransactionAbort(versionProblem(current));
@@ -602,7 +604,7 @@ export class ModelsService {
     const result = await transact(this.mongo, async (session) => {
       const after = await this.models().findOneAndUpdate(
         { _id: doc._id, version },
-        { $set: { ownerId, updated: new Date() }, $inc: { version: 1 } },
+        { $set: { ownerId, updated: new Date(), ...lastSave(version + 1) }, $inc: { version: 1 } },
         { session, returnDocument: 'after' },
       );
       if (after === null) {
@@ -622,7 +624,7 @@ export class ModelsService {
   }
 
   private async conflictOrMissing(id: ObjectId): Promise<AppError> {
-    const now = await this.models().findOne({ _id: id }, { projection: { version: 1 } });
+    const now = await this.models().findOne({ _id: id }, { projection: { version: 1, lastSave: 1, ownerId: 1 } });
     return versionProblem(now);
   }
 
