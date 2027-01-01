@@ -27,8 +27,9 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  transact,
   TransactionAbort,
-  withTransaction,
+  versionProblem,
 } from '@mish/service-kit';
 import type { EventData, EventType } from '../../shared/events';
 import { normalizeSearchText } from '@mish/content';
@@ -37,7 +38,8 @@ import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
 import { touchIssueGuards } from '../../shared/issue-guard';
 import { readFilter } from './access';
-import { listConditions, listSort } from './list-query';
+import { listConditions } from './list-query';
+import { listSort } from '../../shared/list-query';
 import { QuizOwnerDirectory } from './ports';
 import {
   CHAPTER_GUARDS_COLLECTION,
@@ -215,19 +217,15 @@ export class QuizzesService {
       updated: now,
       version: 1,
     };
-    try {
-      await withTransaction(this.mongo, async (session) => {
-        if (doc.chapterId !== null) await this.touchChapter(session, doc.chapterId);
-        doc.issueCount = await this.issueCount(session, prepared.value.quiz, doc.modelIds);
-        await this.collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session, { id: doc._id });
-        await this.emit(session, 'QuizChanged', doc, changeData(doc));
-        await this.emit(session, 'QuizModelsChanged', doc, modelsData(doc));
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    const created = await transact(this.mongo, async (session) => {
+      if (doc.chapterId !== null) await this.touchChapter(session, doc.chapterId);
+      doc.issueCount = await this.issueCount(session, prepared.value.quiz, doc.modelIds);
+      await this.collection.insertOne(doc, { session });
+      await noteIdempotentWrite(session, { id: doc._id });
+      await this.emit(session, 'QuizChanged', doc, changeData(doc));
+      await this.emit(session, 'QuizModelsChanged', doc, modelsData(doc));
+    });
+    if (!created.ok) return created;
     this.audited('create', doc);
     return ok(doc);
   }
@@ -242,7 +240,7 @@ export class QuizzesService {
   ): Promise<Result<QuizDocument, AppError>> {
     // QZ-033: stale writes are refused before any work on them.
     if (current.version !== input.version) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const prepared = await this.prepare(input, toCoreQuiz(current));
     if (!prepared.ok) return prepared;
@@ -253,7 +251,7 @@ export class QuizzesService {
       if (refused !== null) throw new TransactionAbort(refused);
       // The ids were minted against `current`; a different stored version would make them stale.
       if (before.version !== current.version) {
-        throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+        throw new TransactionAbort(versionProblem(before));
       }
       const set = { ...stored(p), issueCount: await this.issueCount(session, p.quiz, p.modelIds) };
       if (set.chapterId !== null) await this.touchChapter(session, set.chapterId);
@@ -276,7 +274,7 @@ export class QuizzesService {
   async publish(current: QuizDocument, version: number): Promise<Result<QuizDocument, AppError>> {
     // The checks run on `current`; the transaction publishes only that same version (as publishChapter).
     if (current.version !== version) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const quiz = toCoreQuiz(current);
     const chapterExists =
@@ -335,28 +333,21 @@ export class QuizzesService {
   async delete(current: QuizDocument, version: number): Promise<Result<void, AppError>> {
     // The guard decided on `current`: another version, even a newer one (an owner change), is not deleted on it.
     if (current.version !== version) return err(await this.conflictOrMissing(current._id));
-    try {
-      const deleted = await withTransaction(this.mongo, async (session) => {
-        const doc = await this.collection.findOneAndDelete(
-          { _id: current._id, version: { $eq: version } },
-          { session },
-        );
-        if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(current._id, session));
-        await this.emit(session, 'QuizDeleted', doc, {
-          quizId: doc._id,
-          name: doc.name,
-          ownerId: doc.ownerId,
-          modelIds: doc.modelIds,
-          version: doc.version + 1,
-        });
-        return doc;
+    const deleted = await transact(this.mongo, async (session) => {
+      const doc = await this.collection.findOneAndDelete({ _id: current._id, version: { $eq: version } }, { session });
+      if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(current._id, session));
+      await this.emit(session, 'QuizDeleted', doc, {
+        quizId: doc._id,
+        name: doc.name,
+        ownerId: doc.ownerId,
+        modelIds: doc.modelIds,
+        version: doc.version + 1,
       });
-      this.audited('delete', deleted);
-      return ok(undefined);
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+      return doc;
+    });
+    if (!deleted.ok) return deleted;
+    this.audited('delete', deleted.value);
+    return ok(undefined);
   }
 
   /** changeQuizOwner (#113, D6, QZ-044): only ownerId changes; the new owner must be a known teacher (R32). */
@@ -501,21 +492,12 @@ export class QuizzesService {
     expected: number,
     change: (session: ClientSession, before: QuizDocument) => Promise<QuizDocument>,
   ): Promise<Result<QuizDocument, AppError>> {
-    try {
-      return ok(
-        await withTransaction(this.mongo, async (session) => {
-          const before = await this.collection.findOne({ _id: id }, { session });
-          if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-          if (before.version !== expected) {
-            throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
-          }
-          return change(session, before);
-        }),
-      );
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    return transact(this.mongo, async (session) => {
+      const before = await this.collection.findOne({ _id: id }, { session });
+      if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      if (before.version !== expected) throw new TransactionAbort(versionProblem(before));
+      return change(session, before);
+    });
   }
 
   /** `$set` + version +1, conditional on the version read in this transaction (a concurrent writer conflicts). */
@@ -535,7 +517,7 @@ export class QuizzesService {
 
   private async conflictOrMissing(id: string, session?: ClientSession): Promise<AppError> {
     const now = await this.collection.findOne({ _id: id }, session === undefined ? {} : { session });
-    return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+    return versionProblem(now);
   }
 
   private emit<K extends EventType>(

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { KIT_AUDIT, KIT_MONGO, type AuditLog, type PendingFilter, type Principal } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
 import { passPercentOf } from '@mish/quiz-core';
+import { listSort } from '../../shared/list-query';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { resultReadFilter } from './access';
@@ -98,7 +99,6 @@ export class ResultStudentsService {
     if (students !== undefined) and.push({ userId: { $in: [...students] } });
     // The name is searched after the grouping: a renamed student keeps all attempts in the count.
     const name = normalizeSearchText(query.studentName ?? '');
-    const dir = query.sortDir === 'asc' ? 1 : -1;
     const [out] = await db
       .collection<ResultDocument>(RESULTS_COLLECTION)
       .aggregate<{ page: Row[]; total: { n: number }[] }>([
@@ -128,7 +128,7 @@ export class ResultStudentsService {
         {
           $facet: {
             page: [
-              { $sort: { [SORT_FIELDS[query.sortBy]]: dir, _id: dir } },
+              { $sort: listSort({ sortBy: SORT_FIELDS[query.sortBy], sortDir: query.sortDir }) },
               { $skip: query.page * query.size },
               { $limit: query.size },
             ],
