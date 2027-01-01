@@ -127,6 +127,9 @@ function QuizEditorForm(props: FormProps) {
   if (!narrow && outlineOpen) setOutlineOpen(false);
   const data = useQuizCheck(quiz, draft);
   const { check } = data;
+  // The list of areas takes the keyboard only once its model has come; until then it is disabled.
+  const arriveWaits =
+    arriveAt?.endsWith('/key/areaId') && [...data.models.values()].some((m) => m.status === 'loading');
   const save = useQuizSave(props, form, data);
   const { busy, dirty, sending, guard, takesLong, localDraft, requestSave, error: saveError } = save;
   const { blocked, conflict, reload, status } = save.state;
@@ -137,7 +140,15 @@ function QuizEditorForm(props: FormProps) {
   const write = conflict?.about === 'write' ? conflict : undefined;
   const savedByValues = { who: 'other', name: '', ...conflict?.by };
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
-    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole, narrow },
+    {
+      form,
+      save,
+      arriveAt: arriveWaits ? undefined : arriveAt,
+      reloaded: reloaded === true,
+      restored: restored !== undefined,
+      whole,
+      narrow,
+    },
   );
 
   // ---- what the form shows ----

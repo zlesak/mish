@@ -161,6 +161,7 @@
       "deleting": "Deleting…",
       "deleted": "The quiz “{name}” was deleted. Student results were kept.",
       "close": "Close",
+      "unfinished": "The draft is not finished yet. What is missing is listed below.",
       "actionFailed": "The action failed",
       "reloaded": "We reloaded the quiz; check it and repeat the action.",
       "unpublishDialog": {

@@ -161,6 +161,7 @@
       "deleting": "Mažu…",
       "deleted": "Kvíz „{name}“ byl smazán. Výsledky studentů zůstaly zachované.",
       "close": "Zavřít",
+      "unfinished": "Koncept ještě není dokončený. Co chybí, najdete níže.",
       "actionFailed": "Akci se nepodařilo provést",
       "reloaded": "Kvíz jsme načetli znovu, zkontrolujte ho a akci proveďte znovu.",
       "unpublishDialog": {

@@ -598,6 +598,9 @@ describe('one request per press, and a refusal is said', () => {
       name: i18n.t('quiz-editor:findings.QUIZ_DESCRIPTION_EMPTY'),
     });
     expect(description.getAttribute('href')).toBe('/quizzes/q1/edit');
+    // This page has no fields to correct: it says that the draft is not finished.
+    expect(screen.getByText(t('detail.teacher.unfinished'))).toBeTruthy();
+    expect(screen.queryByText(i18n.t('errors:VALIDATION_FAILED'))).toBeNull();
     const question = screen.getByRole('link', {
       name: i18n.t('quiz-editor:findings.QUESTION_TEXT_EMPTY', { question: 2 }),
     });

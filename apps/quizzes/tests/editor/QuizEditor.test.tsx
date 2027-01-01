@@ -368,6 +368,31 @@ describe('creating a quiz (#90)', () => {
     expect((document.activeElement as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('QZ-071: opened for a missing area, the keyboard is on the list of areas once the model has come', async () => {
+    let answer!: () => void;
+    modelGate = new Promise<void>((resolve) => (answer = resolve));
+    stored = storedQuiz([
+      {
+        questionId: 'k9',
+        type: 'TEXTURE_CLICK',
+        questionText: 'Kde?',
+        points: 1,
+        modelId: 'm1',
+        textureId: 't1',
+        key: { type: 'TEXTURE_CLICK', areaId: '' },
+      },
+    ]);
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/questions/0/key/areaId' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    const areas = await screen.findByRole('combobox', { name: t('texture.area') });
+    await act(async () => answer());
+    await waitFor(() => expect(document.activeElement).toBe(areas));
+  });
+
   it('a published quiz whose chapter is taken away says who will see it once saved', async () => {
     await openStored(storedQuiz([single], { state: 'published' }));
     const save = screen.getByRole('button', { name: t('bar.savePublished') });

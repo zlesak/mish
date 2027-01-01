@@ -89,7 +89,7 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole
     const timer = setTimeout(() => showFinding(arriveAt));
     return () => clearTimeout(timer);
     // eslint-disable-next-line @eslint-react/exhaustive-deps, react-hooks/exhaustive-deps
-  }, []);
+  }, [arriveAt]);
 
   // #432: "Načíst aktuální verzi" restarts the editor; the notice that the current version is loaded takes the focus
   // the dialog's button had.

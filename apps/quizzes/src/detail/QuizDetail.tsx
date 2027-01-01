@@ -267,7 +267,8 @@ function ActionError({
   const missing = isApiError(error) && error.code === 'VALIDATION_FAILED' ? error.errors : undefined;
   return (
     <Notification tone="danger" title={t('detail.teacher.actionFailed')}>
-      <p>{problemText(error)}</p>
+      {/* The catalogue's text of a refused check speaks of marked fields: this page has none. */}
+      <p>{missing?.length ? t('detail.teacher.unfinished') : problemText(error)}</p>
       {missing?.length ? (
         <Suspense fallback={null}>
           <MissingParts errors={missing} basePath={basePath} quizId={quizId} />
