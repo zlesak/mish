@@ -245,7 +245,7 @@ Co se našlo, říká, odkud kód je:
 
 Id od API je v logu brány taky (`request_id=`), takže u odpovědi app se najdou oba řádky.
 
-Kód z pádu prohlížeče se nenajde, když hlášení neodešlo: příznak `rum` je vypnutý, prohlížeč ztratil spojení, app
+Kód z pádu prohlížeče se nenajde, když hlášení neodešlo: prohlížeč ztratil spojení, app
 nebo brána hlášení nepřijala (v logu nginx řádek `"POST /api/rum"` se stavem) nebo app zahodila dávku nad strop
 3 000 událostí za minutu (`rum rate cap reached`). Bez kódu jsou chyby přihlášení a odpovědi, které nedošly
 (výpadek sítě): tam hledejte podle času a adresy stránky v logu nginx.
