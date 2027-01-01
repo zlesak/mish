@@ -9,6 +9,8 @@ import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog } from '@mish/ui/leave-guard';
 import { LocalDraftOffer } from '@mish/ui/local-draft';
 import { LazyDialog, Notification } from '@mish/ui/notification';
+import { useNarrowOutline } from '@mish/ui/outline-panel';
+import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
@@ -19,15 +21,20 @@ import { blocking, questionOf, type EditorFinding } from './check';
 import { totalPoints, type Draft } from './draft';
 import { findingText, todoWord } from './findingText';
 import { ModelDialog } from './ModelDialog';
+import { Outline, type Mark } from './Outline';
 import { QuestionsPanel } from './QuestionsPanel';
 import type { ReloadResult } from './saveState';
 import { useEditorFocus } from './useEditorFocus';
 import { useQuizCheck } from './useQuizCheck';
 import { useQuizDraft } from './useQuizDraft';
 import { useQuizSave } from './useQuizSave';
+import { readWhole, storeWhole } from './viewPreference';
 import styles from './Editor.module.css';
 
 export type { ReloadResult };
+
+/** Of two marks of one row the worse one stands. */
+const WORSE: Record<Mark, number> = { todo: 0, warn: 1, fault: 2 };
 
 export interface QuizEditorProps {
   Page: ComponentType<RemotePageProps>;
@@ -113,6 +120,11 @@ function QuizEditorForm(props: FormProps) {
   const form = useQuizDraft({ quiz, restored });
   const { draft, refused } = form;
   const [picking, setPicking] = useState<string | null>(null);
+  const [whole, setWhole] = useState(readWhole);
+  const narrow = useNarrowOutline();
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  // A panel left open in a narrow window is not to come back by itself after a wide one.
+  if (!narrow && outlineOpen) setOutlineOpen(false);
   const data = useQuizCheck(quiz, draft);
   const { check } = data;
   const save = useQuizSave(props, form, data);
@@ -124,17 +136,26 @@ function QuizEditorForm(props: FormProps) {
   const publish = conflict?.about === 'publish' ? conflict : undefined;
   const write = conflict?.about === 'write' ? conflict : undefined;
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
-    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined },
+    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole, narrow },
   );
 
   // ---- what the form shows ----
   const findings = useMemo<EditorFinding[]>(() => [...refused, ...check.findings], [refused, check.findings]);
-  // A question's mark: true for what is wrong (after a refused save everything is), false while only unfilled.
-  const marks = new Map<number, boolean>();
+  // What the outline marks at each question, and under -1 at the name and the settings.
+  const marks = new Map<number, Mark>();
   for (const f of findings) {
-    const q = questionOf(f.pointer);
-    if (q !== null) marks.set(q, marks.get(q) === true || blocked !== null || todoWord(t, f) === undefined);
+    // About the list of questions as a whole: no row of its own.
+    if (f.pointer === '/questions') continue;
+    const row = questionOf(f.pointer) ?? -1;
+    const mark: Mark =
+      !blocked && todoWord(t, f) !== undefined
+        ? 'todo'
+        : f.blocks === 'save' || published || blocked === 'publish'
+          ? 'fault'
+          : 'warn';
+    if (WORSE[mark] >= WORSE[marks.get(row) ?? 'todo']) marks.set(row, mark);
   }
+  const faulty = new Set([...marks].flatMap(([row, mark]) => (mark === 'fault' ? [row] : [])));
   const shown = useMemo(() => (blocked ? findings : []), [blocked, findings]);
   const messages = useMemo(() => {
     const map = new Map<string, string>();
@@ -167,7 +188,7 @@ function QuizEditorForm(props: FormProps) {
             : problemText(error);
   };
   const total = draft.questions.length;
-  const points = totalPoints(draft);
+  const counts = t('bar.summary', { questions: total, points: totalPoints(draft) });
 
   const items: CheckItem[] = findings.map((f, index) => ({
     todo: blocked ? undefined : todoWord(t, f),
@@ -306,45 +327,73 @@ function QuizEditorForm(props: FormProps) {
           </div>
         ) : null}
 
-        <CheckPanel
-          id={checkId}
-          title={t('check.title')}
-          items={items}
-          summary={(counts) => t('check.summary', counts)}
-          remaining={t('check.remaining')}
-          listLabel={t('check.list')}
-          severityLabels={{
-            error: t('check.severity.error'),
-            warning: t('check.severity.warning'),
-            ok: t('check.severity.ok'),
-            info: t('check.severity.info'),
-          }}
-          hint={t('check.hint')}
-        />
+        <div className={styles.layout}>
+          <div className={styles.side}>
+            <Outline
+              draft={draft}
+              current={form.current}
+              undo={form.undo}
+              marks={marks}
+              models={data.models}
+              actions={focus}
+              counts={counts}
+              points={totalPoints(draft)}
+              whole={whole}
+              onWholeChange={(next) => {
+                setWhole(next);
+                storeWhole(next);
+                // The chosen question stays in sight among all of them.
+                focus.open(form.current, true);
+              }}
+              narrow={narrow}
+              isOpen={outlineOpen}
+              onOpenChange={setOutlineOpen}
+            />
+          </div>
+          {narrow ? null : (
+            <SidePanelEdge
+              folded={false}
+              labels={{
+                width: t('common:sidePanel.width'),
+                value: (percent) => t('common:sidePanel.value', { percent }),
+                // Nothing folds the outline: there is no handle.
+                fold: '',
+                unfold: '',
+              }}
+            />
+          )}
+          <div className={styles.sections}>
+            {whole || form.current === null ? (
+              <div onFocus={() => form.show(null)}>
+                <BasicsPanel
+                  draft={draft}
+                  onChange={form.changeBasics}
+                  messages={messages}
+                  chapter={data.chapter}
+                  onChapter={(chapter) => {
+                    data.noteChapter(chapter);
+                    form.changeBasics({ chapterId: chapter?.id ?? null });
+                  }}
+                  chaptersFailed={data.chaptersFailed}
+                />
+              </div>
+            ) : (
+              <p className={styles.quizName}>{draft.name}</p>
+            )}
 
-        <div className={styles.sections}>
-          <BasicsPanel
-            draft={draft}
-            onChange={form.changeBasics}
-            messages={messages}
-            chapter={data.chapter}
-            onChapter={(chapter) => {
-              data.noteChapter(chapter);
-              form.changeBasics({ chapterId: chapter?.id ?? null });
-            }}
-            chaptersFailed={data.chaptersFailed}
-          />
-
-          <QuestionsPanel
-            form={form}
-            actions={focus}
-            points={points}
-            marks={marks}
-            shown={shown}
-            messages={messages}
-            models={data.models}
-            onChooseModel={setPicking}
-          />
+            <QuestionsPanel
+              form={form}
+              actions={focus}
+              whole={whole}
+              narrow={narrow}
+              outlineOpen={outlineOpen}
+              faulty={faulty}
+              shown={shown}
+              messages={messages}
+              models={data.models}
+              onChooseModel={setPicking}
+            />
+          </div>
         </div>
         <SaveBar
           label={t('bar.label')}
@@ -356,11 +405,10 @@ function QuizEditorForm(props: FormProps) {
                   label={published ? t('bar.state.published') : t('bar.state.draft')}
                 />
               ) : null}
-              <span>{editing ? t('bar.editing') : t('bar.new')}</span>
+              <span className={styles.barState}>{editing ? t('bar.editing') : t('bar.new')}</span>
               {dirty ? <span className={styles.muted}>{`· ${t('bar.dirty')}`}</span> : null}
             </>
           }
-          summary={t('bar.summary', { questions: total, points })}
           notices={
             // The slow save is said here: in sight from wherever "Uložit" was pressed (#764).
             takesLong || (blocked && (blockedFindings.length > 0 || refusal)) ? (
@@ -402,6 +450,24 @@ function QuizEditorForm(props: FormProps) {
                 )}
               </p>
             ) : null
+          }
+          check={
+            <CheckPanel
+              flat
+              id={checkId}
+              title={t('check.title')}
+              items={items}
+              summary={(counts) => t('check.summary', counts)}
+              remaining={t('check.remaining')}
+              listLabel={t('check.list')}
+              severityLabels={{
+                error: t('check.severity.error'),
+                warning: t('check.severity.warning'),
+                ok: t('check.severity.ok'),
+                info: t('check.severity.info'),
+              }}
+              hint={t('check.hint')}
+            />
           }
           // With two buttons only there is room for both; a draft has three.
           more={[{ ...cancelAction, inMenu: !published }]}

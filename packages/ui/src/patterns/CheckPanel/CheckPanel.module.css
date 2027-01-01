@@ -156,6 +156,9 @@
   color: inherit;
   font-weight: inherit;
   text-align: start;
+
+  /* The bullet stays beside the first line of a sentence that wraps. */
+  vertical-align: top;
 }
 
 .panel.flat {

@@ -57,12 +57,13 @@ afterEach(() => cleanup());
 
 describe('admin', () => {
   it("D1: edits another teacher's published quiz; the key is shown and saving sends the version", async () => {
+    window.localStorage.setItem('mish.quizzes.editorWhole', '1');
     render(remote(i18n, '/quizzes/q1/edit'));
     const u = userEvent.setup();
     await screen.findByRole('heading', { level: 1, name: t('edit.title') });
-    await u.click(await screen.findByRole('button', { name: i18n.t('quiz-editor:card.expandOf', { n: 1 }) }));
     expect(
-      (screen.getByRole('textbox', { name: i18n.t('quiz-editor:open.answer', { n: 1 }) }) as HTMLInputElement).value,
+      (await screen.findByRole<HTMLInputElement>('textbox', { name: i18n.t('quiz-editor:open.answer', { n: 1 }) }))
+        .value,
     ).toBe('KANAREK-1');
     expect(screen.getByRole('checkbox', { name: i18n.t('quiz-editor:basics.show.label') })).toHaveProperty(
       'checked',

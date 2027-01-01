@@ -141,7 +141,7 @@ export function useQuizSave(
       ({ body, findings: found } = checkDraft({ draft: draftRef.current, models: modelStatuses(now), chapterExists }));
       blockers = blocking(found, intent, published);
     }
-    if (blockers.length > 0) return refuseSave(context(), intent, blockers);
+    if (blockers.length > 0) return refuseSave(context(), intent);
     await save(intent, body);
   }
 

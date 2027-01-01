@@ -64,6 +64,19 @@ const ROW_SHARE = 0.4;
 const CLICK_MS = 100;
 
 /**
+ * Brings what has the focus in a bar let go into the window; from one of its messages the buttons under it come too
+ * (#994), where the start of what has the focus stays in sight with them.
+ */
+function showFocused(bar: HTMLElement, focused: Element): void {
+  focused.scrollIntoView?.({ block: 'nearest' });
+  if (!bar.firstElementChild!.contains(focused)) return;
+  const actions = bar.lastElementChild!.lastElementChild!;
+  const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+  const span = actions.getBoundingClientRect().bottom - focused.getBoundingClientRect().top;
+  if (span <= window.innerHeight - covered) actions.scrollIntoView?.({ block: 'nearest' });
+}
+
+/**
  * Keeps the root's `--mish-save-bar-height`: the room that the bar takes at the bottom of the window while it sticks
  * (0 in a low window or over an on-screen keyboard). Scrolling, toasts, the tour and the editor's caret keep clear of it.
  */
@@ -123,8 +136,7 @@ function useReservedHeight(element: HTMLDivElement | null): void {
         update();
         // Let go only now: what has the focus stays in the window, as when the bar grows.
         const focused = document.activeElement;
-        if (stuck && element.hasAttribute('data-unstuck') && element.contains(focused))
-          focused!.scrollIntoView?.({ block: 'nearest' });
+        if (stuck && element.hasAttribute('data-unstuck') && element.contains(focused)) showFocused(element, focused!);
       }, CLICK_MS);
     };
     element.addEventListener(
@@ -211,7 +223,7 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
       if (element.contains(target)) {
         if (byHand || !inSight || getComputedStyle(element).position === 'sticky') return;
         element.firstElementChild!.scrollIntoView({ block: 'nearest' });
-        return target.scrollIntoView({ block: 'nearest' });
+        return showFocused(element, target);
       }
       if (!element.parentElement?.contains(target)) return;
       const bar = element.getBoundingClientRect();

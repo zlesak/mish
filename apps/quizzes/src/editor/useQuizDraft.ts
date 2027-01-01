@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef } from 'react';
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 import type { QuestionType } from '@mish/quiz-core';
-import { questionOf, type EditorFinding } from './check';
+import type { EditorFinding } from './check';
 import { createQuestion, duplicate, type Draft, type DraftQuestion } from './draft';
 import { quizDraftReducer, startDraft } from './quizDraft';
 
@@ -31,23 +31,14 @@ export function useQuizDraft({ quiz, restored }: QuizDraftInput) {
     changeQuestion: (uid: string, question: DraftQuestion) => dispatch({ type: 'questionChanged', uid, question }),
     addQuestion: (type: QuestionType) => dispatch({ type: 'questionAdded', question: createQuestion(type) }),
     removeQuestion: (index: number) => dispatch({ type: 'questionRemoved', index }),
-    restoreQuestion: (index: number, question: DraftQuestion) =>
-      dispatch({ type: 'questionRestored', index, question }),
+    undoChange: () => dispatch({ type: 'undone' }),
     duplicateQuestion(index: number) {
       dispatch({ type: 'questionDuplicated', index, copy: duplicate(draft.questions[index]!) });
     },
     moveQuestion: (from: number, to: number) => dispatch({ type: 'questionMoved', from, to }),
     chooseModel: (uid: string, model: { id: string; name: string }) => dispatch({ type: 'modelChosen', uid, model }),
-    toggleCard: (uid: string) => dispatch({ type: 'cardToggled', uid }),
+    show: (uid: string | null) => dispatch({ type: 'shown', uid }),
     toggleScene: (uid: string) => dispatch({ type: 'sceneToggled', uid }),
-    /** Opens the cards the pointers are in, so that the fields which show their own message are on screen. */
-    openCards(pointers: readonly string[]) {
-      const uids = pointers.flatMap((pointer) => {
-        const index = questionOf(pointer);
-        return index === null || !draft.questions[index] ? [] : [draft.questions[index].uid];
-      });
-      dispatch({ type: 'cardsOpened', uids });
-    },
     forgetRefused: () => dispatch({ type: 'saveAsked' }),
     showRefused: (findings: readonly EditorFinding[]) => dispatch({ type: 'serverRefused', findings }),
     stayedAfterSave: (from: Draft, sent: QuizInput, saved: QuizWithAnswers) =>

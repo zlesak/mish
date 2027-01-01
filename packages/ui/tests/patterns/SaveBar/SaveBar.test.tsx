@@ -495,6 +495,36 @@ describe('a bar let go, standing in the page (#815)', () => {
     notice.remove();
   });
 
+  // #994: after a refusal the keyboard is on the message, and the buttons under it must come with it.
+  it.each([
+    {
+      what: 'brings the buttons with a focused message where both fit the window',
+      top: 100,
+      bottom: 500,
+      more: ['UložitZrušit'],
+    },
+    {
+      what: 'leaves the start of a message in sight where the buttons do not fit with it',
+      top: 100,
+      bottom: 900,
+      more: [],
+    },
+  ])('$what', async ({ top, bottom, more }) => {
+    const { grow, seen } = await stand();
+    const notices = bar().firstElementChild!;
+    const message = notices.appendChild(document.createElement('div'));
+    message.tabIndex = -1;
+    message.textContent = 'Nejde uložit';
+    const save = button();
+    save.parentElement!.append(Object.assign(document.createElement('span'), { textContent: 'Zrušit' }));
+    message.getBoundingClientRect = () => ({ top }) as DOMRect;
+    save.parentElement!.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+    document.dispatchEvent(new Event('pointerdown'));
+    message.focus();
+    await grow();
+    expect(seen.slice(1)).toEqual(['Nejde uložit', ...more]);
+  });
+
   const key = (name: string, at: Element = document.body) =>
     at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
   const button = () => screen.getByRole('button', { name: 'Uložit' });

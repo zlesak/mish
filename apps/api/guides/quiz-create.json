@@ -61,7 +61,7 @@
         },
         "items": [
           {
-            "content": "V části <b>Základní údaje</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
+            "content": "Vlevo je <b>Osnova</b> s položkou <b>Název a nastavení</b> a s otázkami (na úzkém displeji ji otevřete tlačítkem nad obsahem). V části <b>Název a nastavení</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
             "meta": {},
             "items": []
           },
@@ -76,7 +76,7 @@
             "items": []
           },
           {
-            "content": "Zapněte <b>Ukázat studentům správné odpovědi</b> jen u kvízu na procvičování. Ve výchozím stavu je vypnuto: student uvidí svou odpověď a jestli byla správně. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům, proto u zkoušení nechte volbu vypnutou.",
+            "content": "Zapněte <b>Ukázat studentům správné odpovědi</b> jen u kvízu na procvičování. Ve výchozím stavu je vypnuto (podrobnosti jsou pod <b>Co přesně studenti uvidí</b>): student uvidí svou odpověď a jestli byla správně. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům, proto u zkoušení nechte volbu vypnutou.",
             "meta": {},
             "items": []
           }
@@ -92,8 +92,8 @@
         },
         "width": 1184,
         "height": 666,
-        "alt": "Část Základní údaje formuláře Nový kvíz: název Kosti dolní končetiny: opakování, popis, časový limit 15 minut, prázdný nejvyšší počet pokusů, spjatá kapitola a volba Ukázat studentům správné odpovědi",
-        "caption": "Základní údaje kvízu",
+        "alt": "Část Název a nastavení formuláře Nový kvíz: název Kosti dolní končetiny: opakování, popis, časový limit 15 minut, prázdný nejvyšší počet pokusů, spjatá kapitola a volba Ukázat studentům správné odpovědi",
+        "caption": "Název a nastavení kvízu",
         "withBorder": true
       }
     },
@@ -116,12 +116,12 @@
         },
         "items": [
           {
-            "content": "U první otázky vyplňte <b>Text otázky</b> a možnosti a označte správnou odpověď. Další otázku přidáte výběrem druhu v poli <b>Typ nové otázky</b> a tlačítkem <b>Přidat otázku</b>. Každá otázka má <b>Body</b>; jednotlivé druhy otázek popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
+            "content": "V osnově zvolte otázku 1, vyplňte <b>Text otázky</b> a možnosti a označte správnou odpověď. Mezi otázkami přecházíte osnovou nebo tlačítky na předchozí a další pod otázkou; volba <b>Celý kvíz</b> v osnově je ukáže všechny pod sebou a <b>Po otázkách</b> zase po jedné (editor si volbu pamatuje). Další otázku přidáte tlačítkem <b>Přidat otázku</b> na konci osnovy a volbou druhu. Každá otázka má <b>Body</b>; jednotlivé druhy otázek popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "V záhlaví otázky ji sbalíte nebo rozbalíte; v nabídce se třemi tečkami je <b>Posunout nahoru</b>, <b>Posunout dolů</b>, <b>Duplikovat</b> a <b>Smazat otázku</b>. Posunout ji jde i klávesami <b>Alt + šipka nahoru</b> nebo <b>dolů</b> v záhlaví, nebo ji přetáhněte myší či prstem za úchyt se šesti tečkami. Po přesunutí a smazání nabídne editor <b>Vrátit zpět</b>. Všechno jde i klávesnicí; po přidání nebo smazání otázky zůstane kurzor na ní, nebo na sousední otázce.",
+            "content": "V nabídce se třemi tečkami u otázky v osnově i v záhlaví její karty je <b>Posunout nahoru</b>, <b>Posunout dolů</b>, <b>Duplikovat</b> a <b>Smazat otázku</b>. Posunout ji jde i klávesami <b>Alt + šipka nahoru</b> nebo <b>dolů</b> v osnově nebo v záhlaví karty, nebo otázku v osnově přetáhněte myší či prstem za úchyt se šesti tečkami. Po přesunutí a smazání stojí u řádku v osnově <b>Vrátit zpět</b>. Zůstává i při dalším psaní, dokud kvíz neuložíte, nepřidáte nebo neduplikujete otázku nebo něco nepřesunete či nesmažete. Všechno jde i klávesnicí; po přidání nebo smazání otázky zůstane kurzor na ní, nebo na sousední otázce.",
             "meta": {},
             "items": []
           }
@@ -161,7 +161,7 @@
         },
         "items": [
           {
-            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před uložením zbývá (<i>Před uložením zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Ukázat</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz uložit nejde, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se označí. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
+            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před uložením zbývá (<i>Před uložením zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Přejít</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz uložit nejde, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se v osnově označí. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
             "meta": {},
             "items": []
           },

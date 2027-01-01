@@ -132,7 +132,7 @@
     "title": "Vytvořit kvíz",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Základní údaje, otázky, Kontrola, uložení konceptu a publikování kvízu.",
+    "summary": "Název a nastavení, otázky, Kontrola, uložení konceptu a publikování kvízu.",
     "status": "ready"
   },
   {

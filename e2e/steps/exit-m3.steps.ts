@@ -15,6 +15,7 @@ import {
   descriptionField,
   fill,
   nameField,
+  openQuestion,
   openQuizEditor,
   pickChapter,
   pickModel,
@@ -172,6 +173,7 @@ When(
     await page.getByRole('textbox', { name: startsWith(t.basics.timeLimit) }).fill('20');
     await pickChapter(page, SEED_CHAPTER);
 
+    await openQuestion(page, 1);
     const one = card(page, 1);
     await one.getByRole('textbox', { name: t.card.text }).fill(QUESTION[0]);
     await one.getByRole('textbox', { name: fill(t.choice.option, { n: 1 }) }).fill('Hlavice');
@@ -501,7 +503,10 @@ Then(
       await settle(page);
       await expect(h1(page)).toHaveText(r.results.titleTeacher);
       await expect(page.getByText(r.results.empty.title).or(page.getByText(r.results.noMatch.title))).toBeVisible();
-      await expect(page.getByText(exit.name)).toHaveCount(0);
+      // No result is listed and none is linked. The chip of her filter may name the quiz: every teacher sees every
+      // quiz (QZ-039).
+      await expect(page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 2 }) })).toHaveCount(0);
+      await expect(page.locator(`a[href*="${exit.resultId}"]`)).toHaveCount(0);
       await page.goto(`/quizzes/${exit.id}/results`);
       await settle(page);
       await expect(page.getByText(texts.common.unavailable.title)).toBeVisible();

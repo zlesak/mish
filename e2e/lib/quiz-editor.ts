@@ -21,6 +21,25 @@ export const descriptionField = (page: Page) => page.getByRole('textbox', { name
 export const card = (page: Page, n: number) =>
   page.getByRole('region', { name: new RegExp(`^${fill(t.card.label, { n })}(?!\\d)`) });
 
+/** The outline beside the editor (in a narrow window: in its panel). */
+export const outline = (page: Page) => page.getByRole('navigation', { name: t.questions.title });
+
+/** Chooses question `n` (from 1) in the outline: one question at a time, its card is the only one shown. */
+export async function openQuestion(page: Page, n: number): Promise<void> {
+  await outline(page)
+    .getByRole('button', { name: new RegExp(`^${n}(?!\\d)`) })
+    .click();
+  await expect(card(page, n)).toBeVisible();
+}
+
+/** Chooses "Název a nastavení" in the outline. */
+export async function openBasics(page: Page): Promise<void> {
+  await outline(page)
+    .getByRole('button', { name: startsWith(t.basics.title) })
+    .click();
+  await expect(nameField(page)).toBeVisible();
+}
+
 /** Opens the editor at `path` and waits until the form is on screen (its chunk is lazy). */
 export async function openQuizEditor(page: Page, path: string, heading: string): Promise<void> {
   await page.goto(path);
@@ -29,25 +48,15 @@ export async function openQuizEditor(page: Page, path: string, heading: string):
   await expect(nameField(page)).toBeVisible({ timeout: 30_000 });
 }
 
-/** Chooses `option` in the native select whose label matches `label`. */
-export async function choose(
-  _page: Page,
-  label: string | RegExp,
-  option: string,
-  scope: Page | Locator = _page,
-): Promise<void> {
-  await scope.getByRole('combobox', { name: label }).selectOption({ label: option });
-}
-
 /** Chooses the correct area of a texture question in the list of its card. */
 export async function chooseCorrectArea(scope: Locator, area: string): Promise<void> {
   await scope.getByRole('listbox', { name: t.texture.area }).getByRole('option', { name: area, exact: true }).click();
 }
 
-/** Adds a question of the type with that name (the select and the button of the panel under the cards). */
+/** Adds a question of the type with that name (the button at the end of the outline and its menu); it is chosen. */
 export async function addQuestion(page: Page, type: string): Promise<void> {
-  await choose(page, new RegExp(t.questions.add.type), type);
   await page.getByRole('button', { name: t.questions.add.button }).click();
+  await page.getByRole('menuitem', { name: type, exact: true }).click();
 }
 
 /** Chooses a published model in the picker opened from `scope` (a question card). */
