@@ -75,6 +75,13 @@ describe('search of the guides', () => {
     expect(queryWords('jak na')).toEqual(['jak', 'na']);
   });
 
+  it('takes each word once, and only so many of a pasted page', () => {
+    expect(queryWords('kód KÓD kód, skupiny')).toEqual(['kod', 'skupiny']);
+    const page = Array.from({ length: 5000 }, (_, i) => `slovo${i}`).join(' ');
+    expect(queryWords(page)).toHaveLength(10);
+    expect(queryWords('x'.repeat(100_000))[0]).toHaveLength(200);
+  });
+
   it('when no guide has every word, gives the ones with most of them', () => {
     const other = entry('o', 'Historie');
     const hits = search('historie kód jednorožec', [other, guide]);

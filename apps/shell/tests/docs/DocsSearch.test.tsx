@@ -3,7 +3,7 @@
 // read, title search working without them, and a hit that opens the guide at its section.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -80,9 +80,22 @@ afterEach(() => {
 });
 
 function Where() {
-  const { pathname, hash } = useLocation();
-  return <span data-testid="where">{pathname + hash}</span>;
+  const { pathname, search, hash } = useLocation();
+  const how = useNavigationType();
+  const navigate = useNavigate();
+  return (
+    <>
+      <span data-testid="where">{pathname + decodeURIComponent(search) + hash}</span>
+      <span data-testid="how">{how}</span>
+      <button type="button" onClick={() => void navigate(-1)}>
+        back
+      </button>
+      <Link to="/help">again</Link>
+    </>
+  );
 }
+const where = () => screen.getByTestId('where').textContent;
+const value = () => screen.getByRole<HTMLInputElement>('searchbox').value;
 
 async function page(as: string[] | null, path = '/help') {
   roles = as;
@@ -99,11 +112,11 @@ async function page(as: string[] | null, path = '/help') {
       </I18nextProvider>
     </QueryClientProvider>,
   );
-  return path === '/help' ? screen.findByRole('searchbox', { name: t('search.label') }) : null;
+  return screen.findByRole('searchbox', { name: t('search.label') });
 }
 const type = (field: Element | null, value: string) => fireEvent.change(field!, { target: { value } });
 const titles = () => screen.queryAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-const said = (text: string) => waitFor(() => expect(screen.getByRole('status').textContent).toBe(text));
+const said = (text: string) => waitFor(() => expect(screen.getAllByRole('status')[0]!.textContent).toBe(text));
 
 describe('search in the text of the guides', () => {
   it('asks for the texts only when somebody searches, and once', async () => {
@@ -149,8 +162,16 @@ describe('search in the text of the guides', () => {
     failing = '/api/docs/guides/secret';
     const field = await page(['teacher']);
     type(field, 'učitelský');
-    await screen.findByText(t('textsFailed', { count: 1 }));
+    const note = await screen.findByText(t('textsFailed', { count: 1 }));
     expect(titles()).toEqual([secret.title]);
+    const region = note.closest('[role="status"]')!;
+    // A region of its own, there before the search and with the same words at every letter: said once.
+    expect(region.textContent).toBe(t('textsFailed', { count: 1 }));
+    type(field, 'učitelsk');
+    expect(screen.getByText(t('textsFailed', { count: 1 }))).toBe(note);
+    type(field, '');
+    expect(region.isConnected).toBe(true);
+    expect(region.textContent).toBe('');
   });
 
   it('says so when no guide has every word, and shows the closest', async () => {
@@ -162,10 +183,51 @@ describe('search in the text of the guides', () => {
 
   it('says the number only when the typing rests', async () => {
     const field = await page(null);
-    const status = screen.getByRole('status');
-    type(field, 'nic');
-    expect(status.textContent).toBe(t('count', { count: 1 }));
-    await said(t('count', { count: 0 }));
+    type(field, 'zápis');
+    await said(t('count', { count: 1 }));
+    vi.useFakeTimers();
+    try {
+      const status = screen.getAllByRole('status')[0]!;
+      for (const typed of ['nic', 'nick']) {
+        type(field, typed);
+        await act(() => vi.advanceTimersByTimeAsync(400));
+      }
+      // 800 ms of typing, never 500 without a letter: nothing new was said.
+      expect(status.textContent).toBe(t('count', { count: 1 }));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(status.textContent).toBe(t('count', { count: 0 }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the search and the area in the address, in place of the entry, and Back from a hit returns to it', async () => {
+    const field = await page(null);
+    type(field, 'skupiny');
+    await waitFor(() => expect(where()).toBe('/help?q=skupiny'));
+    expect(screen.getByTestId('how').textContent).toBe('REPLACE');
+    fireEvent.click(screen.getByRole('button', { name: t('area.chapter') }));
+    await waitFor(() => expect(where()).toBe('/help?q=skupiny&area=chapter'));
+    fireEvent.click(await screen.findByRole('link', { name: open.title }));
+    await screen.findByRole('heading', { level: 1, name: open.title });
+    fireEvent.click(screen.getByRole('button', { name: 'back' }));
+    await screen.findByRole('link', { name: open.title });
+    expect(value()).toBe('skupiny');
+    expect(screen.getByRole('button', { name: t('area.chapter') }).getAttribute('aria-pressed')).toBe('true');
+    type(screen.getByRole('searchbox'), '');
+    await waitFor(() => expect(where()).toBe('/help?area=chapter'));
+    fireEvent.click(screen.getByRole('button', { name: t('area.all') }));
+    await waitFor(() => expect(where()).toBe('/help'));
+  });
+
+  it('takes the search from a shared address, cut when overlong, and empties it with a link to the page', async () => {
+    await page(null, `/help?q=${'a'.repeat(5000)}&area=nonsense`);
+    expect(value()).toHaveLength(200);
+    expect(screen.getByRole('button', { name: t('area.all') }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('link', { name: 'again' }));
+    await waitFor(() => expect(value()).toBe(''));
+    type(screen.getByRole('searchbox'), 'b'.repeat(5000));
+    expect(value()).toHaveLength(200);
   });
 
   it('a hit shows the section and a piece of text, and opens the guide at that section', async () => {

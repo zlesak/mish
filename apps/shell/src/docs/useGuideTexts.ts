@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useAuth } from '@mish/auth';
 import { DOCS_BASE, mayRead, type DocsEntry, type DocsGuide } from './guide';
@@ -29,19 +28,14 @@ export function useGuideTexts(entries: readonly DocsEntry[], searching: boolean)
       staleTime: Infinity,
     })),
   });
-  const guides = results.map((result) => (result.isError ? undefined : result.data));
-  const texts = useMemo(
-    () =>
-      new Map(
-        entries.flatMap((entry, i) => {
-          const guide = guides[i];
-          // The same check as on the page of the guide: never the text of a guide of another role.
-          if (!guide?.blocks || !mayRead(guide.roles, user?.roles ?? [])) return [];
-          return [[entry.id, sectionsOf(guide)] as const];
-        }),
-      ),
-    // A new map only when a guide arrives or the list changes; `sectionsOf` keeps the parsed texts.
-    [entries, guides, user],
+  // Made at each render: the parsed texts are kept (`sectionsOf`), the map over them is cheap.
+  const texts = new Map(
+    entries.flatMap((entry, i) => {
+      const guide = results[i]!.isError ? undefined : results[i]!.data;
+      // The same check as on the page of the guide: never the text of a guide of another role.
+      if (!guide?.blocks || !mayRead(guide.roles, user?.roles ?? [])) return [];
+      return [[entry.id, sectionsOf(guide)] as const];
+    }),
   );
   const pending = searching && results.some((r) => r.isFetching || r.isPending);
   const failed = searching && !pending ? entries.filter((entry) => !texts.has(entry.id)).length : 0;

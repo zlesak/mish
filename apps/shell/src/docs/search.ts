@@ -51,14 +51,21 @@ const COMMON = new Set(
   ).split(' '),
 );
 
-/** The words looked for: without punctuation around them and without common words, unless there is nothing else. */
+/** A query is a few words: more of a pasted text is not searched for, as every word is looked for in every guide. */
+export const MAX_QUERY_LENGTH = 200;
+const MAX_WORDS = 10;
+
+/**
+ * The words looked for, each once: without punctuation around them and without common words, unless there is nothing
+ * else.
+ */
 export function queryWords(query: string): string[] {
-  const words = fold(query)
+  const words = fold(query.slice(0, MAX_QUERY_LENGTH))
     .split(/\s+/)
     .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
     .filter(Boolean);
   const telling = words.filter((word) => !COMMON.has(word));
-  return telling.length ? telling : words;
+  return [...new Set(telling.length ? telling : words)].slice(0, MAX_WORDS);
 }
 
 /** Where the normalized `text` first has `word`, -1 = nowhere: as typed, else the first word that is a form of it. */

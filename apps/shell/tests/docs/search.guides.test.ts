@@ -13,9 +13,7 @@ const all = Object.values(stores).flatMap((store) => read<DocsEntry[]>(store, 'i
 
 function search(role: string, query: string) {
   const entries = visibleEntries(all, [role]);
-  const texts = new Map(
-    entries.map((e) => [e.id, guideSections(read<DocsGuide>(storeOf(e), `${e.id}.json`).blocks)]),
-  );
+  const texts = new Map(entries.map((e) => [e.id, guideSections(read<DocsGuide>(storeOf(e), `${e.id}.json`).blocks)]));
   return searchGuides(entries, texts, queryWords(query)).map((hit) => hit.entry.id);
 }
 
