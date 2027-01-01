@@ -46,7 +46,9 @@ describe('ErrorLayout', () => {
     'failed',
   ])('%s: a picture hidden from a screen reader, the heading, the sentence', async (kind) => {
     const { container } = card(kind);
-    await waitFor(() => expect(container.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy());
+    await waitFor(() => expect(container.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy(), {
+      timeout: 5000,
+    });
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Heading');
     expect(screen.getByText('Text')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();

@@ -88,7 +88,7 @@
       "unknownStudent": "⟦ňěěžňámýý šťůďěěňť⟧",
       "submitted": "⟦ÓÓďěšlááňó:⟧",
       "score": "⟦Škóóřě:⟧",
-      "scoreValue": "⟦{score, number} / {max, number} bóóďů⟧",
+      "scoreValue": "⟦{score, number} / {max, number} {max,plural,one{bóóďů} few{bóóďů} other{bóóďů}}⟧",
       "attempt": "⟦Póókůš:⟧",
       "chapter": "⟦Káápíťóólá:⟧",
       "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",
@@ -213,5 +213,41 @@
       "notEnough": "⟦Žááťím mááló ďááť: póřóóvňáňíí šě ůůkážěě, áž bůůďě v óóbóůů škůpííňáčh áášpóň 5 šťůůďěňťůů.⟧",
       "noChapter": "⟦Kvííž ňěmáá kápííťólůů, ňěmáá šě š číím póřóóvňávááť.⟧"
     }
+  },
+  "students": {
+    "title": "⟦Šťůůďěňťíí⟧",
+    "heading": "⟦Šťůůďěňťíí: {name}⟧",
+    "loading": "⟦Ňááčíťáám šťůďěěňťý⟧",
+    "error": "⟦Šťůůďěňťýý šě ňěěpóďáářílóó ňáčííšť⟧",
+    "label": "⟦Hlěěďáňíí á řáážěňíí šťůďěěňťů⟧",
+    "search": "⟦Hlěěďáť šťůůďěňťáá⟧",
+    "searchPlaceholder": "⟦Jmééňó šťůůďěňťáá⟧",
+    "count": "⟦{count,plural,one{# šťůůďěňť} few{# šťůůďěňťíí} other{# šťůůďěňťůů} =0{Žááďňý šťůůďěňť}}⟧",
+    "note": "⟦Jěěďěň řááďěk ňáá šťůďěěňťá, jěěň pókůůšý šťůůďěňťůů. Žáďňýý pókůůš ňěňááhřážůůjě jííňý.⟧",
+    "caption": "⟦Výýšlěďkýý kvížůů pó šťůůďěňťěěčh⟧",
+    "student": "⟦Šťůůďěňť⟧",
+    "last": "⟦Póóšlěďňíí⟧",
+    "best": "⟦Ňěějlěpšíí⟧",
+    "attempts": "⟦Póókůšůů⟧",
+    "submitted": "⟦ÓÓďěšlááňó⟧",
+    "attemptList": "⟦Póókůšýý šťůďěěňťá {name}⟧",
+    "attempt": "⟦Póókůš {number, number}⟧",
+    "more": "⟦Všěěčhňý póókůšýý vě výýpíšůů výšlěěďků⟧",
+    "sort": {
+      "label": "⟦Řááďíť⟧",
+      "userName": "⟦Póóďlě jmééňá⟧",
+      "lastSubmitted": "⟦Ňáápóšlěěďý óóďěvžďááňé⟧",
+      "bestPercentage": "⟦Ňěějlěpšíí výšlěěďěk⟧",
+      "lastPercentage": "⟦Póóšlěďňíí výšlěěďěk⟧"
+    },
+    "empty": {
+      "title": "⟦Žááťím žááďňý šťůůďěňť⟧",
+      "text": "⟦Ťáábůlkáá šě ňááplňí póó přvňím óóďěvžďááňém póókůšůů šťůďěěňťá. Vííďíťěě jěň šťůůďěňťýý kvížůů, kťěřéé vlášťňííťě.⟧"
+    },
+    "noMatch": {
+      "title": "⟦Žááďňý šťůůďěňť ňěěóďpóóvíďáá hlěďááňí⟧",
+      "text": "⟦Žkůůšťě jííňé jmééňó ňěěbó hlěěďáňíí žřůšťěě.⟧"
+    },
+    "clear": "⟦Žřůůšíť hlěěďáňíí⟧"
   }
 }

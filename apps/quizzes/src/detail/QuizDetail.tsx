@@ -10,6 +10,7 @@ import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
+import { PASS_PERCENT } from '../common/grade';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
@@ -136,12 +137,14 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
           <section className={styles.panel} aria-labelledby="quiz-about">
             <h2 id="quiz-about">{t('detail.about')}</h2>
             {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
+            <Facts quiz={quiz} attempts={attempts} />
             {/* Right after the description, so that a phone shows it without scrolling past the parameters.
                 quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
             {waiting ? (
               // Long enough to keep the footer below the first screen of a phone, so that it does not jump either.
               <Skeleton label={t('common.loading')} rows={16} variant="text" />
-            ) : quiz.state === 'published' ? (
+            ) : null}
+            {waiting ? null : quiz.state === 'published' ? (
               <Start quiz={quiz} attempts={attempts} basePath={basePath} needsRepair={issues.length > 0} />
             ) : null}
             {waiting ? null : (
@@ -162,22 +165,6 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   </div>
                 ) : null}
                 <div>
-                  <dt>{t('detail.params.timeLimit')}</dt>
-                  <dd>
-                    {quiz.timeLimit > 0
-                      ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
-                      : t('detail.params.noLimit')}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('detail.params.questions')}</dt>
-                  <dd>{format.number(quiz.questionCount)}</dd>
-                </div>
-                <div>
-                  <dt>{t('detail.params.points')}</dt>
-                  <dd>{format.number(quiz.maxScore)}</dd>
-                </div>
-                <div>
                   <dt>{t('detail.params.chapter')}</dt>
                   <dd>
                     {quiz.chapterId ? (
@@ -187,7 +174,6 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                     )}
                   </dd>
                 </div>
-                <Attempts quiz={quiz} attempts={attempts} />
                 <div>
                   <dt>{t('detail.params.showCorrect')}</dt>
                   <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
@@ -198,13 +184,13 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                     <dd>{quiz.creatorName}</dd>
                   </div>
                 ) : null}
-                {quiz.created ? (
+                {staff && quiz.created ? (
                   <div>
                     <dt>{t('detail.params.created')}</dt>
                     <dd>{format.date(quiz.created)}</dd>
                   </div>
                 ) : null}
-                {quiz.updated ? (
+                {staff && quiz.updated ? (
                   <div>
                     <dt>{t('detail.params.updated')}</dt>
                     <dd>{format.date(quiz.updated)}</dd>
@@ -293,24 +279,29 @@ function Repair({ quiz, issues }: { quiz: QuickQuiz; issues: readonly ProblemFie
   );
 }
 
-/** "Počet pokusů" and, on a published quiz, how many the reader used (#40, R44; every role may take it, quiz.take). A
- * failure leaves the limit without the count (the player and the API enforce it anyway). */
-function Attempts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) {
+/**
+ * The facts a reader needs before starting, in one line: questions, points, time, attempts and what is needed to pass.
+ * The count of used attempts is left out while one is running (the block of the start says that) on a quiz without a
+ * limit; with a limit it is said, as it takes one of them. A failure to read leaves the limit without the count (the
+ * player and the API enforce it anyway).
+ */
+function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) {
   const { t } = useTranslation('quizzes');
+  const format = useFormat();
   const max = quiz.maxAttempts ?? null;
-  const used = attempts.isFetchedAfterMount ? attempts.data?.attemptsUsed : undefined;
+  const data = attempts.isFetchedAfterMount ? attempts.data : undefined;
+  const used = data && (max !== null || (!data.running && data.attemptsUsed > 0)) ? data.attemptsUsed : null;
+  const limit = max === null ? t('detail.facts.attemptsUnlimited') : t('detail.params.attemptsMax', { max });
   return (
-    <div>
-      <dt>{t('detail.params.attempts')}</dt>
-      <dd>
-        {max === null ? t('detail.params.attemptsUnlimited') : t('detail.params.attemptsMax', { max })}
-        {used === undefined
-          ? null
-          : max === null
-            ? ` · ${t('detail.params.attemptsUsedOnly', { used })}`
-            : ` · ${t('detail.params.attemptsUsed', { used, max })}`}
-      </dd>
-    </div>
+    <ul className={styles.facts}>
+      <li>{t('detail.facts.questions', { count: quiz.questionCount })}</li>
+      <li>{t('detail.facts.points', { count: quiz.maxScore })}</li>
+      <li>{quiz.timeLimit > 0 ? t('detail.facts.time', { minutes: quiz.timeLimit }) : t('detail.facts.noTime')}</li>
+      <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
+      <li>
+        {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}
+      </li>
+    </ul>
   );
 }
 

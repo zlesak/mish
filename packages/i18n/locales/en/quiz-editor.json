@@ -47,7 +47,7 @@
   "check": {
     "title": "Check",
     "subtitle": "Updated as you type, by the quiz rules",
-    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, =0 {nothing prevents publishing} one {# thing prevents publishing} other {# things prevent publishing}}",
+    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, =0 {can be published} one {# thing prevents publishing} other {# things prevent publishing}}",
     "hint": "While there are errors the quiz cannot be saved. What only prevents publishing does not prevent saving a draft.",
     "goTo": "Show",
     "ok": "The quiz is filled in correctly.",
@@ -118,7 +118,8 @@
       "legend": "After the quiz is submitted",
       "label": "Show students the correct answers",
       "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. In questions on the model, the student always sees the name of the area they picked, the correct area’s name only with the correct answers."
-    }
+    },
+    "passNote": "A quiz is passed with at least {percent} of the points. The limit is the same for every quiz."
   },
   "questions": {
     "title": "Questions",

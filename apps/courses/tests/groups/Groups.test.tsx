@@ -318,7 +318,7 @@ describe('the listing', () => {
       '/courses/groups/g1',
     );
     const [row] = within(list).getAllByRole('listitem');
-    expect(within(row!).getByText(t('list.meta.members')).nextSibling?.textContent).toBe('1');
+    expect(within(row!).getByText(t('list.meta.members', { count: 1 }))).toBeTruthy();
     expect(within(row!).getByText(t('list.source.manual'))).toBeTruthy();
   });
 

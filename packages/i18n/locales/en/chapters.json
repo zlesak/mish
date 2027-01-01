@@ -162,7 +162,7 @@
       "limit": "time limit {minutes, number} min",
       "noLimit": "no time limit",
       "latest": "Latest result:",
-      "score": "{percentage}, {score, number} of {max, number} points",
+      "score": "{percentage}, {score, number} of {max, plural, one {# point} other {# points}}",
       "noResult": "You have not taken this quiz yet.",
       "empty": "This chapter has no quizzes yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}",

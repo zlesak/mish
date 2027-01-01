@@ -4,7 +4,7 @@
 // click on the bone. Layout (393 and 320 px), colour modes, axe, headings, scroll snap and the stage are measured here; LCP/CLS of
 // `/` on the reference network are in perf.spec.ts (the route list has `/`).
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { texts } from '../lib/release';
 
 const shell = texts.shell;
@@ -1078,6 +1078,8 @@ test(
 test('wide window: the headline and the lead can be selected, the wheel scrolls over them', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
+  // The app's own page: the pre-rendered one goes, with what was selected on it.
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
   for (const text of [intro(page).getByRole('heading', { level: 1 }), intro(page).getByText(landing.lead)]) {
     await text.selectText();
     const box = (await text.boundingBox())!;
@@ -1090,35 +1092,41 @@ test('wide window: the headline and the lead can be selected, the wheel scrolls 
   const lead = (await intro(page).getByText(landing.lead).boundingBox())!;
   await page.mouse.move(lead.x + 20, lead.y + 10);
   await page.mouse.wheel(0, 100);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+  // That it scrolls at all; going on to the next step is the matter of the wheel notch tests above.
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
 });
 
-test('touch with the outage notice: no snapping, every drag stays where the finger left it', async ({ browser }) => {
+/** The page on a touched tablet with the sign-in service down: its notice stands above the story. */
+async function touchedWithNotice(browser: Browser) {
   // A tall tablet: every step fits it, so the page snaps there.
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 800, height: 1280 } });
   const page = await context.newPage();
+  // The poster for the model: nothing here is about the 3D scene, and drawn in software it makes every frame long.
+  await withoutWebGL2(page);
   await page.route('**/realms/**', (route) => route.abort());
   await page.goto('/');
   await expect(page.getByText(shell.signIn.unavailableNote)).toBeVisible();
   const session = await context.newCDPSession(page);
-  // Where the page rests: at the same place for a number of frames, however slow they are.
+  // Where the page rests: at the same place for five frames and half a second. The frames give a snap its turn on a
+  // slow machine, the time on a fast one.
   const rest = () =>
     page.evaluate(
       () =>
         new Promise<number>((done) => {
           let last = scrollY;
           let same = 0;
+          let since = performance.now();
           const frame = () => {
-            same = scrollY === last ? same + 1 : 0;
-            last = scrollY;
-            if (same < 30) requestAnimationFrame(frame);
+            same += 1;
+            if (scrollY !== last) [last, same, since] = [scrollY, 0, performance.now()];
+            if (same < 5 || performance.now() - since < 500) requestAnimationFrame(frame);
             else done(Math.round(last));
           };
           requestAnimationFrame(frame);
         }),
     );
   // A finger that moves and stops before it lifts (no fling), sent as touch events like swipeUpOver: they scroll the
-  // page on the CI runner too. Upwards it starts on the model, as a reader's finger would.
+  // page on the CI runner too. Upwards it starts where the model is, as a reader's finger would.
   const drag = async (distance: number) => {
     const from = distance > 0 ? 700 : 300;
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
@@ -1130,10 +1138,17 @@ test('touch with the outage notice: no snapping, every drag stays where the fing
     await touch('touchEnd');
     return rest();
   };
-  // Small drags (#611): the page rests where the finger left it, so it never pulls back under the notice, and a drag
-  // up of any length that would move the page does.
-  for (const length of [60, 100, 150]) {
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  return { context, page, rest, drag };
+}
+
+// Small drags (#611): the page rests where the finger left it, so it never pulls back under the notice, and a drag
+// up of any length that would move the page does.
+// One test for each length: all of them in one add up to the limit of a test where a frame takes long.
+for (const length of [60, 100, 150]) {
+  test(`touch with the outage notice: no snapping, a drag of ${length} stays where the finger left it`, async ({
+    browser,
+  }) => {
+    const { context, rest, drag } = await touchedWithNotice(browser);
     const down = [await rest()];
     for (let i = 0; i < 2; i++) down.push(await drag(length));
     // The browser spends the first pixels of a touch on telling a tap from a drag.
@@ -1143,7 +1158,12 @@ test('touch with the outage notice: no snapping, every drag stays where the fing
     for (let i = 0; i < 3 && up.at(-1)! > 0; i++) up.push(await drag(-length));
     expect(up[1]!, `drag of ${length} up: ${up.join(' ')}`).toBeLessThan(up[0]!);
     expect(up.at(-1), `drag of ${length} up: ${up.join(' ')}`).toBe(0);
-  }
+    await context.close();
+  });
+}
+
+test('touch after the outage notice: nothing moves, and snapping is back with the next drag', async ({ browser }) => {
+  const { context, page, rest, drag } = await touchedWithNotice(browser);
   // The notice leaves while the page rests between two steps: nothing moves it, and snapping is back with the reader's
   // next drag.
   await page.evaluate(() => scrollTo({ top: 250, behavior: 'instant' }));

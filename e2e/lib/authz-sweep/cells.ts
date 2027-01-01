@@ -377,10 +377,10 @@ function dimensionCells(ctx: OracleContext, fixture: SweepFixture, start: number
     }
   }
 
-  // Result filters (assessment.yaml listQuizResults, getQuizResultsOverview; R87): after the decision of the operation
+  // Result filters (assessment.yaml listQuizResults, listQuizResultStudents, getQuizResultsOverview; R87): after the decision of the operation
   // the module decides the filter with result.filter-group(-others) / result.filter-course. A foreign and a
   // nonexistent group must give the same answer (Q14 B); a foreign course is 403, a nonexistent one 404.
-  for (const opId of ['listQuizResults', 'getQuizResultsOverview']) {
+  for (const opId of ['listQuizResults', 'listQuizResultStudents', 'getQuizResultsOverview']) {
     const op = ctx.operation(opId);
     for (const [param, objects, actions] of [
       ['groupId', fixture.filters.groups, ['result.filter-group', 'result.filter-group-others']],
@@ -390,7 +390,7 @@ function dimensionCells(ctx: OracleContext, fixture: SweepFixture, start: number
         for (const name of ids) {
           const identity = fixture.identities[name];
           const quiz: QuizObject = fixture.filters.quizOf[name];
-          const first = evaluate(ctx, op, identity, opId === 'listQuizResults' ? null : quiz);
+          const first = evaluate(ctx, op, identity, opId === 'getQuizResultsOverview' ? quiz : null);
           // A caller without any filter cell (a student) is refused whatever the filter names ("student s filtrem 403").
           const mayFilter = actions.some((a) => identity.roles.some((r) => ctx.matrix.actions.get(a)?.cells[r]));
           const e =

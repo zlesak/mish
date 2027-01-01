@@ -23,12 +23,13 @@ const quiz = {
 };
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+const answer = async (input: RequestInfo | URL) => {
   const path = new URL(String(input), 'https://app').pathname;
   if (path === '/api/results')
     return json({ total: 1, page: 0, elements: [{ quizId: 'q1', percentage: 86.4, id: 'r1' }] });
   return json({ total: 1, page: 0, elements: [quiz] });
-});
+};
+const fetchSpy = vi.fn(answer);
 const listCalls = () =>
   fetchSpy.mock.calls.map(([url]) => new URL(String(url), 'https://app')).filter((u) => u.pathname === '/api/quizzes');
 
@@ -46,7 +47,7 @@ afterEach(() => {
 describe('quizzes listing for a student', () => {
   it('#724: asks the last results of the quizzes of the page, so no row is left out', async () => {
     render(remote(i18n, '/quizzes'));
-    await screen.findByText(/Naposledy 86\s?%/);
+    await screen.findByText(/Naposledy splněno, 86\s?%/);
     const asked = fetchSpy.mock.calls
       .map(([url]) => new URL(String(url), 'https://app'))
       .filter((u) => u.pathname === '/api/results');
@@ -59,7 +60,7 @@ describe('quizzes listing for a student', () => {
     render(remote(i18n, '/quizzes?scope=mine&state=draft'));
     const link = await screen.findByRole('link', { name: 'Kosti stehna' });
     const row = link.closest('li')!;
-    expect(await within(row).findByText(/Naposledy 86\s?%/)).toBeTruthy();
+    expect(await within(row).findByText(/Naposledy splněno, 86\s?%/)).toBeTruthy();
     expect(screen.queryByRole('link', { name: i18n.t('quizzes:list.create') })).toBeNull();
     expect(screen.queryByText(i18n.t('quizzes:list.filters.scope.mineDrafts'))).toBeNull();
     expect(within(row).queryByText(i18n.t('quizzes:list.state.published'))).toBeNull();
@@ -67,6 +68,21 @@ describe('quizzes listing for a student', () => {
     // Teacher-only parameters from a shared link are never sent (D7).
     const p = listCalls().at(-1)!.searchParams;
     expect([p.get('state'), p.get('ownerId')]).toEqual([null, null]);
+  });
+
+  // #1015: the result comes after the list; its place is in the row from the start, so nothing moves when it lands.
+  it('keeps the place of the last result in a row that has none', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      return json(
+        path === '/api/results' ? { total: 0, page: 0, elements: [] } : { total: 1, page: 0, elements: [quiz] },
+      );
+    });
+    render(remote(i18n, '/quizzes'));
+    const row = (await screen.findByRole('link', { name: 'Kosti stehna' })).closest('li')!;
+    expect(row.querySelector('[class*="lastResult"]')).not.toBeNull();
+    expect(within(row).queryByText(/Naposledy/)).toBeNull();
+    fetchSpy.mockImplementation(answer);
   });
 
   it('M3-12: the row names the author, the same names the Autor filter offers (DEVCR-M3-7b NIT 2)', async () => {
