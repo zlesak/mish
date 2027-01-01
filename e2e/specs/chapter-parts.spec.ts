@@ -48,15 +48,19 @@ async function closeOutline(page: Page) {
   if (await panel.isVisible()) await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
 }
+/** A press in the panel of a narrow window closes it: what comes next must not find it on its way out. */
+const panelGone = (page: Page) => expect(page.getByRole('dialog', { name: t.parts.outline })).toBeHidden();
 /** The list's code loads when it is first shown. */
 async function choose(page: Page, name: string) {
   await outline(page);
   await list(page).getByRole('button', { name, exact: true }).click();
+  await panelGone(page);
 }
 /** Switches the way of editing in the outline; the panel of a narrow window closes by it. */
 async function switchTo(page: Page, choice: Locator) {
   await outline(page);
   await choice.click();
+  await panelGone(page);
 }
 /** Types at the end of the line with `text`. */
 async function typeAfter(page: Page, text: string, added: string) {
@@ -90,12 +94,30 @@ for (const { name, width, height } of SIZES) {
     await expect(line(page, 'Dva hrboly.')).toBeVisible();
     // The way of editing is kept for the next visit.
     await switchTo(page, byPart(page));
+    // The panel of a narrow window closes first, then the choice is made and stored.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mish.chapters.editorByPart'))).toBe('1');
     acceptLeaveQuestion(page);
     await openEditor(page, `/chapters/${own.id}/edit`);
     await outline(page);
     await expect(byPart(page)).toHaveAttribute('aria-pressed', 'true');
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(sideways).toBeLessThanOrEqual(0);
+    // The last control under the text comes out from under the save bar when the keyboard reaches it.
+    await closeOutline(page);
+    const next = step(page, 'nextOf', row(2));
+    await next.focus();
+    await expect
+      .poll(async () => {
+        const bar = (await page.locator('[data-mish-save-bar]').boundingBox())!;
+        const button = (await next.boundingBox())!;
+        return button.y + button.height - bar.y;
+      })
+      .toBeLessThanOrEqual(0);
+    // axe looks at the page's end, where the bar covers nothing.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await outline(page);
+    // The panel of a narrow window fades in: its colours are looked at once it is there.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
     const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     expect(violations).toEqual([]);
   });
@@ -414,7 +436,7 @@ test('Delete on an empty line above a name leaves the caret at its place, out of
 
 /** A table ends the second subchapter: pasted over its text, and the line that came with it removed. */
 async function tableEndsSecond(page: Page) {
-  await byPart(page).click();
+  await switchTo(page, byPart(page));
   await choose(page, row(2));
   await line(page, 'Tělo je prohnuté').click();
   await page.keyboard.press('ControlOrMeta+a');
@@ -531,7 +553,7 @@ test.describe('by touch', () => {
     await openEditor(page, `/chapters/${own.id}/edit`);
     await tableEndsSecond(page);
     for (const view of [byPart, whole]) {
-      await view(page).click();
+      await switchTo(page, view(page));
       const [x, y] = await underTable(page);
       await page.touchscreen.tap(x, y);
       await expect(endLine(page)).toHaveCount(1);

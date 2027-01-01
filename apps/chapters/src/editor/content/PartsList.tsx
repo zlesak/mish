@@ -36,6 +36,7 @@ export default function PartsList({
   detail,
   thumbs,
   moved,
+  gone,
 }: PartsProps & {
   actions: PartsActions;
   names: PartNames;
@@ -50,6 +51,8 @@ export default function PartsList({
   thumbs?: ContentEditorProps['thumbs'] | undefined;
   /** The subchapter just moved, with the way back. */
   moved?: { key: string; said: string | null; undo?: (() => void) | undefined } | undefined;
+  /** The subchapter just deleted: the way back stands where its row was. */
+  gone?: { at: number; said: string | null; undo: () => void } | undefined;
   faulty?: ReadonlySet<string> | undefined;
   warned?: ReadonlySet<string> | undefined;
 }) {
@@ -85,6 +88,106 @@ export default function PartsList({
     keepFocus(part.key, control);
   };
 
+  const rowsShown = listed.map((part) => {
+    const at = titled.indexOf(part);
+    const onKeyDown = (event: KeyboardEvent) => {
+      const by = altArrow(event);
+      const from = event.target as HTMLElement;
+      // Not from the open menu, whose keys reach here through React but not through the page, nor from the
+      // model under the row.
+      if (!by || at < 0 || !event.currentTarget.contains(from)) return;
+      if (from.closest(DETAIL)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      move(part, at + by, (event.target as HTMLElement).closest(MENU) ? 'menu' : 'item');
+    };
+    return (
+      <li
+        key={part.key || 'intro'}
+        className="mish-parts-row"
+        data-key={part.key}
+        {...(at < 0 ? null : { 'data-part': true })}
+        // Before the menu's button, which opens on an arrow down.
+        onKeyDownCapture={onKeyDown}
+      >
+        {at < 0 ? null : (
+          <DragHandle onPointerDown={(event) => startDrag(event, rows, at, (to) => move(part, to, 'item'))} />
+        )}
+        <button
+          type="button"
+          className="mish-parts-item"
+          aria-current={part.key === current ? 'true' : undefined}
+          onClick={(event) => {
+            // WebKit does not focus a clicked button.
+            event.currentTarget.focus();
+            leave(() => {
+              actions.open(part);
+              // From the panel of a narrow window the author goes on to write.
+              if (narrow) actions.write(part);
+            });
+            if (!narrow) keepFocus(part.key, 'item');
+          }}
+        >
+          {name(part)}
+          {faulty?.has(part.key) ? (
+            <span role="img" aria-label={t('editor.models.faulty')} className="mish-parts-fault" />
+          ) : warned?.has(part.key) ? (
+            <span role="img" aria-label={t('editor.parts.warned')} className="mish-parts-warn" />
+          ) : null}
+        </button>
+        {thumbs?.has(part.key) && part.key !== current ? (
+          <span className="mish-parts-thumb" aria-hidden="true">
+            <ModelThumb {...thumbs.get(part.key)!} />
+          </span>
+        ) : null}
+        {at < 0 ? null : (
+          <MoreMenu
+            label={t('editor.parts.menuOf', { row: name(part) })}
+            actions={[
+              {
+                label: t('editor.parts.rename'),
+                run: () => leave(() => actions.rename(part)),
+              },
+              {
+                label: t('editor.parts.up'),
+                shortcut: ALT_ARROWS.up,
+                isDisabled: at === 0,
+                run: () => move(part, at - 1, 'menu'),
+              },
+              {
+                label: t('editor.parts.down'),
+                shortcut: ALT_ARROWS.down,
+                isDisabled: at === titled.length - 1,
+                run: () => move(part, at + 1, 'menu'),
+              },
+              { label: t('editor.parts.remove'), run: () => leave(() => actions.remove(part)) },
+            ]}
+          />
+        )}
+        {moved?.key === part.key && moved.undo ? (
+          <div className="mish-parts-undo">
+            <Button variant="quiet" onPress={moved.undo}>
+              {t('editor.parts.undo')}
+            </Button>
+          </div>
+        ) : null}
+        {part.key === current && detail ? <div className="mish-parts-detail">{detail}</div> : null}
+      </li>
+    );
+  });
+  if (gone)
+    rowsShown.splice(
+      gone.at + (intro ? 1 : 0),
+      0,
+      <li key="gone" className="mish-parts-row" data-gone="">
+        <div className="mish-parts-undo">
+          <Button variant="quiet" onPress={gone.undo}>
+            {t('editor.parts.undo')}
+          </Button>
+        </div>
+      </li>,
+    );
+
   return (
     <OutlinePanel
       title={t('editor.parts.outline')}
@@ -106,98 +209,10 @@ export default function PartsList({
       <nav ref={rootRef} className="mish-parts-nav" aria-label={t('editor.parts.list')}>
         {narrow ? (
           <p role="status" className="mish-parts-said">
-            {moved?.said}
+            {moved?.said ?? gone?.said}
           </p>
         ) : null}
-        <ol className="mish-parts-list">
-          {listed.map((part) => {
-            const at = titled.indexOf(part);
-            const onKeyDown = (event: KeyboardEvent) => {
-              const by = altArrow(event);
-              const from = event.target as HTMLElement;
-              // Not from the open menu, whose keys reach here through React but not through the page, nor from the
-              // model under the row.
-              if (!by || at < 0 || !event.currentTarget.contains(from)) return;
-              if (from.closest(DETAIL)) return;
-              event.preventDefault();
-              event.stopPropagation();
-              move(part, at + by, (event.target as HTMLElement).closest(MENU) ? 'menu' : 'item');
-            };
-            return (
-              <li
-                key={part.key || 'intro'}
-                className="mish-parts-row"
-                data-key={part.key}
-                {...(at < 0 ? null : { 'data-part': true })}
-                // Before the menu's button, which opens on an arrow down.
-                onKeyDownCapture={onKeyDown}
-              >
-                {at < 0 ? null : (
-                  <DragHandle onPointerDown={(event) => startDrag(event, rows, at, (to) => move(part, to, 'item'))} />
-                )}
-                <button
-                  type="button"
-                  className="mish-parts-item"
-                  aria-current={part.key === current ? 'true' : undefined}
-                  onClick={(event) => {
-                    // WebKit does not focus a clicked button.
-                    event.currentTarget.focus();
-                    leave(() => {
-                      actions.open(part);
-                      // From the panel of a narrow window the author goes on to write.
-                      if (narrow) actions.write(part);
-                    });
-                    if (!narrow) keepFocus(part.key, 'item');
-                  }}
-                >
-                  {name(part)}
-                  {faulty?.has(part.key) ? (
-                    <span role="img" aria-label={t('editor.models.faulty')} className="mish-parts-fault" />
-                  ) : warned?.has(part.key) ? (
-                    <span role="img" aria-label={t('editor.parts.warned')} className="mish-parts-warn" />
-                  ) : null}
-                </button>
-                {thumbs?.has(part.key) && part.key !== current ? (
-                  <span className="mish-parts-thumb" aria-hidden="true">
-                    <ModelThumb {...thumbs.get(part.key)!} />
-                  </span>
-                ) : null}
-                {at < 0 ? null : (
-                  <MoreMenu
-                    label={t('editor.parts.menuOf', { row: name(part) })}
-                    actions={[
-                      {
-                        label: t('editor.parts.rename'),
-                        run: () => leave(() => actions.rename(part)),
-                      },
-                      {
-                        label: t('editor.parts.up'),
-                        shortcut: ALT_ARROWS.up,
-                        isDisabled: at === 0,
-                        run: () => move(part, at - 1, 'menu'),
-                      },
-                      {
-                        label: t('editor.parts.down'),
-                        shortcut: ALT_ARROWS.down,
-                        isDisabled: at === titled.length - 1,
-                        run: () => move(part, at + 1, 'menu'),
-                      },
-                      { label: t('editor.parts.remove'), run: () => leave(() => actions.remove(part)) },
-                    ]}
-                  />
-                )}
-                {moved?.key === part.key && moved.undo ? (
-                  <div className="mish-parts-undo">
-                    <Button variant="quiet" onPress={moved.undo}>
-                      {t('editor.parts.undo')}
-                    </Button>
-                  </div>
-                ) : null}
-                {part.key === current && detail ? <div className="mish-parts-detail">{detail}</div> : null}
-              </li>
-            );
-          })}
-        </ol>
+        <ol className="mish-parts-list">{rowsShown}</ol>
       </nav>
       <div className="mish-parts-actions">
         <Button variant="quiet" onPress={() => leave(actions.add)}>

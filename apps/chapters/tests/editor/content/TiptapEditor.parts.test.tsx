@@ -390,6 +390,31 @@ describe('the outline of the chapter (CH-060)', () => {
     expect(marks('b')).toEqual(['Upozornění']);
   });
 
+  it.each([
+    ['by subchapter', true],
+    ['in the whole chapter', false],
+  ])('takes a deletion back at the place of the deleted row, and a move at the moved one (%s)', async (_, start) => {
+    const user = userEvent.setup();
+    mount(start);
+    await ready();
+    await screen.findByRole('navigation', { name: 'Podkapitoly' });
+    const inList = () => [...document.querySelectorAll('.mish-parts-list > li')];
+    await choose(user, '1. Alfa', 'Smazat podkapitolu');
+    const dialog = await screen.findByRole('dialog', { name: 'Smazat podkapitolu?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Smazat podkapitolu' }));
+    // After the introduction, where Alfa was; the only way back, with the keyboard on it.
+    const back = button('Vrátit zpět');
+    expect(inList().findIndex((li) => li.contains(back))).toBe(1);
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('Smazáno: 1. Alfa'))).toBe(true);
+    await user.click(back);
+    expect(list().getByRole('button', { name: '1. Alfa' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    expect(await within(row('b')).findByRole('button', { name: 'Vrátit zpět' })).toBeDefined();
+  });
+
   it('takes a move back at the moved row', async () => {
     const user = userEvent.setup();
     mount();

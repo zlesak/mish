@@ -121,7 +121,8 @@ export function TiptapEditor({
   // document is still the one it left.
   const [notice, setNotice] = useState<
     | Exclude<PartsNotice, null>
-    | { kind: 'deleted'; name: string; doc: unknown }
+    // `at`: how many subchapters stood before it, where the way back is shown.
+    | { kind: 'deleted'; name: string; at: number; doc: unknown }
     | { kind: 'moved'; key: string; doc?: unknown }
     | null
   >(null);
@@ -376,7 +377,12 @@ export function TiptapEditor({
     if (!deletedNotice) return undefined;
     // After the dialog has given the focus back.
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => noticeRef.current?.querySelector('button')?.focus());
+      // At the deleted row, or else by the text.
+      frame = requestAnimationFrame(() =>
+        (document.querySelector('[data-gone] button') ?? noticeRef.current?.querySelector('button'))
+          ?.closest('button')
+          ?.focus(),
+      );
     });
     return () => cancelAnimationFrame(frame);
   }, [deletedNotice]);
@@ -390,12 +396,13 @@ export function TiptapEditor({
     else (editor!.view.nodeDOM(part.from) as HTMLElement | null)?.scrollIntoView?.({ block: 'start' });
   };
   const remove = (part: Part, name: string) => {
+    const at = parts.filter((p) => p.key !== '').findIndex((p) => p.key === part.key);
     deletePart(editor!.view, part.key);
-    setNotice({ kind: 'deleted', name, doc: editor!.state.doc });
+    setNotice({ kind: 'deleted', name, at, doc: editor!.state.doc });
   };
   const noticeText = () => {
-    // By subchapter, what is not in sight is said; a move is said in both ways of editing.
-    if (!notice || (!byPart && notice.kind !== 'moved')) return null;
+    // By subchapter, what is not in sight is said; a move and a deletion are said in both ways of editing.
+    if (!notice || (!byPart && notice.kind !== 'moved' && notice.kind !== 'deleted')) return null;
     if (notice.kind === 'added') return t('editor.parts.notice.added', { count: notice.count });
     if (notice.kind === 'merged') return t('editor.parts.notice.merged');
     if (notice.kind === 'deleted') return t('editor.parts.notice.deleted', { name: notice.name });
@@ -421,8 +428,8 @@ export function TiptapEditor({
           setNotice({ kind: 'moved', key: notice.key });
         }
       : undefined;
-  // A move is taken back at the moved row, unless the outline is a panel that is closed.
-  const takeBackAtRow = notice?.kind === 'moved' && (!narrow || outlineOpen);
+  // A move or a deletion is taken back at its row in the outline, unless that is a panel that is closed.
+  const takeBackAtRow = (notice?.kind === 'moved' || notice?.kind === 'deleted') && (!narrow || outlineOpen);
   /** Formatting on the line under a picture or a table (CH-060) makes that line first. */
   const format = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
     if (editor) writeEndLine(editor.view);
@@ -719,6 +726,11 @@ export function TiptapEditor({
                       ? { key: notice.key, said: noticeText(), undo: takeBack }
                       : undefined
                   }
+                  gone={
+                    notice?.kind === 'deleted' && takeBackAtRow && takeBack
+                      ? { at: notice.at, said: noticeText(), undo: takeBack }
+                      : undefined
+                  }
                   faulty={faulty}
                   warned={warned}
                   parts={parts}
@@ -783,7 +795,7 @@ export function TiptapEditor({
           />
           <div ref={noticeRef} className="mish-parts-notice" role="status">
             {noticeText()}
-            {takeBack && !takeBackAtRow && (byPart || notice?.kind === 'moved') ? (
+            {takeBack && !takeBackAtRow ? (
               <Button variant="quiet" onPress={takeBack}>
                 {t('editor.parts.undo')}
               </Button>
