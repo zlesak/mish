@@ -132,7 +132,7 @@
       "id": "p9",
       "type": "paragraph",
       "data": {
-        "text": "Text vložený z Wordu, Google Docs nebo webu se převede na nadpisy, odstavce, seznamy a tabulky editoru; styly a prázdné odstavce se zahodí a obrázek z cizí adresy se nevloží (vložte ho jako soubor). Obrázek nesený přímo ve vloženém obsahu se nahraje sám; když se to nepodaří, editor ho z textu odebere a řekne to. Stane-li se to, až když už ukládáte nebo publikujete, nic se neuloží a zůstanete v editoru; další stisk tlačítka uloží kapitolu bez obrázku. Obrázek studentovi ukáže jen kapitola, kterou smí číst."
+        "text": "Text vložený z Wordu, Google Docs nebo webu se převede na nadpisy, odstavce, seznamy a tabulky editoru; styly a prázdné odstavce se zahodí a obrázek z cizí adresy se nevloží (vložte ho jako soubor). Obrázek nesený přímo ve vloženém obsahu se nahraje sám; když se to nepodaří, editor ho z textu odebere a řekne to. Stane-li se to, až když už ukládáte nebo publikujete, nic se neuloží a zůstanete v editoru; další stisk tlačítka uloží kapitolu bez obrázku. Obrázek studentovi ukáže jen kapitola, kterou smí číst. Tabulka širší než editor se posouvá ve svém rámečku: při pohybu kurzoru (šipkami nebo klávesou <b>Tab</b>) se posune na buňku, ve které píšete."
       }
     },
     {

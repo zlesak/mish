@@ -79,11 +79,10 @@ async function answer(page: Page, n: number) {
         .selectOption({ label: 'Bedrokyčlostehenní sval' });
       break;
     case 5:
-      // ASM-026 (#250): no confirm button; the order shown becomes the answer once the student leaves the question
-      // (the next step's navigation saves it), so it is not answered while it is open.
-      await expect(card.getByRole('button', { name: /Potvrdit/ })).toHaveCount(0);
+      // ASM-026 (#1000): the order shown is an answer only after a move or after this button.
       await expect(card.getByText(p.state.unanswered, { exact: true })).toBeVisible();
-      return;
+      await card.getByRole('button', { name: p.ordering.confirm, exact: true }).click();
+      break;
   }
   await saved(page, n);
 }
@@ -179,7 +178,7 @@ When('otevře otázku {int} a bez posunu přejde na další otázku', async ({ p
   await expect(
     page
       .getByRole('navigation', { name: p.nav.label })
-      .getByRole('button', { name: fill(p.nav.questionAnswered, { n }), exact: true }),
+      .getByRole('button', { name: fill(p.nav.questionUnanswered, { n }), exact: true }),
   ).toBeVisible();
 });
 
@@ -270,6 +269,10 @@ When('přejde na otázku {int}', async ({ page }, n: number) => {
 
 Then('shrnutí vypisuje k doplnění jen otázku {int}', async ({ page, quiz }, n: number) => {
   await expectMissing(page, [n, ...quiz.cannotAnswer]);
+});
+
+Then('shrnutí vypisuje k doplnění jen otázky {int} a {int}', async ({ page, quiz }, a: number, b: number) => {
+  await expectMissing(page, [a, b, ...quiz.cannotAnswer]);
 });
 
 When('kvíz opravdu odešle', async ({ page }) => {

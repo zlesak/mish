@@ -10,6 +10,7 @@ import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
+import { PASS_PERCENT } from '../common/grade';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
@@ -168,6 +169,10 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                       ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
                       : t('detail.params.noLimit')}
                   </dd>
+                </div>
+                <div>
+                  <dt>{t('detail.params.pass')}</dt>
+                  <dd>{t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}</dd>
                 </div>
                 <div>
                   <dt>{t('detail.params.questions')}</dt>

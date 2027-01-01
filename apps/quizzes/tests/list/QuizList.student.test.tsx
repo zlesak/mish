@@ -46,7 +46,7 @@ afterEach(() => {
 describe('quizzes listing for a student', () => {
   it('#724: asks the last results of the quizzes of the page, so no row is left out', async () => {
     render(remote(i18n, '/quizzes'));
-    await screen.findByText(/Naposledy 86\s?%/);
+    await screen.findByText(/Naposledy splněno, 86\s?%/);
     const asked = fetchSpy.mock.calls
       .map(([url]) => new URL(String(url), 'https://app'))
       .filter((u) => u.pathname === '/api/results');
@@ -59,7 +59,7 @@ describe('quizzes listing for a student', () => {
     render(remote(i18n, '/quizzes?scope=mine&state=draft'));
     const link = await screen.findByRole('link', { name: 'Kosti stehna' });
     const row = link.closest('li')!;
-    expect(await within(row).findByText(/Naposledy 86\s?%/)).toBeTruthy();
+    expect(await within(row).findByText(/Naposledy splněno, 86\s?%/)).toBeTruthy();
     expect(screen.queryByRole('link', { name: i18n.t('quizzes:list.create') })).toBeNull();
     expect(screen.queryByText(i18n.t('quizzes:list.filters.scope.mineDrafts'))).toBeNull();
     expect(within(row).queryByText(i18n.t('quizzes:list.state.published'))).toBeNull();

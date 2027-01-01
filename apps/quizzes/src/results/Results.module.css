@@ -68,12 +68,9 @@
 }
 
 .excellent,
-.good {
-  color: var(--mish-color-success);
-}
-
+.good,
 .passed {
-  color: var(--mish-color-warning);
+  color: var(--mish-color-success);
 }
 
 .failed {

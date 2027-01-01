@@ -118,7 +118,8 @@
       "legend": "Po odeslání kvízu",
       "label": "Ukázat studentům správné odpovědi",
       "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Název oblasti, kterou student u otázky na modelu sám vybral, uvidí vždy, název správné oblasti jen se správnými odpověďmi."
-    }
+    },
+    "passNote": "Kvíz je splněný od {percent} bodů. Hranice je u všech kvízů stejná."
   },
   "questions": {
     "title": "Otázky",
