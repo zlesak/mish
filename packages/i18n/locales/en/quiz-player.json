@@ -93,7 +93,7 @@
     },
     "open": {
       "label": "Your answer",
-      "hint": "The answer is saved automatically after a short pause in typing."
+      "hint": "Diacritics (accents) count. The answer is saved by itself after a short pause in typing."
     },
     "matching": {
       "hint": "For each item on the left choose one option on the right.",
@@ -101,10 +101,11 @@
       "none": "Choose…"
     },
     "ordering": {
-      "hint": "Order the items with the Up and Down buttons. The order shown here is saved as your answer when you leave the question.",
+      "hint": "Order the items with the Up and Down buttons. It counts as your answer after the first move, or after the button The order is right.",
       "up": "Move up: {item}",
       "down": "Move down: {item}",
-      "moved": "{item} is now at position {position} of {total}."
+      "moved": "{item} is now at position {position} of {total}.",
+      "confirm": "The order is right"
     },
     "texture": {
       "hint": "Click the area on the model that the question means. Without a mouse, choose a letter: the area with that letter is highlighted on the model. Area names are not shown during the quiz.",
@@ -235,6 +236,11 @@
     "sceneHintUnanswered": "This question has no answer. The correct area is outlined only when the teacher allowed showing correct answers.",
     "modelGoneTitle": "The model is not available now",
     "modelGoneBody": "The model may have been changed, hidden or deleted in the meantime.",
-    "scenePart": "Model of question {n, number}"
+    "scenePart": "Model of question {n, number}",
+    "passMark": "{percent} is needed to pass.",
+    "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another.",
+    "choices": "Options",
+    "onlyDiacritics": "It differs from an accepted answer only in diacritics (accents). Diacritics count.",
+    "openChapter": "Open the chapter {name}"
   }
 }

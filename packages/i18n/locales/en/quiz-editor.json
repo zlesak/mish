@@ -118,7 +118,8 @@
       "legend": "After the quiz is submitted",
       "label": "Show students the correct answers",
       "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. In questions on the model, the student always sees the name of the area they picked, the correct area’s name only with the correct answers."
-    }
+    },
+    "passNote": "A quiz is passed with at least {percent} of the points. The limit is the same for every quiz."
   },
   "questions": {
     "title": "Questions",

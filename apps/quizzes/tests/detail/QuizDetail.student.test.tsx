@@ -80,6 +80,8 @@ describe('quiz detail for a student (#40)', () => {
     const follows = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(follows(screen.getByText('<i>Popis</i> kvízu'), start)).toBeTruthy();
     expect(follows(start, screen.getByText(t('detail.params.timeLimit')))).toBeTruthy();
+    // #1000: the limit to pass is said before the start.
+    expect(screen.getByText(t('detail.params.passValue', { percent: '60 %' }))).toBeTruthy();
   });
 
   /** Holds back `GET /api/attempts` until `answer`; `state.current` is what a later read gets. */

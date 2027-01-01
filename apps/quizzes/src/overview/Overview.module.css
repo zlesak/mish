@@ -132,6 +132,74 @@
   inline-size: 100%;
 }
 
+/* One neutral colour: a bar says how many, not whether the result is good. */
+.overview meter {
+  appearance: none;
+  border: 0;
+  background: var(--mish-color-surface-tint);
+}
+
+.overview meter::-webkit-meter-bar {
+  border: 0;
+  background: var(--mish-color-surface-tint);
+}
+
+.overview meter::-webkit-meter-optimum-value {
+  background: var(--mish-color-navy);
+}
+
+.overview meter::-moz-meter-bar {
+  background: var(--mish-color-navy);
+}
+
+.cellLabel {
+  display: none;
+}
+
+/* On a phone one block for a question, so that no column is off the screen. */
+@media screen and (width < 40rem) {
+  .blocks > thead {
+    position: absolute;
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .blocks,
+  .blocks > caption,
+  .blocks > tbody,
+  .blocks > tbody > tr,
+  .blocks > tbody > tr > th,
+  .blocks > tbody > tr > td {
+    display: block;
+  }
+
+  .blocks > tbody > tr {
+    padding-block: var(--mish-space-2);
+    border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  }
+
+  .blocks > tbody > tr > th,
+  .blocks > tbody > tr > td {
+    padding: var(--mish-space-1) 0;
+    border: 0;
+  }
+
+  .blocks > tbody > tr > td.number,
+  .blocks > tbody > tr > td:has(> .cellLabel) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mish-space-2);
+    justify-content: space-between;
+  }
+
+  .cellLabel {
+    display: inline;
+    color: var(--mish-color-ink-muted);
+  }
+}
+
 .visuallyHidden {
   position: absolute;
   inline-size: var(--mish-border-width);

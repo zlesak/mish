@@ -59,6 +59,7 @@ describe('attempt and result lists', () => {
 it('every condition the matrix puts on a list is one the module can express', async () => {
   const compile = {
     listQuizResults: (f: PendingFilter, p: Principal) => resultReadFilter(f, p, []),
+    listQuizResultStudents: (f: PendingFilter, p: Principal) => resultReadFilter(f, p, []),
     listMyAttempts: attemptReadFilter,
     getQuizAttemptState: attemptReadFilter,
   };

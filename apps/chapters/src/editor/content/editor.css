@@ -1,6 +1,6 @@
 /*
  * The chapter editor's surface (Tiptap/ProseMirror, M2-10). Tiptap runs with injectCSS: false (the strict CSP allows no
- * runtime <style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
+ * runtime \3c style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
  * the teacher writes looks like what the student reads. Plain (global) CSS: ProseMirror's own class names are fixed;
  * everything is scoped under the editor's frame.
  */
@@ -281,6 +281,21 @@
 .mish-editor-host .ProseMirror .tableWrapper {
   overflow-x: auto;
   container-type: inline-size;
+
+  /* #1000: a shade at an edge behind which there is more (as @mish/ui ScrollRegion). */
+  background-image:
+    linear-gradient(to right, var(--mish-color-surface) 50%, transparent),
+    linear-gradient(to left, var(--mish-color-surface) 50%, transparent),
+    linear-gradient(to right, var(--mish-color-border-strong), transparent),
+    linear-gradient(to left, var(--mish-color-border-strong), transparent);
+  background-position: left, right, left, right;
+  background-size:
+    2rem 100%,
+    2rem 100%,
+    0.75rem 100%,
+    0.75rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }
 
 .mish-editor-host .ProseMirror table {

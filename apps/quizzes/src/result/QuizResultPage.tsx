@@ -15,7 +15,8 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useGetQuizResult } from '@mish/api-client/assessment';
 import { useGetQuizSummary } from '@mish/api-client/quizzes';
 import { useProblemText } from '../player/problem';
-import { gradeOf } from '../common/grade';
+import { gradeOf, PASS_PERCENT } from '../common/grade';
+import { chapterHref } from '../common/chapter-link';
 import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { AttemptColumns } from '../player/AttemptColumns';
@@ -192,7 +193,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
                       aria-label={t('result.summaryStep')}
                       onClick={() => goTo(0)}
                     >
-                      Σ
+                      {t('result.summaryShort')}
                     </button>
                   </li>
                   {items.map((item, index) => (
@@ -205,8 +206,8 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
                         aria-label={stepLabel(item.outcome, index + 1)}
                         onClick={() => goTo(index + 1)}
                       >
-                        {mark(item.outcome)}
-                        {index + 1}
+                        <span className={styles.stepNumber}>{index + 1}</span>
+                        <span className={styles.stepMark}>{mark(item.outcome)}</span>
                       </button>
                     </li>
                   ))}
@@ -248,6 +249,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               <div className={styles.score}>
                 <span className={styles.scoreBig}>{format.percentage(result.percentage, { wholeDown: true })}</span>
                 <span className={styles.prompt}>{gradeText}</span>
+                <span className={styles.muted}>
+                  {t('result.passMark', { percent: format.percentage(PASS_PERCENT) })}
+                </span>
                 <dl className={styles.params}>
                   <div>
                     <dt>{t('result.totalScore')}</dt>
@@ -266,7 +270,13 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
                   {result.chapterName ? (
                     <div>
                       <dt>{t('result.chapter')}</dt>
-                      <dd>{result.chapterName}</dd>
+                      <dd>
+                        {result.chapterId ? (
+                          <Link to={chapterHref(result.chapterId)}>{result.chapterName}</Link>
+                        ) : (
+                          result.chapterName
+                        )}
+                      </dd>
                     </div>
                   ) : null}
                   <div>
@@ -276,6 +286,8 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
                 </dl>
               </div>
               {result.completion === 'expired' ? <p className={styles.text}>{t('result.expiredNote')}</p> : null}
+              {/* What the quiz's teacher sees, and that no attempt replaces another: said to the student only. */}
+              {ownByStudent ? <p className={styles.hint}>{t('result.teacherSees')}</p> : null}
               {!result.showsCorrectAnswers ? (
                 <Notification tone="info" live="off" title={t('result.hiddenTitle')}>
                   {t('result.hiddenText')}
@@ -325,7 +337,12 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               </div>
             </section>
           ) : (
-            <ResultItem item={items[step - 1]!} number={step} total={total} />
+            <ResultItem
+              item={items[step - 1]!}
+              number={step}
+              total={total}
+              chapter={result.chapterId ? { id: result.chapterId, name: result.chapterName ?? '' } : undefined}
+            />
           )}
         </AttemptColumns>
       )}

@@ -2915,6 +2915,178 @@ export const ListQuizResultsResponse = zod
   .describe('Stránka výsledků.');
 
 /**
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+ * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+ * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+ * studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+ * @summary Výsledky jednoho kvízu po studentech (#1000)
+ */
+export const listQuizResultStudentsQueryPageDefault = 0;
+export const listQuizResultStudentsQueryPageMin = 0;
+
+export const listQuizResultStudentsQuerySizeDefault = 10;
+export const listQuizResultStudentsQuerySizeMax = 100;
+
+export const listQuizResultStudentsQueryQuizIdMax = 64;
+
+export const listQuizResultStudentsQueryQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultStudentsQuerySortByDefault = `userName`;
+export const listQuizResultStudentsQuerySortDirDefault = `asc`;
+export const listQuizResultStudentsQueryStudentNameMax = 200;
+
+export const listQuizResultStudentsQueryGroupIdMax = 64;
+
+export const listQuizResultStudentsQueryGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizResultStudentsQueryCourseIdMax = 64;
+
+export const listQuizResultStudentsQueryCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListQuizResultStudentsQueryParams = zod.object({
+  page: zod
+    .int()
+    .min(listQuizResultStudentsQueryPageMin)
+    .default(listQuizResultStudentsQueryPageDefault)
+    .describe('Číslo stránky od nuly (`PageRequest.pageNumber`).'),
+  size: zod
+    .int()
+    .min(1)
+    .max(listQuizResultStudentsQuerySizeMax)
+    .default(listQuizResultStudentsQuerySizeDefault)
+    .describe('Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.'),
+  quizId: zod
+    .string()
+    .min(1)
+    .max(listQuizResultStudentsQueryQuizIdMax)
+    .regex(listQuizResultStudentsQueryQuizIdRegExp)
+    .describe('Kvíz.'),
+  sortBy: zod
+    .enum(['userName', 'lastSubmitted', 'lastPercentage', 'bestPercentage'])
+    .default(listQuizResultStudentsQuerySortByDefault)
+    .describe(
+      'Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního\nvýsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.\n',
+    ),
+  sortDir: zod.enum(['asc', 'desc']).default(listQuizResultStudentsQuerySortDirDefault).describe('Směr řazení.'),
+  studentName: zod
+    .string()
+    .max(listQuizResultStudentsQueryStudentNameMax)
+    .optional()
+    .describe('Část jména studenta, bez ohledu na diakritiku a velikost písmen.'),
+  groupId: zod
+    .string()
+    .min(1)
+    .max(listQuizResultStudentsQueryGroupIdMax)
+    .regex(listQuizResultStudentsQueryGroupIdRegExp)
+    .optional()
+    .describe('Jen aktuální členové skupiny, jako u `listQuizResults` (R87, ASM-067).'),
+  courseId: zod
+    .string()
+    .min(1)
+    .max(listQuizResultStudentsQueryCourseIdMax)
+    .regex(listQuizResultStudentsQueryCourseIdRegExp)
+    .optional()
+    .describe('Jen studenti kurzu, jako u `listQuizResults` (R87, ASM-067).'),
+});
+
+export const listQuizResultStudentsResponseOneTotalMin = 0;
+
+export const listQuizResultStudentsResponseOnePageMin = 0;
+
+export const listQuizResultStudentsResponseTwoElementsItemLastIdMax = 64;
+
+export const listQuizResultStudentsResponseTwoElementsItemLastIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listQuizResultStudentsResponseTwoElementsItemLastTotalScoreMin = 0;
+
+export const listQuizResultStudentsResponseTwoElementsItemLastMaxScoreMin = 0;
+
+export const listQuizResultStudentsResponseTwoElementsItemLastPercentageMin = 0;
+export const listQuizResultStudentsResponseTwoElementsItemLastPercentageMax = 100;
+
+export const listQuizResultStudentsResponseTwoElementsItemBestIdMax = 64;
+
+export const listQuizResultStudentsResponseTwoElementsItemBestIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const listQuizResultStudentsResponseTwoElementsItemBestTotalScoreMin = 0;
+
+export const listQuizResultStudentsResponseTwoElementsItemBestMaxScoreMin = 0;
+
+export const listQuizResultStudentsResponseTwoElementsItemBestPercentageMin = 0;
+export const listQuizResultStudentsResponseTwoElementsItemBestPercentageMax = 100;
+
+export const ListQuizResultStudentsResponse = zod
+  .object({
+    total: zod
+      .int()
+      .min(listQuizResultStudentsResponseOneTotalMin)
+      .describe('Celkový počet záznamů odpovídajících filtru.'),
+    page: zod.int().min(listQuizResultStudentsResponseOnePageMin).describe('Číslo vrácené stránky (od nuly).'),
+  })
+  .describe('Metadata stránky výpisu (`PageResult` bez prvků).')
+  .and(
+    zod.object({
+      elements: zod.array(
+        zod.object({
+          userId: zod.string().describe('Student (`sub`).'),
+          userName: zod.string().nullish().describe('Jako u `QuickQuizResult`; chybí u vlastního řádku.'),
+          attemptCount: zod.int().min(1),
+          last: zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(listQuizResultStudentsResponseTwoElementsItemLastIdMax)
+                .regex(listQuizResultStudentsResponseTwoElementsItemLastIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              attemptNumber: zod.int().min(1),
+              completion: zod
+                .enum(['submitted', 'expired'])
+                .describe(
+                  'Jak pokus skončil: `submitted` = odevzdal student, `expired` = uzavřel server po termínu z uložených\nodpovědí (ASM-046, ASM-048). Pozdní odevzdání po uzavření dostane výsledek s `expired` (R44).\n',
+                ),
+              totalScore: zod.int().min(listQuizResultStudentsResponseTwoElementsItemLastTotalScoreMin),
+              maxScore: zod.int().min(listQuizResultStudentsResponseTwoElementsItemLastMaxScoreMin),
+              percentage: zod
+                .number()
+                .min(listQuizResultStudentsResponseTwoElementsItemLastPercentageMin)
+                .max(listQuizResultStudentsResponseTwoElementsItemLastPercentageMax),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Skóre jednoho pokusu v řádku studenta.'),
+          best: zod
+            .object({
+              id: zod
+                .string()
+                .min(1)
+                .max(listQuizResultStudentsResponseTwoElementsItemBestIdMax)
+                .regex(listQuizResultStudentsResponseTwoElementsItemBestIdRegExp)
+                .describe(
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                ),
+              attemptNumber: zod.int().min(1),
+              completion: zod
+                .enum(['submitted', 'expired'])
+                .describe(
+                  'Jak pokus skončil: `submitted` = odevzdal student, `expired` = uzavřel server po termínu z uložených\nodpovědí (ASM-046, ASM-048). Pozdní odevzdání po uzavření dostane výsledek s `expired` (R44).\n',
+                ),
+              totalScore: zod.int().min(listQuizResultStudentsResponseTwoElementsItemBestTotalScoreMin),
+              maxScore: zod.int().min(listQuizResultStudentsResponseTwoElementsItemBestMaxScoreMin),
+              percentage: zod
+                .number()
+                .min(listQuizResultStudentsResponseTwoElementsItemBestPercentageMin)
+                .max(listQuizResultStudentsResponseTwoElementsItemBestPercentageMax),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Skóre jednoho pokusu v řádku studenta.'),
+        }),
+      ),
+    }),
+  )
+  .describe('Stránka studentů s výsledky jednoho kvízu.');
+
+/**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
