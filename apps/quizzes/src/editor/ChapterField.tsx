@@ -98,7 +98,7 @@ function Picker({ chapter, onChange, onClose }: Omit<ChapterFieldProps, 'errorMe
             label: c.name ?? c.id,
             // The picture of its main model (CH-055), who wrote it and when it was last changed.
             picture: <ModelThumb modelId={c.mainModelId ?? ''} pictureId={c.mainModelPictureId} />,
-            meta: [c.creatorName, c.updated ? format.date(c.updated) : ''].filter(Boolean).join(' · '),
+            meta: [c.ownerName, c.updated ? format.date(c.updated) : ''].filter(Boolean).join(' · '),
           },
         ]
       : [],

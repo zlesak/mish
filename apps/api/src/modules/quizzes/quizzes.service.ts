@@ -104,18 +104,6 @@ export class QuizzesService {
     private readonly users: UsersPublicApi,
   ) {}
 
-  /**
-   * getQuiz for a teacher who may not manage the quiz: whose it is, as its results stay with the owner (ASM-055);
-   * nothing for the owner and the admin.
-   */
-  async ownerNameFor(
-    quiz: Pick<QuizDocument, 'ownerId'>,
-    principal: Principal,
-  ): Promise<{ ownerName?: string | null }> {
-    if (principal.roles.has('admin') || quiz.ownerId === principal.sub) return {};
-    return { ownerName: quiz.ownerId === null ? null : await this.users.displayName(quiz.ownerId) };
-  }
-
   get collection(): Collection<QuizDocument> {
     return this.mongo.db().collection<QuizDocument>(QUIZZES_COLLECTION);
   }
@@ -375,7 +363,7 @@ export class QuizzesService {
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
     }
     const result = await this.write(current._id, body.version, async (session, before) => {
-      const after = await this.conditionalSet(session, before, { ownerId: body.ownerId });
+      const after = await this.conditionalSet(session, before, { ownerId: body.ownerId }, true);
       await this.emit(session, 'QuizChanged', after, changeData(after));
       return after;
     });
@@ -527,10 +515,14 @@ export class QuizzesService {
     session: ClientSession,
     before: QuizDocument,
     set: Partial<QuizDocument>,
+    keepUpdated = false,
   ): Promise<QuizDocument> {
     const after = await this.collection.findOneAndUpdate(
       { _id: before._id, version: before.version },
-      { $set: { ...set, updated: new Date(), ...lastSave(before.version + 1) }, $inc: { version: 1 } },
+      {
+        $set: { ...set, ...(keepUpdated ? {} : { updated: new Date() }), ...lastSave(before.version + 1) },
+        $inc: { version: 1 },
+      },
       { session, returnDocument: 'after' },
     );
     if (after === null) throw new TransactionAbort(await this.conflictOrMissing(before._id, session));

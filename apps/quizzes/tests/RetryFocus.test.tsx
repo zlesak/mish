@@ -36,6 +36,7 @@ const quiz = {
   version: 3,
   ownerId: 'alice-sub',
   creatorName: 'alice',
+  ownerName: 'alice',
   questionCount: 0,
   maxScore: 0,
   hasTextureQuestion: false,

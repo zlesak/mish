@@ -16,6 +16,8 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
+import { EarlierMark } from './EarlierMark';
+import { numbered } from './quality';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
@@ -282,6 +284,9 @@ function Overview({
           {t('overview.questions.title')}
         </h2>
         <p className={styles.note}>{t('overview.questions.basis')}</p>
+        {overview.questions.some((q) => q.earlierWording) ? (
+          <p className={styles.note}>{t('overview.questions.changed')}</p>
+        ) : null}
         <ScrollRegion className={styles.tableBox} aria-labelledby={questionsId}>
           {/* Narrow, a question is a block (CSS): the roles keep the table, the labels say the columns there. */}
           <table className={`${styles.table} ${styles.blocks}`} role="table">
@@ -308,10 +313,20 @@ function Overview({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {overview.questions.map((question, index) => (
-                <tr role="row" key={question.questionId}>
+              {numbered(overview.questions).map(({ question, key, earlier, version }) => (
+                <tr role="row" key={key}>
                   <th role="rowheader" scope="row">
-                    <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
+                    <span className={styles.questionNumber}>{question.number}.</span> {question.questionText}
+                    {earlier ? (
+                      <EarlierMark
+                        name={
+                          version
+                            ? t('overview.questions.earlierNumbered', { version })
+                            : t('overview.questions.earlier')
+                        }
+                        changed={question.changed}
+                      />
+                    ) : null}
                   </th>
                   <td role="cell">{typeLabel(question.type, t)}</td>
                   <td role="cell" className={styles.number}>
@@ -341,7 +356,7 @@ function Overview({
       </section>
 
       <LazySection name={t('overview.quality.title')}>
-        <QuestionQuality overview={overview} quizId={quizId} />
+        <QuestionQuality overview={overview} />
       </LazySection>
       <LazySection name={t('overview.study.title')}>
         <StudyImpact quizId={quizId} scoped={scope.groupId !== undefined || scope.courseId !== undefined} />

@@ -41,7 +41,11 @@ export const listModelsQueryCreatorIdTwoMax = 20;
 
 export const listModelsQueryCreatorNameMax = 200;
 
-export const listModelsQueryOwnerIdMax = 255;
+export const listModelsQueryOwnerIdOneMax = 255;
+
+export const listModelsQueryOwnerIdTwoItemMax = 255;
+
+export const listModelsQueryOwnerIdTwoMax = 20;
 
 export const ListModelsQueryParams = zod.object({
   page: zod
@@ -59,7 +63,7 @@ export const ListModelsQueryParams = zod.object({
     .enum(['name', 'created', 'updated', 'creatorName'])
     .default(listModelsQuerySortByDefault)
     .describe(
-      'Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,\nbez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.\n',
+      'Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,\nbez ohledu na velikost písmen a diakritiku; podle něj řadí jen učitel a správce, student dostane\n`403 ROLE_REQUIRED`); ostatní pole společného parametru model nemá.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listModelsQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
@@ -83,14 +87,14 @@ export const ListModelsQueryParams = zod.object({
     ])
     .optional()
     .describe(
-      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.\n',
     ),
   creatorName: zod
     .string()
     .max(listModelsQueryCreatorNameMax)
     .optional()
     .describe(
-      'Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414).',
+      'Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.',
     ),
   createdFrom: zod.iso
     .datetime({ offset: true })
@@ -119,10 +123,14 @@ export const ListModelsQueryParams = zod.object({
       'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
     ),
   ownerId: zod
-    .string()
-    .max(listModelsQueryOwnerIdMax)
+    .union([
+      zod.string().max(listModelsQueryOwnerIdOneMax),
+      zod.array(zod.string().max(listModelsQueryOwnerIdTwoItemMax)).max(listModelsQueryOwnerIdTwoMax),
+    ])
     .optional()
-    .describe('Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+    .describe(
+      'Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků\nopakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).\n',
+    ),
   inUse: zod
     .boolean()
     .optional()
@@ -216,7 +224,9 @@ export const ListModelsResponse = zod
             creatorName: zod
               .string()
               .nullish()
-              .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+              .describe(
+                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+              ),
             created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
             updated: zod.iso
               .datetime({ offset: true })
@@ -236,6 +246,12 @@ export const ListModelsResponse = zod
           )
           .and(
             zod.object({
+              ownerName: zod
+                .string()
+                .nullish()
+                .describe(
+                  'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+                ),
               ownerId: zod
                 .string()
                 .nullish()
@@ -1629,7 +1645,12 @@ export const ListModelsByIdsResponseItem = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -1647,6 +1668,12 @@ export const ListModelsByIdsResponseItem = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -2236,7 +2263,12 @@ export const GetModelResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -2254,6 +2286,12 @@ export const GetModelResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -3498,7 +3536,12 @@ export const GetModelSummaryResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -3516,6 +3559,12 @@ export const GetModelSummaryResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -3919,7 +3968,12 @@ export const PublishModelResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -3937,6 +3991,12 @@ export const PublishModelResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -4538,7 +4598,12 @@ export const UnpublishModelResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -4556,6 +4621,12 @@ export const UnpublishModelResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()
@@ -5170,7 +5241,12 @@ export const ChangeModelOwnerResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -5188,6 +5264,12 @@ export const ChangeModelOwnerResponse = zod
   .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
   .and(
     zod.object({
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
+        ),
       ownerId: zod
         .string()
         .nullish()

@@ -57,7 +57,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Formulář Nahrát model s názvem Stehenní kost, nový sken, šesti nahranými soubory stehenní kosti a panelem Kontrola",
+        "alt": "Formulář Nahrát model: panel Kontrola bez chyb s jedním upozorněním a rozpoznaným modelem OBJ se 3 texturami, pod ním název Stehenní kost, nový sken a prázdný popis pro studenty, dole lišta se 6 soubory",
         "caption": "Formulář s nahranými soubory",
         "withBorder": true
       }

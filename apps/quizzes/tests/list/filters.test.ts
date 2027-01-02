@@ -34,29 +34,28 @@ describe('listQuizzes query from the URL (#91)', () => {
 
   it('Moje koncepty = my drafts; Moje = mine in any state', () => {
     expect(listParams(values('scope=mine-drafts&state=published'), teacher)).toMatchObject({
-      ownerId: 'alice-sub',
+      ownerId: ['alice-sub'],
       state: 'draft',
     });
     const mine = listParams(values('scope=mine'), teacher);
-    expect(mine.ownerId).toBe('alice-sub');
+    expect(mine.ownerId).toEqual(['alice-sub']);
     expect(mine).not.toHaveProperty('state');
   });
 
   it("a student's request never carries scope, state or dates (D7, #253 compact), but authors and chapters", () => {
     const params = listParams(
-      values('scope=mine&state=draft&author=alice-sub&chapter=c1&from=2026-11-01'),
+      values('scope=mine&state=draft&owner=dana-sub&chapter=c1&from=2026-11-01'),
       student,
       'UTC',
     );
-    expect(params).not.toHaveProperty('ownerId');
     expect(params).not.toHaveProperty('state');
     expect(params).not.toHaveProperty('updatedFrom');
-    expect(params).toMatchObject({ creatorId: ['alice-sub'], chapterId: ['c1'] });
+    expect(params).toMatchObject({ ownerId: ['dana-sub'], chapterId: ['c1'] });
   });
 
   it('SRC-021 (#253): several authors and chapters are repeated parameters; Stav with both ticks is no filter', () => {
-    expect(listParams(values('author=a&author=d&chapter=c1&chapter=c2&state=draft'), admin)).toMatchObject({
-      creatorId: ['a', 'd'],
+    expect(listParams(values('owner=a&owner=d&chapter=c1&chapter=c2&state=draft'), admin)).toMatchObject({
+      ownerId: ['a', 'd'],
       chapterId: ['c1', 'c2'],
       state: 'draft',
     });

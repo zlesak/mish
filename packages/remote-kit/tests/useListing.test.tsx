@@ -123,3 +123,32 @@ describe('filterChips', () => {
     expect(update.mock.calls).toEqual([[{ q: '' }], [{ author: ['u2'] }], [{ author: ['u1'] }]]);
   });
 });
+
+describe('useListing with an owner filter', () => {
+  const owned = { ...schema, owner: { kind: 'values' } } as const satisfies FilterSchema;
+  const list = (url: string) =>
+    renderHook(
+      () => ({
+        list: useListing(owned, { path: '/things', scope: { enabled: true, ...memory } }),
+        search: useLocation().search,
+      }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) =>
+          createElement(MemoryRouter, { initialEntries: [url] }, children),
+      },
+    ).result;
+
+  it('a chosen owner says whose: the scope reads as its default', () => {
+    expect(list('/things?scope=mine&owner=dana').current.list.values.scope).toBe('all');
+    cleanup();
+    expect(list('/things?scope=mine').current.list.values.scope).toBe('mine');
+  });
+
+  it('choosing another scope drops the owner; the default one keeps it', () => {
+    const result = list('/things?owner=dana');
+    act(() => result.current.list.setScope('all'));
+    expect(result.current.search).toBe('?owner=dana');
+    act(() => result.current.list.setScope('mine'));
+    expect(result.current.search).toBe('?scope=mine');
+  });
+});

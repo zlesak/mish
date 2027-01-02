@@ -370,6 +370,8 @@ function CourseRow({
   editable: boolean;
 }) {
   const { t } = useTranslation('courses');
+  // Only teachers and admins are told (`ownerNames`).
+  const owners = course.ownerNames?.map((name) => name ?? t('list.unknownOwner')).join(', ');
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>}
@@ -384,7 +386,11 @@ function CourseRow({
       ]}
       description={course.description ? <span className={styles.lines}>{shortened(course.description)}</span> : null}
       clampDescription
-      meta={[{ value: t('list.chapters', { count: course.chapterIds.length }) }, own ? { value: t('list.own') } : null]}
+      meta={[
+        { value: t('list.chapters', { count: course.chapterIds.length }) },
+        own ? { value: t('list.own') } : null,
+        owners ? { label: t('list.owner'), value: owners } : null,
+      ]}
       action={
         editable && course.id ? (
           <Link

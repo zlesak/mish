@@ -88,8 +88,11 @@ function Listing({ Page, basePath }: PageProps) {
     { query: { enabled: !staff && shownIds.length > 0, staleTime: 30_000, placeholderData: keepPreviousData } },
   );
   const lastResults = new Map((latest.data?.elements ?? []).map((result) => [result.quizId, result] as const));
-  // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
-  const authors = useSeenAuthors(query.data, (quiz) => [quiz.creatorId, quiz.creatorName ?? quiz.creatorId]);
+  // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
+  const owners = useSeenAuthors(query.data, (quiz) => [
+    quiz.ownerId,
+    quiz.ownerName === null ? t('list.meta.unknownOwner') : quiz.ownerName,
+  ]);
   const listedName = (id: string) =>
     chapters.data?.elements.find((c) => c.id === id)?.name ??
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
@@ -99,7 +102,7 @@ function Listing({ Page, basePath }: PageProps) {
 
   const scopeLabel = useScopeLabel();
 
-  const chips = useChips({ values, teacher, staff, authors, chapterName, scopeLabel, update, setScope });
+  const chips = useChips({ values, teacher, staff, owners, chapterName, scopeLabel, update, setScope });
 
   // A student's hidden teacher filters (?state, ?scope from a shared link) do not count: they are never applied.
   const filtered =
@@ -141,7 +144,7 @@ function Listing({ Page, basePath }: PageProps) {
               <FilterFields
                 values={values}
                 staff={staff}
-                authors={[...authors].map(([id, label]) => ({ id, label }))}
+                owners={[...owners].map(([id, label]) => ({ id, label }))}
                 chapterName={chapterName}
                 onChange={(patch) => update(patch)}
               />
@@ -218,14 +221,14 @@ interface ChipSources {
   values: QuizFilters;
   teacher: boolean;
   staff: boolean;
-  authors: ReadonlyMap<string, string>;
+  owners: ReadonlyMap<string, string>;
   chapterName: (id: string) => string | undefined;
   scopeLabel: (scope: Scope) => string;
   update: (patch: Partial<QuizFilters>) => void;
   setScope: (scope: string) => void;
 }
 
-function useChips({ values, teacher, staff, authors, chapterName, scopeLabel, update, setScope }: ChipSources) {
+function useChips({ values, teacher, staff, owners, chapterName, scopeLabel, update, setScope }: ChipSources) {
   const { t } = useTranslation('quizzes');
   const format = useFormat();
   const day = (value: string) => format.date(`${value}T12:00:00Z`);
@@ -238,7 +241,13 @@ function useChips({ values, teacher, staff, authors, chapterName, scopeLabel, up
         id: 'state',
         label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
       },
-      { id: 'author', label: (id) => t('list.filters.chip.author', { name: authors.get(id) ?? id }) },
+      {
+        id: 'owner',
+        label: (id) => {
+          const name = owners.get(id);
+          return name === undefined ? t('list.filters.chip.ownerUnnamed') : t('list.filters.chip.owner', { name });
+        },
+      },
       { id: 'chapter', label: (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }) },
       staff && values.from && { id: 'from', label: t('list.filters.chip.from', { date: day(values.from) }) },
       staff && values.to && { id: 'to', label: t('list.filters.chip.to', { date: day(values.to) }) },
@@ -314,6 +323,11 @@ function QuizRow({
   // Name and description are the teacher's plain text (R42): rendered as text, never as markup.
   const name = quiz.name?.trim() || t('common.unnamed');
   const id = quiz.id ?? '';
+  // Left out (unlike null): the names could not be read, so none is shown.
+  const owner =
+    quiz.ownerName === undefined
+      ? null
+      : (quiz.ownerName ?? (staff && quiz.ownerId ? t('list.meta.unknownOwner') : null));
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
@@ -351,9 +365,9 @@ function QuizRow({
         },
         { label: t('list.meta.questions'), value: format.number(quiz.questionCount) },
         { label: t('list.meta.points'), value: format.number(quiz.maxScore) },
-        // The author for everyone, as in chapters: the Autor filter offers these names, so a student sees whom they
+        // The owner for everyone, as in chapters: the Vlastník filter offers these names, so a student sees whom they
         // filter by (DEVCR-M3-7b NIT 2).
-        quiz.creatorName ? { label: t('list.meta.author'), value: quiz.creatorName } : null,
+        owner ? { label: t('list.meta.owner'), value: owner } : null,
         quiz.updated ? { label: t('list.meta.updated'), value: format.date(quiz.updated) } : null,
       ]}
     />

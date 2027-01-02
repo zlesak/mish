@@ -75,6 +75,8 @@
     },
     "chapters": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
     "own": "You own it",
+    "owner": "Owner:",
+    "unknownOwner": "unknown user",
     "edit": "Edit",
     "editLabel": "Edit course {name}",
     "range": "Showing {from, number}–{to, number} of {total, number}",
@@ -92,6 +94,8 @@
     "backToList": "Back to courses",
     "edit": "Edit course",
     "count": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "owner": "Owner: {name}",
+    "creator": "Created by: {name}",
     "progress": "Read {read} of {total}",
     "empty": {
       "title": "The course has no chapters yet",

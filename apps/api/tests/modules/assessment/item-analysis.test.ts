@@ -9,6 +9,7 @@ import {
   MIN_DETAIL_STUDENTS,
   MIN_TEXT_STUDENTS,
   analyseQuestions,
+  analysisKey,
   countQuestions,
   shapeAnalysis,
   type AnalysisInput,
@@ -465,32 +466,63 @@ describe('area names from the results (AN-065, MOD-033)', () => {
   });
 });
 
-describe('edited questions: detail only from the newest version (R75, DEVCR MINOR-1/2)', () => {
+describe('edited questions: each wording is analysed on its own (ASM-080)', () => {
   const at = (n: number) => ({ created: n });
-  it('a question changed from single choice to open text keeps no option ids from the old version', () => {
+  const of = (wording: string, item: AnalysisItem): AnalysisItem => ({ ...item, wording });
+  it('a question changed from single choice to open text keeps its option ids apart from the texts', () => {
     const rs = [
-      result('u1', 10, [single('incorrect', 'w1')], at(100)),
-      result('u2', 20, [single('incorrect', 'w1')], at(110)),
-      result('u3', 30, [open('incorrect', 'lebka')], at(200)),
-      result('u4', 40, [open('incorrect', 'lebka')], at(210)),
-      result('u5', 50, [open('incorrect', 'lebka')], at(220)),
+      result('u1', 10, [of('a', single('incorrect', 'w1'))], at(100)),
+      result('u2', 20, [of('a', single('incorrect', 'w1'))], at(110)),
+      result('u3', 30, [of('b', open('incorrect', 'lebka'))], at(200)),
+      result('u4', 40, [of('b', open('incorrect', 'lebka'))], at(210)),
+      result('u5', 50, [of('b', open('incorrect', 'lebka'))], at(220)),
     ];
-    expect(analyseRaw(rs).get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 3 }]);
+    const out = analyseRaw(rs);
+    expect(out.get(analysisKey('q1', 'b'))).toMatchObject({ analysedStudents: 3, wrongAnswers: [] });
+    expect(out.get(analysisKey('q1', 'a'))).toMatchObject({ analysedStudents: 2, wrongAnswers: [] });
   });
   it('a texture question re-pointed to another texture does not pool picks of the old texture’s areas', () => {
-    const on = (letter: string, textureId: string): AnalysisItem => ({
-      ...texture(letter),
-      question: { type: 'TEXTURE_CLICK', model: { modelId: 'm1', textureId } },
-    });
     const rs = [
-      result('u1', 10, [on('B', 't-old')], at(100)),
-      result('u2', 20, [on('B', 't-old')], at(110)),
-      result('u3', 30, [on('B', 't-new')], at(200)),
-      result('u4', 40, [on('C', 't-new')], at(210)),
-      result('u5', 50, [on('B', 't-new')], at(220)),
+      ...[1, 2, 3, 4, 5].map((i) => result(`old${i}`, i, [of('old', texture('B'))], at(100 + i))),
+      ...[1, 2, 3, 4, 5].map((i) => result(`new${i}`, i, [of('new', texture(i === 1 ? 'C' : 'B'))], at(200 + i))),
     ];
-    const a = analyseRaw(rs).get('q1')!;
-    expect(a.areaConfusion).toEqual([cell('#0f0', 2), cell('#00f', 1)]);
+    const out = analyseRaw(rs);
+    expect(out.get(analysisKey('q1', 'old'))!.areaConfusion).toEqual([cell('#0f0', 5)]);
+    expect(out.get(analysisKey('q1', 'new'))!.areaConfusion).toEqual([cell('#0f0', 4), cell('#00f', 1)]);
+  });
+});
+
+describe('thresholds of a split question count only the first attempts with that very wording (ASM-080)', () => {
+  it('10 attempts without the question, 1 with wording a and 1 with wording b: both are below every threshold', () => {
+    const rs = [
+      ...Array.from({ length: 10 }, (_, i) => result(`without${i}`, 100 - i, [])),
+      result('a', 50, [{ ...single('incorrect', 'w1'), wording: 'a' }]),
+      result('b', 40, [{ ...single('incorrect', 'w1'), wording: 'b' }]),
+    ];
+    const out = analyseRaw(rs);
+    for (const wording of ['a', 'b'])
+      expect(out.get(analysisKey('q1', wording))).toMatchObject({
+        analysedStudents: 1,
+        discrimination: null,
+        wrongAnswers: [],
+      });
+  });
+});
+
+describe('a question is split by any result, also a repeated one (ASM-080)', () => {
+  it('10 without the question, 1 first attempt with it who repeats with the new wording: the old row has 1', () => {
+    const old = { ...single('incorrect', 'w1'), wording: 'a' };
+    const rs = [
+      ...Array.from({ length: 10 }, (_, i) => result(`without${i}`, 100 - i, [])),
+      result('u', 50, [old], { created: 10 }),
+      result('u', 60, [{ ...single('incorrect', 'w1'), wording: 'b' }], { created: 20, attemptNumber: 2 }),
+    ];
+    for (const order of [rs, [...rs].reverse()])
+      expect(analyseRaw(order).get(analysisKey('q1', 'a'))).toMatchObject({
+        analysedStudents: 1,
+        discrimination: null,
+        wrongAnswers: [],
+      });
   });
 });
 

@@ -19,6 +19,7 @@ const overview = {
   questions: [
     {
       questionId: 'k1',
+      number: 1,
       questionText: 'Která kost je nejdelší?',
       type: 'SINGLE_CHOICE',
       resultCount: 6,
@@ -27,6 +28,7 @@ const overview = {
     },
     {
       questionId: 'k2',
+      number: 2,
       questionText: 'Označte hlavici',
       type: 'TEXTURE_CLICK',
       resultCount: 4,

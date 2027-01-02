@@ -71,7 +71,7 @@
             "items": []
           },
           {
-            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, autor a datum poslední úpravy. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
+            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, vlastník a datum poslední úpravy. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
             "meta": {},
             "items": []
           },

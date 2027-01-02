@@ -17,6 +17,7 @@ const chapter = (id: string, description?: string) => ({
   ...(description ? { description } : {}),
   state: 'published',
   creatorName: 'alice',
+  ownerName: 'alice',
   updated: '2026-11-26T10:00:00Z',
   modelIds: ['m1'],
 });

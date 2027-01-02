@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
@@ -35,6 +47,7 @@ import {
 import { IssuesListing } from './issues-listing';
 import { QuizLoader } from './quiz.loader';
 import { QuizzesService } from './quizzes.service';
+import { OwnerNamesInterceptor } from '../users';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (shape after authorization, like the body). */
 function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
@@ -53,6 +66,7 @@ const quizOf = (resource: ResourceFacts) => resource.entity as QuizDocument;
  * chapter-access). Which view carries the key is decided here, per operation (S1): only createQuiz, updateQuiz and
  * getQuizWithAnswers (owner teacher and admin, AUTH-013) use `toWithAnswersView`.
  */
+@UseInterceptors(OwnerNamesInterceptor)
 @Controller('quizzes')
 export class QuizzesController {
   constructor(
@@ -92,12 +106,9 @@ export class QuizzesController {
 
   @Get(':quizId')
   @Operation('getQuiz', { load: QuizLoader })
-  async get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
+  async get(@LoadedResource() resource: ResourceFacts) {
     const quiz = quizOf(resource);
-    return {
-      ...toQuizView(quiz, await this.quizzes.issues(quiz)),
-      ...(await this.quizzes.ownerNameFor(quiz, principal)),
-    };
+    return toQuizView(quiz, await this.quizzes.issues(quiz));
   }
 
   @Get(':quizId/summary')

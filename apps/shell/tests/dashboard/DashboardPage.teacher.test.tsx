@@ -319,6 +319,44 @@ describe('teacher overview: blocks (NAV-005)', () => {
   });
 });
 
+// #1059: the overview has a row per wording of a question; only the current ones are judged, by the number the
+// question has in the quiz now.
+describe('teacher overview: the worst question of a quiz with changed questions (#1059, ASM-080)', () => {
+  const row = (number: number, correctShare: number, earlierWording = false) => ({
+    questionId: `q${number}`,
+    number,
+    wordingId: `w${number}-${String(earlierWording)}`,
+    earlierWording,
+    questionText: 'Otázka',
+    type: 'SINGLE_CHOICE',
+    resultCount: 2,
+    correctShare,
+    unansweredShare: 0,
+  });
+  const worstOf = async (questions: unknown[]) => {
+    results = () => json(page([result('r1', 'q1', 'Kosti stehna', { userId: 'erik-sub', userName: 'erik' })]));
+    overviews = () => json(overview('q1', { questions }));
+    renderDashboard();
+    const submitted = block('submitted.title');
+    await within(submitted).findByText(/^72\s?%$/);
+    const term = within(submitted).queryByText(t('submitted.stats.worst'));
+    return term?.nextElementSibling?.textContent?.replace(/\s/g, ' ') ?? null;
+  };
+
+  it('an earlier wording is neither judged nor counted as a question', async () => {
+    const worst = await worstOf([row(1, 1), row(1, 0, true), row(2, 0.5), row(3, 0, true)]);
+    expect(worst).toMatch(/^2\. \(50 ?%\)$/);
+  });
+
+  it('the number is that of the question in the quiz now, also past a question nobody answered', async () => {
+    expect(await worstOf([row(2, 0.9), row(4, 0.25)])).toMatch(/^4\. \(25 ?%\)$/);
+  });
+
+  it('says nothing of a worst question when no current wording has answers', async () => {
+    expect(await worstOf([row(1, 0, true), row(2, 0, true)])).toBeNull();
+  });
+});
+
 describe('teacher overview: where "Vyžaduje pozornost" stands (#662, NAV-016)', () => {
   it('reports something: first of all blocks', async () => {
     quizzes = oneFinding;

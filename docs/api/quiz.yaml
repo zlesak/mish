@@ -106,6 +106,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
     post:
       tags: [quizzes]
       operationId: createQuiz
@@ -491,6 +493,12 @@ components:
                 Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen
                 u kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,
                 správci u každého (QZ-047, QZ-050). Jinak pole chybí.
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+                uživateli.
             ownerId:
               type: [string, 'null']
               readOnly: true
@@ -555,12 +563,6 @@ components:
         - type: object
           required: [questions, issues]
           properties:
-            ownerName:
-              type: [string, 'null']
-              readOnly: true
-              description: |
-                Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
-                ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
             questions:
               type: array
               items:

@@ -514,7 +514,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -776,6 +777,23 @@ export type QuizResultsOverviewDistributionItem = {
   count: number;
 };
 
+export type QuizResultsOverviewQuestionsItemChangedItem =
+  (typeof QuizResultsOverviewQuestionsItemChangedItem)[keyof typeof QuizResultsOverviewQuestionsItemChangedItem];
+
+export const QuizResultsOverviewQuestionsItemChangedItem = {
+  TYPE: 'TYPE',
+  QUESTION_TEXT: 'QUESTION_TEXT',
+  HINT: 'HINT',
+  OPTIONS: 'OPTIONS',
+  MODEL: 'MODEL',
+  CORRECT_ANSWER: 'CORRECT_ANSWER',
+} as const;
+
+export type QuizResultsOverviewQuestionsItemOptionsItem = {
+  itemId: ItemId;
+  text: string;
+};
+
 export type WrongAnswerKind = (typeof WrongAnswerKind)[keyof typeof WrongAnswerKind];
 
 export const WrongAnswerKind = {
@@ -819,8 +837,38 @@ export interface AreaConfusion {
 
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
-  /** Znění ze snímku nejnovějšího výsledku, který otázku obsahuje. */
+  /**
+   * Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U
+   * smazaného kvízu pořadí v tomto seznamu.
+   * @minimum 1
+   */
+  number: number;
+  /**
+   * Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se
+   * liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
+   */
+  changed?: QuizResultsOverviewQuestionsItemChangedItem[];
+  /**
+   * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
+   * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * @maxLength 64
+   */
+  wordingId: string;
+  /**
+   * `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
+   * současným zněním to naposledy viděné.
+   */
+  earlierWording: boolean;
+  /** Znění, které studenti této položky viděli. */
   questionText: string;
+  /** Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`). */
+  options?: QuizResultsOverviewQuestionsItemOptionsItem[];
+  /**
+   * Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a
+   * posuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).
+   * @minimum 0
+   */
+  analysedStudents?: number;
   type: QuestionType;
   /**
    * Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
@@ -936,7 +984,12 @@ export interface QuizResultsOverview {
    * @maxItems 10
    */
   distribution: QuizResultsOverviewDistributionItem[];
-  /** Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu. */
+  /**
+   * Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se
+   * nikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle
+   * posledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak
+   * dřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.
+   */
   questions: QuizResultsOverviewQuestionsItem[];
   /**
    * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `firstCorrectShare`, `firstUnansweredShare`,
@@ -1490,6 +1543,12 @@ export type QuickQuiz = EntityBase & {
    */
   readonly issueCount?: number;
   /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
+  /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (D6, #113). Nový kvíz má
    * `ownerId = creatorId`; `changeQuizOwner` mění jen `ownerId`. `null` = bez vlastníka, mění jen
    * správce (AUTH-009).
@@ -1652,12 +1711,6 @@ export type QuizIssues = readonly ProblemFieldError[];
  * přiřazení jsou seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
  */
 export type Quiz = QuickQuiz & {
-  /**
-   * Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
-   * ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
-   * @nullable
-   */
-  readonly ownerName?: string | null;
   questions: Question[];
   issues: QuizIssues;
 };
@@ -3230,7 +3283,8 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3292,7 +3346,8 @@ export type GetQuizResultsOverviewQueryError = Problem;
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3329,7 +3384,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3366,7 +3422,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3395,7 +3452,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky

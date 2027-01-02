@@ -58,8 +58,8 @@ const listings: Listing[] = [
     title: texts.quizzes.page.title,
     search: texts.quizzes.list.filters.search,
     panel: texts.quizzes.list.filters.panel,
-    group: texts.quizzes.list.filters.author,
-    param: 'author',
+    group: texts.quizzes.list.filters.owner,
+    param: 'owner',
     sort: texts.quizzes.list.filters.sort.label,
   },
   {
