@@ -1,0 +1,27 @@
+src/migrations/run-migrations.ts: acquireLock: complexity 25
+src/modules/analytics/export/xapi.ts: createXapiMapper > map: complexity 31
+src/modules/assessment/attempts.service.ts: AttemptsService > closeAttempt > withTransaction(): complexity 27
+src/modules/assessment/item-analysis.ts: compact: complexity 23
+src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > serializeInline: complexity 26
+src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > walk: complexity 25
+src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks: lines 243
+src/modules/chapters/import/import.service.ts: MoodleImportService > receive: lines 120
+src/modules/chapters/import/import.service.ts: MoodleImportService > run: complexity 21
+src/modules/chapters/import/import.service.ts: MoodleImportService > run: lines 117
+src/modules/chapters/import/importer.ts: importMoodleArchive > resolverFor > anonymous: complexity 28
+src/modules/chapters/import/importer.ts: importMoodleArchive: complexity 29
+src/modules/chapters/import/importer.ts: importMoodleArchive: lines 180
+src/modules/chapters/import/manifest.ts: parseManifest > .on(): complexity 23
+src/modules/chapters/import/manifest.ts: parseManifest: lines 104
+src/modules/chapters/import/zip.ts: ZipArchive > open: complexity 43
+src/modules/chapters/import/zip.ts: ZipArchive > open: lines 114
+src/modules/docs/docs.store.ts: DocsStore > constructor: complexity 22
+src/modules/models/model-processor.ts: ModelProcessor > process: lines 142
+src/modules/models/models.service.ts: ModelsService > update > transact(): complexity 23
+src/modules/models/processing/convert/glb-precheck.ts: planGlb > .map(): complexity 27
+src/modules/models/processing/convert/glb-precheck.ts: planGlb: complexity 45
+src/modules/models/processing/convert/glb-precheck.ts: planGlb: lines 170
+src/modules/models/processing/convert/session.ts: createSession: lines 105
+src/shared/receive-single-file.ts: receiveSingleFile: lines 104
+src/shared/strip-metadata.ts: exifOrientation: complexity 27
+src/shared/strip-metadata.ts: stripJpeg: complexity 34

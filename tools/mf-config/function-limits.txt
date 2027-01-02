@@ -1,0 +1,1 @@
+src/checks.ts: classifyFile: complexity 22 stays: one ordered list of rules for the kind of a file: the order is the rule

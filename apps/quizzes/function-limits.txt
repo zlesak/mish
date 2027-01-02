@@ -1,0 +1,28 @@
+src/detail/QuizDetail.tsx: Detail: complexity 39
+src/detail/TeacherActions.tsx: TeacherActions: lines 188
+src/editor/AreaChoice.tsx: AreaChoice: complexity 23
+src/editor/Outline.tsx: Outline: lines 166
+src/editor/QuizEditor.tsx: QuizEditorForm: complexity 112
+src/editor/QuizEditor.tsx: QuizEditorForm: lines 472
+src/editor/QuizEditorPage.tsx: QuizEditorPage: complexity 24
+src/editor/TextureBody.tsx: TextureBody: complexity 50
+src/editor/TextureBody.tsx: TextureBody: lines 167
+src/editor/findingText.ts: findingText: lines 105
+src/editor/useEditorFocus.ts: useEditorFocus: lines 155
+src/editor/useQuizCheck.ts: useQuizCheck: complexity 30
+src/list/QuizList.tsx: QuizRow: complexity 21
+src/overview/QuizOverviewPage.tsx: Overview: lines 179
+src/overview/QuizOverviewPage.tsx: QuizOverviewPage: complexity 28
+src/player/AttemptView.tsx: AttemptView: lines 156
+src/player/QuizPlayerPage.tsx: Player > play: complexity 23
+src/player/QuizPlayerPage.tsx: Player > useEffect() > IIFE: complexity 24
+src/player/QuizPlayerPage.tsx: Player: complexity 29
+src/player/QuizPlayerPage.tsx: Player: lines 370
+src/player/ResumeView.tsx: ResumeView: lines 153
+src/player/questions.tsx: TextureInput: complexity 28
+src/result/QuizResultPage.tsx: QuizResultPage: complexity 25
+src/result/ResultItem.tsx: ResultItem: lines 151
+src/result/ResultScreen.tsx: ResultScreen > sceneContent: lines 152
+src/result/ResultScreen.tsx: ResultScreen: lines 233
+src/results/MyResultsPage.tsx: Listing: complexity 21
+src/trial/TrialPage.tsx: Trial: lines 162

@@ -1,0 +1,20 @@
+src/detail/DetailActions.tsx: DetailActions: complexity 28
+src/detail/DetailActions.tsx: DetailActions: lines 228
+src/detail/ModelDetailPage.tsx: Detail > sceneContent: complexity 48
+src/detail/ModelDetailPage.tsx: Detail > sceneContent: lines 182
+src/detail/ModelDetailPage.tsx: Detail: complexity 25
+src/detail/ModelDetailPage.tsx: Detail: lines 288
+src/detail/Scene.tsx: Scene: complexity 27
+src/detail/SelectionHeatmap.tsx: HeatmapView: lines 152
+src/form/FilesSection.tsx: FilesSection: lines 233
+src/form/ImpactDialog.tsx: ImpactBody: lines 191
+src/form/ModelForm.tsx: ModelForm: complexity 27
+src/form/ModelForm.tsx: ModelForm: lines 207
+src/form/ModelForm.tsx: ModelFormPage: complexity 22
+src/form/ModelSaveBar.tsx: ModelSaveBar: complexity 23
+src/form/PictureStates.tsx: PictureBody: complexity 27
+src/form/files.ts: formFindings: complexity 36
+src/form/useModelPicture.ts: useModelPicture: complexity 62
+src/form/useModelPicture.ts: useModelPicture: lines 187
+src/form/useUploads.ts: useUploads > upload: complexity 24
+src/form/useUploads.ts: useUploads: lines 231

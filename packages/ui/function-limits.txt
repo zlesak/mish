@@ -1,0 +1,9 @@
+src/patterns/AppHeader/AppHeader.tsx: AppHeader: complexity 24
+src/patterns/AppHeader/AppHeader.tsx: AppHeader: lines 175
+src/patterns/CheckPanel/CheckPanel.tsx: CheckPanel: complexity 21
+src/patterns/FilterBar/FilterBar.tsx: FilterBar: complexity 32
+src/patterns/FilterBar/FilterBar.tsx: FilterBar: lines 200
+src/patterns/FilterBar/FilterComboBox.tsx: FilterComboBox: complexity 31
+src/patterns/LazySection/LazySection.tsx: Boundary > render: complexity 24
+src/patterns/Toggletip/Toggletip.tsx: Toggletip: lines 221
+src/patterns/Tour/Tour.tsx: Tour: lines 176

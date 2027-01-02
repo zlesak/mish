@@ -1,0 +1,17 @@
+src/ChapterOrder.tsx: ChapterOrder: lines 210
+src/CourseAccess.tsx: CourseAccess: lines 256
+src/CourseEditor.tsx: EditorForm: complexity 62
+src/CourseEditor.tsx: EditorForm: lines 536
+src/CourseEditor.tsx: EditorLoader: complexity 21
+src/CoursePage.tsx: Overview: complexity 47
+src/CoursePage.tsx: Overview: lines 157
+src/OwnersSection.tsx: OwnersSection: complexity 24
+src/OwnersSection.tsx: OwnersSection: lines 236
+src/groups/GroupDetail.tsx: Detail: complexity 36
+src/groups/GroupDetail.tsx: Detail: lines 292
+src/groups/GroupList.tsx: Listing: complexity 24
+src/groups/GroupList.tsx: Listing: lines 263
+src/groups/JoinCodeSection.tsx: JoinCodeSection > generate: complexity 22
+src/groups/JoinCodeSection.tsx: JoinCodeSection: lines 238
+src/groups/MembersSection.tsx: MembersSection: complexity 31
+src/groups/MembersSection.tsx: MembersSection: lines 228

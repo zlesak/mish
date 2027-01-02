@@ -1,0 +1,11 @@
+src/dashboard/StudentDashboard.tsx: StudentDashboard: complexity 32
+src/dashboard/StudentDashboard.tsx: StudentDashboard: lines 225
+src/docs/DocsGuidePage.tsx: DocsGuidePage: complexity 53
+src/docs/DocsOverviewPage.tsx: DocsOverviewPage > IIFE: lines 124
+src/docs/DocsOverviewPage.tsx: DocsOverviewPage: complexity 24
+src/docs/DocsOverviewPage.tsx: DocsOverviewPage: lines 193
+src/landing/Interactive.tsx: Interactive: complexity 32
+src/landing/Interactive.tsx: Interactive: lines 252
+src/landing/Interactive.tsx: Quiz: lines 154
+src/landing/keepPlace.ts: renderKeepingPlace: complexity 22
+src/landing/useStory.ts: useStepScroll > useEffect(): lines 138

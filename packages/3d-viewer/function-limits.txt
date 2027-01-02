@@ -1,0 +1,27 @@
+src/adapter/modelDetail.ts: fromModelDetail: complexity 22
+src/react/AppearancePanel.tsx: AppearancePanel: lines 158
+src/react/ModelViewer.tsx: ViewerScene: complexity 84
+src/react/ModelViewer.tsx: ViewerScene: lines 354
+src/react/StageViewer.tsx: StageViewer > useEffect() > IIFE: complexity 23
+src/react/StageViewer.tsx: StageViewer > useEffect(): lines 155
+src/react/StageViewer.tsx: StageViewer: lines 210
+src/react/ViewCube.tsx: ViewCube: lines 264
+src/react/useViewerController.ts: useViewerController > useEffect(): lines 140
+src/react/useViewerController.ts: useViewerController: complexity 42
+src/react/useViewerController.ts: useViewerController: lines 304
+src/scene/EventManager.ts: EventManager > createClickHandler > return: complexity 27
+src/scene/StageControl.ts: createStageControl: lines 130
+src/scene/TextureManager.ts: TextureManager > runAreaAnchors: complexity 28
+src/scene/areaAnchors.ts: computeAreaAnchors: lines 111
+src/scene/areaRegions.ts: distanceToEdge: complexity 36
+src/scene/areaRegions.ts: visibleRegions: complexity 22
+src/scene/calloutLayout.ts: place > .forEach() > free: complexity 25
+src/scene/calloutLayout.ts: place > .forEach(): complexity 26
+src/scene/calloutLayout.ts: place: lines 106
+src/scene/modelPicture.ts: takeModelPicture: complexity 30
+src/scene/partsBlend.ts: createPartsBlend > sync: complexity 46
+src/scene/partsBlend.ts: createPartsBlend: lines 151
+src/scene/partsKey.ts: premultiplyParts: complexity 67
+src/scene/partsKey.ts: premultiplyParts: lines 282
+src/scene/textureMask.ts: applyMask: complexity 23
+src/scene/textureMask.ts: outlineArea: complexity 24
