@@ -4,7 +4,7 @@ import { normalizeSearchText } from '@mish/content';
 import { KIT_MONGO, type PendingFilter, type Principal } from '@mish/service-kit';
 import { listSort } from '../../shared/list-query';
 import { ModelsPublicApi } from '../models';
-import { filterNeedsGroups, readFilter } from './access';
+import { filterNeedsGroups, readFilter, type Shareable } from './access';
 import {
   CHAPTERS_COLLECTION,
   LIST_PROJECTION,
@@ -16,13 +16,6 @@ import {
 import { chapterFilter } from './list-query';
 import { withModelPictures } from './model-pictures';
 import { ChapterTextSearch, GroupDirectory } from './ports';
-
-/**
- * `listChapters?shareable=true` (SRC-026, ADR 0010 R101), decided by the controller from the matrix: `all` = no
- * narrowing (the admin adds any chapter), `mine` = the caller's own and shared chapters (a teacher), `none` = nothing
- * (a student).
- */
-export type Shareable = 'all' | 'mine' | 'none';
 
 /** The list of chapters (`listChapters`): what the caller may read, narrowed, sorted, counted and paged. */
 @Injectable()

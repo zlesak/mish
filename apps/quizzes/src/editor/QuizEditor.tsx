@@ -401,6 +401,9 @@ function QuizEditorForm(props: FormProps) {
                     form.changeBasics({ chapterId: chapter?.id ?? null });
                   }}
                   chaptersFailed={data.chaptersFailed}
+                  joinedChapter={
+                    quiz?.chapterId ? { id: quiz.chapterId, name: quiz.chapterName ?? quiz.chapterId } : undefined
+                  }
                   stored={quiz?.id ? { passPercent: form.initial.passPercent } : undefined}
                 />
               </div>

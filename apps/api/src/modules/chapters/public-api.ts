@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Filter, FindOptions } from 'mongodb';
 import type { ChapterContent } from '@mish/content';
 import { KIT_MATRIX, type PendingFilter, type PermissionMatrix, type Principal } from '@mish/service-kit';
-import { filterNeedsGroups, readableChapterFilter, readFilter } from './access';
+import { filterNeedsGroups, ownOrSharedFilter, readableChapterFilter, readFilter, shareableBy } from './access';
 import {
   LIST_PROJECTION,
   toQuickView,
@@ -22,6 +22,9 @@ export interface ChapterForIndex {
   readonly version: number;
   readonly content: ChapterContent;
 }
+
+/** Whether the caller may join something of theirs to a chapter; `not-found` = it does not exist or they can't read it. */
+export type ChapterJoinRight = 'allowed' | 'not-shared' | 'not-found';
 
 /**
  * Public API of `chapters` for other modules (AR-03, ADR 0005 R26): `search` rebuilds its index from primary data and
@@ -48,6 +51,8 @@ export abstract class ChaptersPublicApi {
    * are left out. At most CHAPTER_NAMES_LIMIT distinct ids per call (more is a programming error: throws).
    */
   abstract getChapterNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** May the caller join something of theirs to the chapter now (QZ-091): the rule of `listChapters?shareable=true`. */
+  abstract joinRight(principal: Principal, id: string): Promise<ChapterJoinRight>;
   abstract readableQuickChapters(
     filter: PendingFilter,
     principal: Principal,
@@ -109,6 +114,17 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
     const readable = await this.readable(filter, principal, unique, { projection: { _id: 1 } });
     const set = new Set(readable.map((d) => d._id));
     return unique.filter((id) => set.has(id));
+  }
+
+  async joinRight(principal: Principal, id: string): Promise<ChapterJoinRight> {
+    if ((await this.filterReadable(principal, [id])).length === 0) return 'not-found';
+    const shareable = shareableBy(this.matrix, principal);
+    if (shareable === 'all') return 'allowed';
+    if (shareable === 'none') return 'not-shared';
+    const own = await this.chapters.collection.countDocuments({
+      $and: [{ _id: id }, ownOrSharedFilter(principal.sub)],
+    });
+    return own > 0 ? 'allowed' : 'not-shared';
   }
 
   async readableQuickChapters(

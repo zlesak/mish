@@ -11,6 +11,9 @@ import { loadI18n, remote } from '../render';
 let chapterId: string | null = null;
 let chapterName: string | undefined;
 let listStatus = 200;
+/** What the server answers a save with; null = it stores it. */
+let refusal: Record<string, unknown> | null = null;
+const listed: URL[] = [];
 /** How many chapters there are. */
 let total = 304;
 /** When set, the list of chapters waits for it. */
@@ -43,10 +46,12 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if (init?.method === 'PUT') {
     writes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    if (refusal) return json(refusal, 422);
     return json({ ...quiz(), version: 4 });
   }
   if (url.pathname === '/api/quizzes/q1/with-answers') return json(quiz());
   if (url.pathname === '/api/chapters') {
+    listed.push(url);
     if (gate) await gate;
     return listStatus === 200
       ? listChapters(url, CHAPTERS.slice(0, total))
@@ -72,6 +77,8 @@ beforeEach(() => {
   total = 304;
   gate = null;
   writes.length = 0;
+  refusal = null;
+  listed.length = 0;
 });
 afterEach(() => cleanup());
 
@@ -171,5 +178,49 @@ describe('#994 the chapters offered', () => {
     const described = document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(described).toContain('Alice');
     expect(described).toContain('2026');
+  });
+});
+
+describe('QZ-091 the chapters a quiz may be joined to', () => {
+  it('only those are asked for, with a sentence why', async () => {
+    const { dialog } = await open();
+    await option(dialog, 'Kapitola 001');
+    expect(dialog.getByText(t('chapterPicker.onlyOwn'))).toBeTruthy();
+    // The picker's own read; the editor's read of names is not narrowed.
+    expect(listed.some((url) => url.searchParams.get('shareable') === 'true')).toBe(true);
+  });
+
+  it('the joined chapter of somebody else keeps its name and stays on offer after another was chosen', async () => {
+    chapterId = 'cizi';
+    chapterName = 'Cizí kapitola';
+    const { user, dialog } = await open();
+    expect((await option(dialog, 'Cizí kapitola')).getAttribute('aria-pressed')).toBe('true');
+    await user.click(await option(dialog, 'Kapitola 002'));
+    await user.click(dialog.getByRole('button', { name: t('chapterPicker.confirm') }));
+    await waitFor(async () => expect((await trigger()).textContent).toContain('Kapitola 002'));
+    await user.click(await trigger());
+    const again = within(await screen.findByRole('dialog', { name: t('chapterPicker.title') }));
+    await user.click(await option(again, 'Cizí kapitola'));
+    await user.click(again.getByRole('button', { name: t('chapterPicker.confirm') }));
+    await waitFor(async () => expect((await trigger()).textContent).toContain('Cizí kapitola'));
+  });
+
+  it('a refused save says why at the chapter and keeps what was written', async () => {
+    refusal = {
+      type: 'about:blank',
+      title: 'x',
+      status: 422,
+      code: 'VALIDATION_FAILED',
+      errors: [{ pointer: '/chapterId', code: 'CHAPTER_NOT_SHARED' }],
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await trigger();
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('basics.name')) });
+    await user.clear(name);
+    await user.type(name, 'Nový název');
+    await user.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    expect((await screen.findAllByText(t('findings.CHAPTER_NOT_SHARED'))).length).toBeGreaterThan(0);
+    expect(name.value).toBe('Nový název');
   });
 });
