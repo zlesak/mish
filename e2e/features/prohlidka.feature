@@ -1,7 +1,7 @@
 # language: cs
 # Prohlídka systému (#456): po prvním přihlášení přehled prohlídku nabídne (sama se nikdy nespustí), z nabídky účtu jde
-# kdykoli spustit znovu. Prohlídka učitele jde po hlavní navigaci (Přehled · Modely · Kapitoly · Kvízy · Kurzy – nejdřív
-# skupiny, pak kurz – a sdílení) a každý krok je nemodální dialog u svého cíle; axe kontroluje každý krok. Stav „viděno“
+# kdykoli spustit znovu. Prohlídka učitele jde po hlavní navigaci (Přehled · Modely · Kapitoly · Kvízy · Skupiny · Kurzy a
+# sdílení) a každý krok je nemodální dialog u svého cíle; axe kontroluje každý krok. Stav „viděno“
 # je v prohlížeči (localStorage) pro uživatele a verzi prohlídky; sezení z warm-upu nese jen cookies, takže každý scénář
 # začíná jako po prvním přihlášení. Scénáře nic nevytvářejí ani nemění (prohlídka data nemění); seznamy, na které kroky
 # ukazují, plní základní seed (zveřejněné modely, kapitoly a kvízy čitelné všemi). Běží proti compose stacku.
