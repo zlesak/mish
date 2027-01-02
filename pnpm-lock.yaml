@@ -672,6 +672,9 @@ importers:
       '@mish/3d-viewer':
         specifier: workspace:*
         version: link:../../packages/3d-viewer
+      '@mish/access':
+        specifier: workspace:*
+        version: link:../../packages/access
       '@mish/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client

@@ -5382,3 +5382,193 @@ export const ChangeQuizOwnerResponse = zod
     }),
   )
   .describe('Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).');
+
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export const listQuizTimeExceptionsPathQuizIdMax = 64;
+
+export const listQuizTimeExceptionsPathQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListQuizTimeExceptionsParams = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(listQuizTimeExceptionsPathQuizIdMax)
+    .regex(listQuizTimeExceptionsPathQuizIdRegExp)
+    .describe('ID kvízu.'),
+});
+
+export const listQuizTimeExceptionsResponseElementsItemIdMax = 64;
+
+export const listQuizTimeExceptionsResponseElementsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizTimeExceptionsResponseElementsItemTargetUserIdMax = 255;
+
+export const listQuizTimeExceptionsResponseElementsItemTargetGroupIdMax = 64;
+
+export const listQuizTimeExceptionsResponseElementsItemTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizTimeExceptionsResponseElementsMax = 500;
+
+export const ListQuizTimeExceptionsResponse = zod.object({
+  elements: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(listQuizTimeExceptionsResponseElementsItemIdMax)
+          .regex(listQuizTimeExceptionsResponseElementsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+          ),
+        target: zod
+          .object({
+            type: zod.enum(['user', 'group']),
+            userId: zod.string().min(1).max(listQuizTimeExceptionsResponseElementsItemTargetUserIdMax).optional(),
+            groupId: zod
+              .string()
+              .min(1)
+              .max(listQuizTimeExceptionsResponseElementsItemTargetGroupIdMax)
+              .regex(listQuizTimeExceptionsResponseElementsItemTargetGroupIdRegExp)
+              .optional()
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+              ),
+          })
+          .describe('Student (`userId`) nebo skupina (`groupId`).'),
+        allowance: zod
+          .enum(['x1.25', 'x1.5', 'x2', 'unlimited'])
+          .describe('Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'),
+        userName: zod.string().nullish().describe('Jen u studenta; `null` = člověk už není znám.'),
+        groupName: zod.string().nullish().describe('Jen u skupiny.'),
+        groupOwnerName: zod.string().nullish().describe('Jen u skupiny jiného učitele.'),
+      }),
+    )
+    .max(listQuizTimeExceptionsResponseElementsMax),
+});
+
+/**
+ * Na jeden cíl je jedna výjimka: opakované nastavení změní její hodnotu, stejná hodnota nezapíše nic. Verzi
+ * kvízu nemění. Skupinu lze zvolit jako u zpřístupnění kapitoly (vlastní, správce jakoukoli; jinak `422`
+ * `GROUP_NOT_FOUND`), člověka jen studenta (jinak `422` `STUDENT_NOT_FOUND`). Kvíz bez limitu `422`
+ * `QUIZ_WITHOUT_TIME_LIMIT`, nejvýš 500 výjimek (`TIME_EXCEPTION_LIMIT`). Platí pro pokusy zahájené potom.
+ * Zapisuje se do auditu.
+ * @summary Dát studentovi nebo skupině čas navíc
+ */
+export const setQuizTimeExceptionPathQuizIdMax = 64;
+
+export const setQuizTimeExceptionPathQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetQuizTimeExceptionParams = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(setQuizTimeExceptionPathQuizIdMax)
+    .regex(setQuizTimeExceptionPathQuizIdRegExp)
+    .describe('ID kvízu.'),
+});
+
+export const setQuizTimeExceptionBodyTargetUserIdMax = 255;
+
+export const setQuizTimeExceptionBodyTargetGroupIdMax = 64;
+
+export const setQuizTimeExceptionBodyTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetQuizTimeExceptionBody = zod.object({
+  target: zod
+    .object({
+      type: zod.enum(['user', 'group']),
+      userId: zod.string().min(1).max(setQuizTimeExceptionBodyTargetUserIdMax).optional(),
+      groupId: zod
+        .string()
+        .min(1)
+        .max(setQuizTimeExceptionBodyTargetGroupIdMax)
+        .regex(setQuizTimeExceptionBodyTargetGroupIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+        ),
+    })
+    .describe('Student (`userId`) nebo skupina (`groupId`).'),
+  allowance: zod
+    .enum(['x1.25', 'x1.5', 'x2', 'unlimited'])
+    .describe('Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'),
+});
+
+export const setQuizTimeExceptionResponseElementsItemIdMax = 64;
+
+export const setQuizTimeExceptionResponseElementsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const setQuizTimeExceptionResponseElementsItemTargetUserIdMax = 255;
+
+export const setQuizTimeExceptionResponseElementsItemTargetGroupIdMax = 64;
+
+export const setQuizTimeExceptionResponseElementsItemTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const setQuizTimeExceptionResponseElementsMax = 500;
+
+export const SetQuizTimeExceptionResponse = zod.object({
+  elements: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(setQuizTimeExceptionResponseElementsItemIdMax)
+          .regex(setQuizTimeExceptionResponseElementsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+          ),
+        target: zod
+          .object({
+            type: zod.enum(['user', 'group']),
+            userId: zod.string().min(1).max(setQuizTimeExceptionResponseElementsItemTargetUserIdMax).optional(),
+            groupId: zod
+              .string()
+              .min(1)
+              .max(setQuizTimeExceptionResponseElementsItemTargetGroupIdMax)
+              .regex(setQuizTimeExceptionResponseElementsItemTargetGroupIdRegExp)
+              .optional()
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+              ),
+          })
+          .describe('Student (`userId`) nebo skupina (`groupId`).'),
+        allowance: zod
+          .enum(['x1.25', 'x1.5', 'x2', 'unlimited'])
+          .describe('Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'),
+        userName: zod.string().nullish().describe('Jen u studenta; `null` = člověk už není znám.'),
+        groupName: zod.string().nullish().describe('Jen u skupiny.'),
+        groupOwnerName: zod.string().nullish().describe('Jen u skupiny jiného učitele.'),
+      }),
+    )
+    .max(setQuizTimeExceptionResponseElementsMax),
+});
+
+/**
+ * Zahájené pokusy se nemění (QZ-095). Zapisuje se do auditu.
+ * @summary Zrušit čas navíc
+ */
+export const deleteQuizTimeExceptionPathQuizIdMax = 64;
+
+export const deleteQuizTimeExceptionPathQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const deleteQuizTimeExceptionPathExceptionIdMax = 64;
+
+export const deleteQuizTimeExceptionPathExceptionIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DeleteQuizTimeExceptionParams = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(deleteQuizTimeExceptionPathQuizIdMax)
+    .regex(deleteQuizTimeExceptionPathQuizIdRegExp)
+    .describe('ID kvízu.'),
+  exceptionId: zod
+    .string()
+    .min(1)
+    .max(deleteQuizTimeExceptionPathExceptionIdMax)
+    .regex(deleteQuizTimeExceptionPathExceptionIdRegExp)
+    .describe('ID výjimky.'),
+});
+
+export const DeleteQuizTimeExceptionResponse = zod.void();

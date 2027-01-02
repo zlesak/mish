@@ -2,8 +2,8 @@ src/detail/QuizDetail.tsx: Detail: complexity 39
 src/detail/TeacherActions.tsx: TeacherActions: lines 188
 src/editor/AreaChoice.tsx: AreaChoice: complexity 23
 src/editor/Outline.tsx: Outline: lines 166
-src/editor/QuizEditor.tsx: QuizEditorForm: complexity 112
-src/editor/QuizEditor.tsx: QuizEditorForm: lines 472
+src/editor/QuizEditor.tsx: QuizEditorForm: complexity 107
+src/editor/QuizEditor.tsx: QuizEditorForm: lines 456
 src/editor/QuizEditorPage.tsx: QuizEditorPage: complexity 24
 src/editor/TextureBody.tsx: TextureBody: complexity 50
 src/editor/TextureBody.tsx: TextureBody: lines 167

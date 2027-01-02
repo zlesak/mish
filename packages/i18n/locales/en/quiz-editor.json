@@ -440,5 +440,81 @@
     "loading": "Loading subchapters…",
     "chosenLoading": "The chosen subchapter (loading…)",
     "chosenFailed": "The chosen subchapter (could not be loaded)"
+  },
+  "moreTime": {
+    "title": "Extra time",
+    "intro": "You can give a student or a group more time at this quiz. It is saved at once and counts for attempts started afterwards; a running attempt does not change. Where a student has several exceptions, the most generous one counts.",
+    "loading": "Loading extra time…",
+    "error": "Extra time could not be loaded",
+    "empty": "Nobody has extra time.",
+    "list": "Who has extra time",
+    "allowance": {
+      "x125": "1.25× the limit",
+      "x150": "1.5× the limit",
+      "x200": "2× the limit",
+      "unlimited": "no limit"
+    },
+    "target": {
+      "user": "{name}",
+      "userUnknown": "Unknown student (…{tail})",
+      "group": "Group {name}",
+      "groupOwned": "Group {name} ({owner})",
+      "groupGone": "Deleted group"
+    },
+    "add": {
+      "kind": "For whom",
+      "allowance": "How much time",
+      "chosen": "Chosen: {name}",
+      "submit": "Add extra time",
+      "pending": "Saving…",
+      "done": "Extra time saved.",
+      "noLimit": "The saved quiz has no time limit.",
+      "user": {
+        "kind": "A student",
+        "choose": "Choose a student",
+        "none": "No student chosen.",
+        "required": "Choose a student."
+      },
+      "group": {
+        "kind": "A group",
+        "choose": "Choose a group",
+        "none": "No group chosen.",
+        "required": "Choose a group."
+      }
+    },
+    "remove": {
+      "button": "Remove",
+      "label": "Remove extra time: {target}",
+      "pending": "Removing…",
+      "done": "Extra time removed."
+    },
+    "picker": {
+      "close": "Close",
+      "cancel": "Cancel",
+      "pick": "Choose",
+      "error": "The search failed",
+      "empty": "Nothing found",
+      "ownedBy": "{name} ({owner})",
+      "count": "{count, plural, one {# result} other {# results}}",
+      "short": {
+        "title": "Type at least 3 characters",
+        "text": "Searched by name or login."
+      },
+      "user": {
+        "title": "Choose a student",
+        "search": "Name or login",
+        "list": "Students found",
+        "emptyText": "A student appears after signing in at least once.",
+        "hint": "Choose one student."
+      },
+      "group": {
+        "title": "Choose a group",
+        "search": "Group name",
+        "list": "Groups",
+        "emptyText": "You create a group on the Groups page.",
+        "hint": "Choose one group."
+      }
+    },
+    "retry": "Reload extra time"
   }
 }

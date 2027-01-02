@@ -98,6 +98,21 @@
       }
     },
     {
+      "id": "hextra",
+      "type": "header",
+      "data": {
+        "text": "Čas navíc",
+        "level": 2
+      }
+    },
+    {
+      "id": "pextra",
+      "type": "paragraph",
+      "data": {
+        "text": "U uloženého kvízu s časovým limitem je pod částí <b>Název a nastavení</b> část <b>Čas navíc</b>. Vyberte, jestli ho dáváte studentovi, nebo skupině (svým skupinám, správce kterékoli), zvolte <b>1,25× limit</b>, <b>1,5× limit</b>, <b>2× limit</b> nebo <b>bez limitu</b> a stiskněte <b>Přidat čas navíc</b>. Ukládá se hned, bez <b>Uložit změny</b>, a platí pro pokusy zahájené potom; běžící pokus se nezmění. Má-li student víc výjimek, platí ta nejštědřejší. Nový výběr téhož studenta nebo skupiny hodnotu změní, <b>Odebrat</b> ji zruší. Důvod se neuvádí. Student vidí jen svůj čas, ostatní nevidí nic a výsledky neoznačují, kdo měl času víc."
+      }
+    },
+    {
       "id": "htrial",
       "type": "header",
       "data": {

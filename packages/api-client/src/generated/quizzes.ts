@@ -30,6 +30,79 @@ import type {
 
 import { apiFetch } from '../fetcher.ts';
 /**
+ * Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.
+ */
+export type TimeAllowance = (typeof TimeAllowance)[keyof typeof TimeAllowance];
+
+export const TimeAllowance = {
+  x125: 'x1.25',
+  x15: 'x1.5',
+  x2: 'x2',
+  unlimited: 'unlimited',
+} as const;
+
+export type TimeTargetType = (typeof TimeTargetType)[keyof typeof TimeTargetType];
+
+export const TimeTargetType = {
+  user: 'user',
+  group: 'group',
+} as const;
+
+/**
+ * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
+ * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
+ * registruje statické route před route s `{…Id}`.
+ * @minLength 1
+ * @maxLength 64
+ * @pattern ^[A-Za-z0-9_-]+$
+ */
+export type Id = string;
+
+/**
+ * Student (`userId`) nebo skupina (`groupId`).
+ */
+export interface TimeTarget {
+  type: TimeTargetType;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  userId?: string;
+  groupId?: Id;
+}
+
+export interface TimeExceptionInput {
+  target: TimeTarget;
+  allowance: TimeAllowance;
+}
+
+export interface TimeException {
+  id: Id;
+  target: TimeTarget;
+  allowance: TimeAllowance;
+  /**
+   * Jen u studenta; `null` = člověk už není znám.
+   * @nullable
+   */
+  userName?: string | null;
+  /**
+   * Jen u skupiny.
+   * @nullable
+   */
+  groupName?: string | null;
+  /**
+   * Jen u skupiny jiného učitele.
+   * @nullable
+   */
+  groupOwnerName?: string | null;
+}
+
+export interface TimeExceptionList {
+  /** @maxItems 500 */
+  elements: TimeException[];
+}
+
+/**
  * Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).
  */
 export type QuestionType = (typeof QuestionType)[keyof typeof QuestionType];
@@ -75,16 +148,6 @@ export interface QuizItem {
    */
   text: string;
 }
-
-/**
- * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
- * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
- * registruje statické route před route s `{…Id}`.
- * @minLength 1
- * @maxLength 64
- * @pattern ^[A-Za-z0-9_-]+$
- */
-export type Id = string;
 
 /**
  * Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.
@@ -2349,4 +2412,307 @@ export const useChangeQuizOwner = <TError = Problem, TContext = unknown>(
   TContext
 > => {
   return useMutation(getChangeQuizOwnerMutationOptions(options), queryClient);
+};
+
+export const getListQuizTimeExceptionsUrl = (quizId: string) => {
+  return `/api/quizzes/${quizId}/time-exceptions`;
+};
+
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export const listQuizTimeExceptions = async (
+  quizId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<TimeExceptionList> => {
+  return apiFetch<TimeExceptionList>(getListQuizTimeExceptionsUrl(quizId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListQuizTimeExceptionsQueryKey = (quizId: string) => {
+  return [`/api/quizzes/${quizId}/time-exceptions`] as const;
+};
+
+export const getListQuizTimeExceptionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listQuizTimeExceptions>>,
+  TError = Problem,
+>(
+  quizId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListQuizTimeExceptionsQueryKey(quizId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listQuizTimeExceptions>>> = ({ signal }) =>
+    listQuizTimeExceptions(quizId, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: quizId !== null && quizId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listQuizTimeExceptions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListQuizTimeExceptionsQueryResult = NonNullable<Awaited<ReturnType<typeof listQuizTimeExceptions>>>;
+export type ListQuizTimeExceptionsQueryError = Problem;
+
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export function useListQuizTimeExceptions<TData = Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError = Problem>(
+  quizId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuizTimeExceptions>>,
+          TError,
+          Awaited<ReturnType<typeof listQuizTimeExceptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export function useListQuizTimeExceptions<TData = Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError = Problem>(
+  quizId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuizTimeExceptions>>,
+          TError,
+          Awaited<ReturnType<typeof listQuizTimeExceptions>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export function useListQuizTimeExceptions<TData = Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError = Problem>(
+  quizId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export function useListQuizTimeExceptions<TData = Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError = Problem>(
+  quizId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizTimeExceptions>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListQuizTimeExceptionsQueryOptions(quizId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getSetQuizTimeExceptionUrl = (quizId: string) => {
+  return `/api/quizzes/${quizId}/time-exceptions`;
+};
+
+/**
+ * Na jeden cíl je jedna výjimka: opakované nastavení změní její hodnotu, stejná hodnota nezapíše nic. Verzi
+ * kvízu nemění. Skupinu lze zvolit jako u zpřístupnění kapitoly (vlastní, správce jakoukoli; jinak `422`
+ * `GROUP_NOT_FOUND`), člověka jen studenta (jinak `422` `STUDENT_NOT_FOUND`). Kvíz bez limitu `422`
+ * `QUIZ_WITHOUT_TIME_LIMIT`, nejvýš 500 výjimek (`TIME_EXCEPTION_LIMIT`). Platí pro pokusy zahájené potom.
+ * Zapisuje se do auditu.
+ * @summary Dát studentovi nebo skupině čas navíc
+ */
+export const setQuizTimeException = async (
+  quizId: string,
+  timeExceptionInput: TimeExceptionInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<TimeExceptionList> => {
+  return apiFetch<TimeExceptionList>(getSetQuizTimeExceptionUrl(quizId), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(timeExceptionInput),
+  });
+};
+
+export const getSetQuizTimeExceptionMutationKey = () => ['setQuizTimeException'] as const;
+
+export const getSetQuizTimeExceptionMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setQuizTimeException>>,
+    TError,
+    SetQuizTimeExceptionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setQuizTimeException>>,
+  TError,
+  SetQuizTimeExceptionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetQuizTimeExceptionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setQuizTimeException>>,
+    SetQuizTimeExceptionMutationVariables
+  > = (props) => {
+    const { quizId, data } = props ?? {};
+
+    return setQuizTimeException(quizId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetQuizTimeExceptionMutationResult = NonNullable<Awaited<ReturnType<typeof setQuizTimeException>>>;
+export type SetQuizTimeExceptionMutationBody = TimeExceptionInput;
+export type SetQuizTimeExceptionMutationError = Problem;
+export type SetQuizTimeExceptionMutationVariables = { quizId: string; data: TimeExceptionInput };
+
+/**
+ * Na jeden cíl je jedna výjimka: opakované nastavení změní její hodnotu, stejná hodnota nezapíše nic. Verzi
+ * kvízu nemění. Skupinu lze zvolit jako u zpřístupnění kapitoly (vlastní, správce jakoukoli; jinak `422`
+ * `GROUP_NOT_FOUND`), člověka jen studenta (jinak `422` `STUDENT_NOT_FOUND`). Kvíz bez limitu `422`
+ * `QUIZ_WITHOUT_TIME_LIMIT`, nejvýš 500 výjimek (`TIME_EXCEPTION_LIMIT`). Platí pro pokusy zahájené potom.
+ * Zapisuje se do auditu.
+ * @summary Dát studentovi nebo skupině čas navíc
+ */
+export const useSetQuizTimeException = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setQuizTimeException>>,
+      TError,
+      SetQuizTimeExceptionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof setQuizTimeException>>,
+  TError,
+  SetQuizTimeExceptionMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetQuizTimeExceptionMutationOptions(options), queryClient);
+};
+
+export const getDeleteQuizTimeExceptionUrl = (quizId: string, exceptionId: Id) => {
+  return `/api/quizzes/${quizId}/time-exceptions/${exceptionId}`;
+};
+
+/**
+ * Zahájené pokusy se nemění (QZ-095). Zapisuje se do auditu.
+ * @summary Zrušit čas navíc
+ */
+export const deleteQuizTimeException = async (
+  quizId: string,
+  exceptionId: Id,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<void> => {
+  return apiFetch<void>(getDeleteQuizTimeExceptionUrl(quizId, exceptionId), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getDeleteQuizTimeExceptionMutationKey = () => ['deleteQuizTimeException'] as const;
+
+export const getDeleteQuizTimeExceptionMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteQuizTimeException>>,
+    TError,
+    DeleteQuizTimeExceptionMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteQuizTimeException>>,
+  TError,
+  DeleteQuizTimeExceptionMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteQuizTimeExceptionMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteQuizTimeException>>,
+    DeleteQuizTimeExceptionMutationVariables
+  > = (props) => {
+    const { quizId, exceptionId } = props ?? {};
+
+    return deleteQuizTimeException(quizId, exceptionId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteQuizTimeExceptionMutationResult = NonNullable<Awaited<ReturnType<typeof deleteQuizTimeException>>>;
+
+export type DeleteQuizTimeExceptionMutationError = Problem;
+export type DeleteQuizTimeExceptionMutationVariables = { quizId: string; exceptionId: Id };
+
+/**
+ * Zahájené pokusy se nemění (QZ-095). Zapisuje se do auditu.
+ * @summary Zrušit čas navíc
+ */
+export const useDeleteQuizTimeException = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteQuizTimeException>>,
+      TError,
+      DeleteQuizTimeExceptionMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteQuizTimeException>>,
+  TError,
+  DeleteQuizTimeExceptionMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteQuizTimeExceptionMutationOptions(options), queryClient);
 };

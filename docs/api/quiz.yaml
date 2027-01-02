@@ -432,6 +432,97 @@ paths:
         '422':
           $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
+  /quizzes/{quizId}/time-exceptions:
+    parameters:
+      - $ref: '#/components/parameters/QuizId'
+    get:
+      tags: [quizzes]
+      operationId: listQuizTimeExceptions
+      summary: Čas navíc u kvízu
+      description: |
+        Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+        `quiz.edit-others`); jinou odpovědí API je nenese.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.edit-own, quiz.edit-others]
+      responses:
+        '200':
+          description: Výjimky kvízu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeExceptionList'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [quizzes]
+      operationId: setQuizTimeException
+      summary: Dát studentovi nebo skupině čas navíc
+      description: |
+        Na jeden cíl je jedna výjimka: opakované nastavení změní její hodnotu, stejná hodnota nezapíše nic. Verzi
+        kvízu nemění. Skupinu lze zvolit jako u zpřístupnění kapitoly (vlastní, správce jakoukoli; jinak `422`
+        `GROUP_NOT_FOUND`), člověka jen studenta (jinak `422` `STUDENT_NOT_FOUND`). Kvíz bez limitu `422`
+        `QUIZ_WITHOUT_TIME_LIMIT`, nejvýš 500 výjimek (`TIME_EXCEPTION_LIMIT`). Platí pro pokusy zahájené potom.
+        Zapisuje se do auditu.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.edit-own, quiz.edit-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TimeExceptionInput'
+      responses:
+        '200':
+          description: Všechny výjimky kvízu po změně.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimeExceptionList'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
+  /quizzes/{quizId}/time-exceptions/{exceptionId}:
+    parameters:
+      - $ref: '#/components/parameters/QuizId'
+      - name: exceptionId
+        in: path
+        required: true
+        description: ID výjimky.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    delete:
+      tags: [quizzes]
+      operationId: deleteQuizTimeException
+      summary: Zrušit čas navíc
+      description: Zahájené pokusy se nemění (QZ-095). Zapisuje se do auditu.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.edit-own, quiz.edit-others]
+      responses:
+        '204':
+          description: Zrušeno.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
 components:
   securitySchemes:
     keycloakJwt:
@@ -447,6 +538,66 @@ components:
         $ref: './common.yaml#/components/schemas/Id'
 
   schemas:
+    TimeAllowance:
+      type: string
+      description: 'Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'
+      enum: ['x1.25', 'x1.5', 'x2', unlimited]
+
+    TimeTarget:
+      type: object
+      description: Student (`userId`) nebo skupina (`groupId`).
+      required: [type]
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum: [user, group]
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        groupId:
+          $ref: './common.yaml#/components/schemas/Id'
+
+    TimeExceptionInput:
+      type: object
+      required: [target, allowance]
+      properties:
+        target:
+          $ref: '#/components/schemas/TimeTarget'
+        allowance:
+          $ref: '#/components/schemas/TimeAllowance'
+
+    TimeException:
+      type: object
+      required: [id, target, allowance]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        target:
+          $ref: '#/components/schemas/TimeTarget'
+        allowance:
+          $ref: '#/components/schemas/TimeAllowance'
+        userName:
+          type: [string, 'null']
+          description: Jen u studenta; `null` = člověk už není znám.
+        groupName:
+          type: [string, 'null']
+          description: Jen u skupiny.
+        groupOwnerName:
+          type: [string, 'null']
+          description: Jen u skupiny jiného učitele.
+
+    TimeExceptionList:
+      type: object
+      required: [elements]
+      properties:
+        elements:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/TimeException'
+
     QuestionType:
       type: string
       description: Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).

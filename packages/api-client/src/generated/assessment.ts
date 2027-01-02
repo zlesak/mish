@@ -576,6 +576,11 @@ export type AttemptSummary = AttemptTiming & {
   /** Výsledek uzavřeného pokusu; `null`, dokud pokus běží. */
   resultId?: Id | null;
   /**
+   * Limit tohoto pokusu v minutách, i s časem navíc (QZ-095); `0` bez limitu. Server ho posílá vždy.
+   * @minimum 0
+   */
+  timeLimit?: number;
+  /**
    * Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji
    * posílá vždy; bez hodnoty platí 60.
    * @minimum 1
@@ -608,6 +613,12 @@ export interface QuizAttemptState {
    * @nullable
    */
   maxAttempts?: number | null;
+  /**
+   * Vlastní limit nového pokusu přihlášeného v minutách, `0` bez limitu (QZ-095). Jen když se liší od limitu
+   * kvízu a kvíz přihlášený vidí; o nikom jiném odpověď nic neříká.
+   * @minimum 0
+   */
+  ownTimeLimit?: number;
   running: AttemptSummary | null;
 }
 
@@ -1676,6 +1687,69 @@ export interface Operation {
   updated?: string | null;
   /** @nullable */
   finished?: string | null;
+}
+
+/**
+ * Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.
+ */
+export type TimeAllowance = (typeof TimeAllowance)[keyof typeof TimeAllowance];
+
+export const TimeAllowance = {
+  x125: 'x1.25',
+  x15: 'x1.5',
+  x2: 'x2',
+  unlimited: 'unlimited',
+} as const;
+
+export type TimeTargetType = (typeof TimeTargetType)[keyof typeof TimeTargetType];
+
+export const TimeTargetType = {
+  user: 'user',
+  group: 'group',
+} as const;
+
+/**
+ * Student (`userId`) nebo skupina (`groupId`).
+ */
+export interface TimeTarget {
+  type: TimeTargetType;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  userId?: string;
+  groupId?: Id;
+}
+
+export interface TimeExceptionInput {
+  target: TimeTarget;
+  allowance: TimeAllowance;
+}
+
+export interface TimeException {
+  id: Id;
+  target: TimeTarget;
+  allowance: TimeAllowance;
+  /**
+   * Jen u studenta; `null` = člověk už není znám.
+   * @nullable
+   */
+  userName?: string | null;
+  /**
+   * Jen u skupiny.
+   * @nullable
+   */
+  groupName?: string | null;
+  /**
+   * Jen u skupiny jiného učitele.
+   * @nullable
+   */
+  groupOwnerName?: string | null;
+}
+
+export interface TimeExceptionList {
+  /** @maxItems 500 */
+  elements: TimeException[];
 }
 
 /**

@@ -42,6 +42,7 @@ import { readFilter } from './access';
 import { listConditions } from './list-query';
 import { listSort } from '../../shared/list-query';
 import { QuizOwnerDirectory } from './ports';
+import { TimeExceptionsService } from './time-exceptions.service';
 import {
   CHAPTER_GUARDS_COLLECTION,
   LIST_PROJECTION,
@@ -103,6 +104,7 @@ export class QuizzesService {
     private readonly chapters: ChaptersPublicApi,
     private readonly owners: QuizOwnerDirectory,
     private readonly users: UsersPublicApi,
+    private readonly exceptions: TimeExceptionsService,
   ) {}
 
   get collection(): Collection<QuizDocument> {
@@ -342,6 +344,7 @@ export class QuizzesService {
     const deleted = await transact(this.mongo, async (session) => {
       const doc = await this.collection.findOneAndDelete({ _id: current._id, version: { $eq: version } }, { session });
       if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(current._id, session));
+      await this.exceptions.removeQuiz(doc._id, session);
       await this.emit(session, 'QuizDeleted', doc, {
         quizId: doc._id,
         name: doc.name,

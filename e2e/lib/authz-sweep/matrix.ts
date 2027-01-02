@@ -360,6 +360,13 @@ export const ROWS: Readonly<Record<string, Row>> = {
   publishQuiz: { kind: 'quiz', probe: 'invalid-body' },
   unpublishQuiz: { kind: 'quiz', probe: 'invalid-body' },
   changeQuizOwner: { kind: 'quiz', probe: 'invalid-body' },
+  listQuizTimeExceptions: { kind: 'quiz', probe: 'read' },
+  setQuizTimeException: { kind: 'quiz', probe: 'invalid-body' },
+  deleteQuizTimeException: {
+    kind: 'quiz',
+    probe: 'nonexistent-child',
+    pathParams: () => ({ exceptionId: NONEXISTENT_CHILD }),
+  },
   // search.yaml
   reindexSearch: { kind: null, probe: 'deny-only' },
   searchChapters: { kind: null, probe: 'read', query: (_o, f) => ({ q: f.params.searchTerm }) },

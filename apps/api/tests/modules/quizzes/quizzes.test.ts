@@ -38,7 +38,8 @@ import { ChapterDeletedConsumer } from '../../../src/modules/quizzes/chapter-del
 import { QUIZ_ISSUE_MODELS_COLLECTION } from '../../../src/modules/quizzes/issue-projection';
 import { QuizModelChangedConsumer } from '../../../src/modules/quizzes/model-changed.consumer';
 import { QuizzesModule, QuizzesPublicApi } from '../../../src/modules/quizzes/index';
-import { QuizOwnerDirectory } from '../../../src/modules/quizzes/ports';
+import { QuizOwnerDirectory, QuizTargets } from '../../../src/modules/quizzes/ports';
+import { TIME_EXCEPTIONS_COLLECTION, type TimeExceptionsDocument } from '../../../src/modules/quizzes/time-exceptions';
 import { CHAPTER_GUARDS_COLLECTION, QUIZZES_COLLECTION, type QuizDocument } from '../../../src/modules/quizzes/quiz';
 import { makeItemId, QuizzesService } from '../../../src/modules/quizzes/quizzes.service';
 import { gateAreas, settledWithin } from '../../shared/areas-gate.fixture';
@@ -110,6 +111,13 @@ const fakeChapters = {
 } as unknown as ChaptersPublicApi;
 
 const owners = { allow: true };
+const anyTargets: QuizTargets = {
+  grantableGroup: async (_p, id) => ({ id }),
+  grantedGroups: async () => new Map(),
+  groupIdsOf: async () => [],
+  isStudent: async () => true,
+  displayNames: async () => new Map(),
+};
 
 @Global()
 @Module({
@@ -145,6 +153,8 @@ beforeAll(async () => {
     .useValue(fakeChapters)
     .overrideProvider(QuizOwnerDirectory)
     .useValue({ isTeacher: async () => owners.allow })
+    .overrideProvider(QuizTargets)
+    .useValue(anyTargets)
     .compile();
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
   await app.init();
@@ -168,6 +178,7 @@ beforeEach(async () => {
     QUIZ_ISSUE_MODELS_COLLECTION,
     OUTBOX_COLLECTION,
     'kit_idempotency',
+    TIME_EXCEPTIONS_COLLECTION,
   ])
     await t.db.collection(c).deleteMany({});
 });
@@ -1543,6 +1554,9 @@ const QUIZ_OPS = [
   'publishQuiz',
   'unpublishQuiz',
   'changeQuizOwner',
+  'listQuizTimeExceptions',
+  'setQuizTimeException',
+  'deleteQuizTimeException',
 ];
 const cases = QUIZ_OPS.flatMap((op) => cellCases(matrix, op, { complementary: [['published', 'draft']] }));
 
@@ -1592,8 +1606,23 @@ async function callCase(c: CellCase) {
   const headers = await auth(sub, [c.role]);
   const before = await quizzes().findOne({ _id: 'q-1' });
   const base = '/api/quizzes/q-1';
+  if (c.operationId === 'deleteQuizTimeException') {
+    const entry = { id: 'x-1', target: { type: 'user' as const, userId: 'bart' }, allowance: 'x2' as const };
+    await t.db
+      .collection<TimeExceptionsDocument>(TIME_EXCEPTIONS_COLLECTION)
+      .insertOne({ _id: 'q-1', entries: [entry] });
+  }
   const res = await (() => {
     switch (c.operationId) {
+      case 'listQuizTimeExceptions':
+        return http().get(`${base}/time-exceptions`).set(headers);
+      case 'setQuizTimeException':
+        return http()
+          .put(`${base}/time-exceptions`)
+          .set(headers)
+          .send({ target: { type: 'user', userId: 'bart' }, allowance: 'x2' });
+      case 'deleteQuizTimeException':
+        return http().delete(`${base}/time-exceptions/x-1`).set(headers);
       case 'listQuizzes':
         // The cells of quiz.list-issues are the cells of the hasIssues=true filter (QZ-047); the others of the plain list.
         return http()

@@ -217,6 +217,7 @@ export function toSummary(doc: AttemptDocument, now: Date) {
     quizId: doc.quizId,
     number: doc.number,
     state: doc.state,
+    timeLimit: doc.timeLimit,
     questionCount: doc.snapshot.questions.length,
     // ASM-052 (#250): a cleared answer stays stored (it keeps its clientSeq) but is not an answer
     answeredCount: doc.snapshot.questions.filter(
@@ -267,7 +268,6 @@ export function toAttemptView(
   return {
     ...toSummary(doc, now),
     quizName: doc.quizName,
-    timeLimit: doc.timeLimit,
     maxAttempts: doc.maxAttempts,
     attemptsUsed,
     questions: questions.map(contractQuestion),

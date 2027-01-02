@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
-import { useFormat, useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation, type TFunction } from '@mish/i18n';
 import { passPercentOf } from '@mish/quiz-core';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -330,6 +330,13 @@ function Repair({ quiz, issues }: { quiz: DetailQuiz; issues: readonly ProblemFi
   );
 }
 
+/** QZ-095: the reader's own time where it differs from the quiz's, said as hers, without a reason. */
+function timeFact(t: TFunction<'quizzes'>, limit: number, own: number | undefined): string {
+  if (own === undefined || own === limit)
+    return limit > 0 ? t('detail.facts.time', { minutes: limit }) : t('detail.facts.noTime');
+  return own > 0 ? t('detail.facts.ownTime', { minutes: own }) : t('detail.facts.ownNoTime');
+}
+
 /**
  * The facts a reader needs before starting, in one line: questions, points, time, attempts and what is needed to pass.
  * The count of used attempts is left out while one is running (the block of the start says that) on a quiz without a
@@ -350,7 +357,7 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
     <ul className={styles.facts}>
       <li>{t('detail.facts.questions', { count: quiz.questionCount })}</li>
       <li>{t('detail.facts.points', { count: quiz.maxScore })}</li>
-      <li>{quiz.timeLimit > 0 ? t('detail.facts.time', { minutes: quiz.timeLimit }) : t('detail.facts.noTime')}</li>
+      <li>{timeFact(t, quiz.timeLimit, data?.running?.timeLimit ?? data?.ownTimeLimit)}</li>
       <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
       <li>
         {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(pass) })}
@@ -446,6 +453,7 @@ function Start({
     return <p className={styles.hint}>{t('detail.start.limitReached')}</p>;
   // QZ-093: the note above says why there is no way to start.
   if (needsRepair || closedByDate(quiz)) return null;
+  const minutes = attempts.data.ownTimeLimit ?? quiz.timeLimit;
   return (
     <div className={styles.start}>
       <Link
@@ -456,9 +464,7 @@ function Start({
       >
         {t('detail.start.button')}
       </Link>
-      {quiz.timeLimit > 0 ? (
-        <span className={styles.hint}>{t('detail.start.hint', { minutes: quiz.timeLimit })}</span>
-      ) : null}
+      {minutes > 0 ? <span className={styles.hint}>{t('detail.start.hint', { minutes })}</span> : null}
     </div>
   );
 }

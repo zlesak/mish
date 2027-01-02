@@ -129,7 +129,8 @@
       "updated": "Aktualizováno",
       "pass": "Splnění",
       "passValue": "od {percent}",
-      "passNext": "(nové pokusy od {percent})"
+      "passNext": "(nové pokusy od {percent})",
+      "ownTimeLimit": "Váš čas"
     },
     "start": {
       "button": "Spustit kvíz",
@@ -263,7 +264,9 @@
       "noTime": "bez časového limitu",
       "attemptsUnlimited": "bez omezení pokusů",
       "attemptsUsed": "využito {used, number}",
-      "points": "{count, plural, one {# bod} few {# body} other {# bodů}}"
+      "points": "{count, plural, one {# bod} few {# body} other {# bodů}}",
+      "ownTime": "Váš čas: {minutes} min",
+      "ownNoTime": "Váš čas: bez časového limitu"
     }
   },
   "attempt": {

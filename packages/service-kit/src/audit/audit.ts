@@ -38,6 +38,8 @@ export interface AuditEvent {
    * right before and after it (null = none). Typed, like `scope`.
    */
   readonly collaborator?: AuditCollaborator;
+  /** Whom a change of `entity` is about (AUD-015): a user or a group by id, never a name. */
+  readonly target?: { readonly type: 'user' | 'group'; readonly id: string };
 }
 
 export interface AuditCollaborator {
@@ -110,6 +112,10 @@ export class AuditLog {
       fields['mish.collaborator.id'] = event.collaborator.userId;
       fields['mish.collaborator.from'] = event.collaborator.from;
       fields['mish.collaborator.to'] = event.collaborator.to;
+    }
+    if (event.target !== undefined) {
+      fields['mish.target.type'] = event.target.type;
+      fields['mish.target.id'] = event.target.id;
     }
     this.logger.info(fields, `audit ${fields['event.action'] as string} ${event.outcome}`);
   }

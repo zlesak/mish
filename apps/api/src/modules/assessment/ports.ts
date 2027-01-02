@@ -46,6 +46,10 @@ export abstract class QuizzesForAssessment {
     principal: Principal,
     options?: QuizReadOptions,
   ): Promise<QuizForAttempt | null>;
+  /** QZ-095: the limit in minutes of an attempt `sub` would start now; 0 = none. */
+  abstract timeLimitFor(quizId: string, sub: string, timeLimit: number): Promise<number>;
+  /** QZ-095: the caller's own limit where it differs from the quiz's; null otherwise or for an unseen quiz. */
+  abstract ownTimeLimit(quizId: string, principal: Principal): Promise<number | null>;
   /** The quiz's questions right now, WITH the key (server memory only, ASM-080); null = the quiz was deleted. */
   abstract currentQuestions(quizId: string): Promise<readonly Question[] | null>;
   /** The quiz's date right now (QZ-093); null = none, undefined = the quiz was deleted. */

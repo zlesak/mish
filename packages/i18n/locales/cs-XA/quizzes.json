@@ -129,7 +129,8 @@
       "updated": "⟦ÁÁkťůáálížóóváňóó⟧",
       "pass": "⟦Šplňěěňí⟧",
       "passValue": "⟦óóď {percent}⟧",
-      "passNext": "⟦(ňóóvé póókůšýý óď {percent})⟧"
+      "passNext": "⟦(ňóóvé póókůšýý óď {percent})⟧",
+      "ownTimeLimit": "⟦Vááš čáš⟧"
     },
     "start": {
       "button": "⟦Špůůšťíť kvííž⟧",
@@ -263,7 +264,9 @@
       "noTime": "⟦běěž čášóóvéhóó límííťů⟧",
       "attemptsUnlimited": "⟦běěž óměěžěňíí pókůůšů⟧",
       "attemptsUsed": "⟦výýůžííťó {used, number}⟧",
-      "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧"
+      "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧",
+      "ownTime": "⟦Vááš čáš: {minutes} mííň⟧",
+      "ownNoTime": "⟦Vááš čáš: běěž čášóóvéhóó límííťů⟧"
     }
   },
   "attempt": {

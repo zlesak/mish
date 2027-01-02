@@ -30,6 +30,7 @@ await Promise.all([
   import('../src/list/QuizList'),
   import('../src/detail/QuizDetail'),
   import('../src/editor/QuizEditorPage'),
+  import('../src/editor/TimeExceptions'),
   import('../src/player/QuizPlayerPage'),
   import('../src/result/QuizResultPage'),
   import('../src/results/MyResultsPage'),
