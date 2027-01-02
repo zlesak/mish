@@ -17,6 +17,7 @@ import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { playerClock } from '../player/countdown';
+import { modelHref } from '../common/model-link';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
 import styles from './Detail.module.css';
@@ -35,7 +36,7 @@ const MissingParts = lazy<ComponentType<{ errors: readonly ProblemFieldError[]; 
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** The quiz as the detail uses it: a student gets the summary, a teacher or admin the quiz with its findings (`issues`). */
-type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[] };
+type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[]; questions?: readonly object[] };
 
 /** `/quizzes/:quizId`: the quiz before it is started, and its management for the owner (#26, #58, boards KvizDetail). */
 export function QuizDetail(props: PageProps) {
@@ -285,8 +286,12 @@ function ActionError({
   );
 }
 
-/** `QUIZ_NEEDS_REPAIR` (R43): the quiz refers to a model or area that is gone; students cannot start it until repaired. */
-function Repair({ quiz, issues }: { quiz: QuickQuiz; issues: readonly ProblemFieldError[] }) {
+/**
+ * `QUIZ_NEEDS_REPAIR` (R43): a question's model or area cannot be used (gone, or a model that is not published); students
+ * cannot start the quiz until that is put right. A model that is only unpublished is linked: every teacher and admin, the
+ * only readers of this notice, may open it (model.read-draft).
+ */
+function Repair({ quiz, issues }: { quiz: DetailQuiz; issues: readonly ProblemFieldError[] }) {
   const { t } = useTranslation('quizzes');
   const published = quiz.state === 'published';
   const problem = (code: string) =>
@@ -304,11 +309,17 @@ function Repair({ quiz, issues }: { quiz: QuickQuiz; issues: readonly ProblemFie
       <ul className={styles.issues}>
         {issues.map((issue) => {
           const at = /^\/questions\/(\d+)/.exec(issue.pointer ?? '');
+          const text = at
+            ? t('detail.teacher.repair.item', { number: Number(at[1]) + 1, problem: problem(issue.code) })
+            : t('detail.teacher.repair.itemUnknown', { problem: problem(issue.code) });
+          const question = at ? (quiz.questions?.[Number(at[1])] as { modelId?: string } | undefined) : undefined;
           return (
             <li key={`${issue.pointer ?? ''}:${issue.code}`}>
-              {at
-                ? t('detail.teacher.repair.item', { number: Number(at[1]) + 1, problem: problem(issue.code) })
-                : t('detail.teacher.repair.itemUnknown', { problem: problem(issue.code) })}
+              {issue.code === 'MODEL_NOT_PUBLISHED' && question?.modelId ? (
+                <Link to={modelHref(question.modelId)}>{text}</Link>
+              ) : (
+                text
+              )}
             </li>
           );
         })}

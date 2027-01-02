@@ -1436,7 +1436,10 @@ export const getCreateQuizUrl = () => {
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
  * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
- * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+ * QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+ * (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+ * `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+ * (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
  * @summary Vytvoření kvízu
  */
@@ -1485,7 +1488,10 @@ export type CreateQuizMutationVariables = { data: QuizInput };
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
  * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
- * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+ * QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+ * (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+ * `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+ * (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
  * @summary Vytvoření kvízu
  */
@@ -1650,7 +1656,9 @@ export const getUpdateQuizUrl = (quizId: string) => {
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
  * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
- * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+ * `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+ * změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+ * zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
  * `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
  * při změně modelů, názvu nebo stavu `QuizModelsChanged`.
@@ -1700,7 +1708,9 @@ export type UpdateQuizMutationVariables = { quizId: string; data: QuizUpdate };
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
  * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
- * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+ * `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+ * změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+ * zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
  * `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
  * při změně modelů, názvu nebo stavu `QuizModelsChanged`.

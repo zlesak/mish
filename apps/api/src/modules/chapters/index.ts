@@ -1,6 +1,6 @@
 // Public API of the `chapters` module (AR-03). Other modules import only from here.
 export { ChaptersModule } from './chapters.module';
-export { CHAPTER_NAMES_LIMIT, ChaptersPublicApi, type ChapterForIndex } from './public-api';
+export { CHAPTER_NAMES_LIMIT, ChaptersPublicApi, type ChapterForIndex, type ChapterJoinRight } from './public-api';
 export { ChapterTextSearch } from './ports';
 export { ChapterOutlineSource, type ChapterOutlineView } from './outline-source';
 export { ReadingSummarySource } from './reading/summary';

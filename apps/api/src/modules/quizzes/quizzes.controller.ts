@@ -126,8 +126,12 @@ export class QuizzesController {
 
   @Put(':quizId')
   @Operation('updateQuiz', { load: QuizLoader, audit: { action: 'update', entity: 'quiz' } })
-  async update(@LoadedResource() resource: ResourceFacts, @Body(new ZodBody(quizUpdateSchema)) body: QuizUpdateShape) {
-    const quiz = unwrap(await this.quizzes.update(quizOf(resource), body));
+  async update(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(quizUpdateSchema)) body: QuizUpdateShape,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    const quiz = unwrap(await this.quizzes.update(quizOf(resource), body, principal));
     return toWithAnswersView(quiz, await this.quizzes.issues(quiz));
   }
 

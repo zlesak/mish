@@ -250,6 +250,7 @@ export const fakeChaptersApi = {
   readableQuickChapters: async () => [],
   getChapterNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (id === 'ch-1' || id === 'ch-hidden' ? [[id, 'Mozek'] as const] : []))),
+  joinRight: async () => 'allowed',
 } as unknown as ChaptersPublicApi;
 
 @Global()
