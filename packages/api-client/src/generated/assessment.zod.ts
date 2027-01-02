@@ -3996,7 +3996,7 @@ export const SubmitQuizAttemptResponse = zod
         )
         .max(submitQuizAttemptResponseTwoNotCountedMax)
         .describe(
-          'Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak\n(velikost písmen, mezery okolo, pořadí zaškrtnutí) se neuvádí; opakované odevzdání najde své odpovědi\nve výsledku, takže vrátí prázdné pole.\n',
+          'Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak\n(mezery okolo, pořadí zaškrtnutí) se neuvádí, jiná velikost písmen ano; opakované odevzdání najde své odpovědi\nve výsledku, takže vrátí prázdné pole.\n',
         ),
     }),
   )

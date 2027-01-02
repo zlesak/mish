@@ -824,7 +824,7 @@ export type QuizResult = QuickQuizResult & {
 export type SubmittedResult = QuizResult & {
   /**
    * Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak
-   * (velikost písmen, mezery okolo, pořadí zaškrtnutí) se neuvádí; opakované odevzdání najde své odpovědi
+   * (mezery okolo, pořadí zaškrtnutí) se neuvádí, jiná velikost písmen ano; opakované odevzdání najde své odpovědi
    * ve výsledku, takže vrátí prázdné pole.
    * @maxItems 100
    */

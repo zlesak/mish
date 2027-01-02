@@ -1,7 +1,7 @@
 // Is it the same answer, written differently? The server (which answers of a submission the result does not hold) and the
 // player (which of its own a closed attempt does not hold) tell a student that an answer was lost only when it was. The
-// order of ticked options says nothing; nor does, in an open answer, the case, the spaces around it and what cannot be
-// seen. Nothing chosen or written is the same as no answer. Browser-safe: it knows nothing of the key.
+// order of ticked options says nothing; nor do, in an open answer, the spaces around it and what cannot be seen. Its case
+// does: a question may score by it (`exactMatch`), which nobody is told here. Nothing chosen or written is the same as no answer. Browser-safe: it knows nothing of the key.
 import { foldAnswer } from '../normalize/index.js';
 import type { Answer } from '../types/index.js';
 import { isEmptyAnswer } from './empty.js';
@@ -20,7 +20,7 @@ function meaning(answer: Answer): string {
     case 'TEXTURE_CLICK':
       return answer.letter;
     case 'OPEN_TEXT':
-      return foldAnswer(answer.text, false);
+      return foldAnswer(answer.text, true);
   }
 }
 

@@ -516,7 +516,7 @@ export class AttemptSession {
         this.saver.stop();
         this.settle();
         void this.queue?.clear();
-        const uncounted = this.numbersOf(result.notCounted ?? []);
+        const uncounted = this.uncountedOf(state);
         // Another window had handed it in: the result is not of what was written here.
         if (result.completion !== 'expired' && uncounted.length > 0)
           return this.end({ kind: 'closed', resultId: result.id, uncounted, reason: 'elsewhere' });
@@ -534,7 +534,8 @@ export class AttemptSession {
 
   /** The same, once the page is gone: a message says it. After a failure nothing is handed in from here any more. */
   private sayLeft(state: SubmissionState): void {
-    const tell = this.handlers.onLeft;
+    // The newer page has said what became of the answers; only a success is news.
+    const tell = (message: LeftSubmission) => (this.retired ? undefined : this.handlers.onLeft(message));
     switch (state.kind) {
       case 'sending':
         return;
@@ -558,7 +559,7 @@ export class AttemptSession {
         this.end(null);
         void this.queue?.clear();
         this.settle();
-        const numbers = this.numbersOf(state.result.notCounted ?? []);
+        const numbers = this.uncountedOf(state);
         if (numbers.length > 0) tell({ kind: 'uncounted', numbers });
         else if (state.result.id) this.handlers.onResult(state.result.id);
       }
@@ -665,6 +666,12 @@ export class AttemptSession {
   /** Question numbers of question ids, in the attempt's order. */
   private numbersOf(questionIds: readonly string[]): number[] {
     return this.initial.questions.filter((q) => questionIds.includes(q.questionId)).map((q) => q.number);
+  }
+
+  /** The sent answers the result does not hold: the server says it; else a late submission's are compared (ASM-063). */
+  private uncountedOf({ result, answers }: Extract<SubmissionState, { kind: 'stored' }>): number[] {
+    if (result.notCounted) return this.numbersOf(result.notCounted);
+    return result.completion === 'expired' ? this.numbersOf(notCounted(answers, result.items)) : [];
   }
 
   /**

@@ -800,11 +800,13 @@ describe('submission (ASM-013, ASM-018…021, ASM-041, R45)', () => {
     // The same answers written another way, an empty one, and one of a question that is not in the attempt.
     const same = await submit(id, [
       many('o2-1', 'o2-3'),
-      open('femur'),
+      open('Femur'),
       { questionId: 'q5', answer: { type: 'ORDERING', order: [] } },
       { questionId: 'q-gone', answer: { type: 'OPEN_TEXT', text: 'x' } },
     ]);
     expect(same.body.notCounted).toEqual([]);
+    // Case may be scored (`exactMatch`), so it is another answer.
+    expect((await submit(id, [open('femur')])).body.notCounted).toEqual(['q3']);
     // An answer that could not be counted anywhere is not in the result either.
     expect((await submit(id, [one('nowhere')])).body.notCounted).toEqual(['q1']);
   });

@@ -432,6 +432,14 @@ describe('the time', () => {
     expect(page.phase()).toMatchObject({ ending: { kind: 'expired', uncounted: [3] } });
   });
 
+  it('too late, and the server does not say which answers it left out: the result is compared', async () => {
+    const page = started({}, timing(3));
+    page.saver.set('q3', text('tibia'));
+    await vi.advanceTimersByTimeAsync(3000);
+    await page.submits[0]!.answer(result({ completion: 'expired' }));
+    expect(page.phase()).toMatchObject({ ending: { kind: 'expired', uncounted: [3], reason: 'time' } });
+  });
+
   it('an answer the server had refused is named too: it went with no submission', async () => {
     const page = started({}, timing(3));
     page.saver.set('q2', { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] });
@@ -815,6 +823,18 @@ describe('leaving the page', () => {
     await page.reads[0]!.refuse(offline());
     expect(page.onLeft).not.toHaveBeenCalled();
     expect(leftPages.get('a1')?.saver.unsaved()).toEqual([{ questionId: 'q1', answer: choice('a1') }]);
+  });
+
+  it('a submission that ends after the newer page said what was lost says it no second time', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await pressed(page);
+    page.session.stop();
+    leftPages.get('a1')!.retire();
+    page.onLeft.mockClear();
+    await page.submits[0]!.answer({ ...result(), notCounted: ['q1'] });
+    expect(page.onLeft).not.toHaveBeenCalled();
+    expect(page.onResult).not.toHaveBeenCalled();
   });
 
   it('taken over while it reads the closed attempt: the newer page says it, not this one', async () => {

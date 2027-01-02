@@ -8,7 +8,7 @@ const pairs = (matches: Record<string, string>): Answer => ({ type: 'MATCHING', 
 
 describe('sameAnswer', () => {
   it.each<[string, Answer | null | undefined, Answer | null | undefined]>([
-    ['spaces around and case', text('  Femur\u00a0'), text('femur')],
+    ['spaces around', text('  femur\u00a0'), text('femur')],
     ['what cannot be seen', text('fe\u200bmur'), text('femur')],
     ['a letter and its accent apart', text('o\u0301s'), text('ós')],
     ['the order of ticking', many('b', 'a'), many('a', 'b')],
@@ -22,6 +22,7 @@ describe('sameAnswer', () => {
 
   it.each<[string, Answer | null, Answer | null]>([
     ['another word', text('femur'), text('tibia')],
+    ['case, which a question may score by', text('Femur'), text('femur')],
     ['diacritics', text('kost'), text('kosť')],
     ['one option more', many('a'), many('a', 'b')],
     ['another order', order('a', 'b'), order('b', 'a')],

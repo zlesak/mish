@@ -147,6 +147,37 @@ describe('left inside the application with an answer that was not sent, and open
     await vi.waitFor(() => expect(leftPages.size).toBe(0));
     expect(screen.queryByText(t('player.lost.title'))).toBeNull();
   });
+
+  it('the attempt ends on the question whether to continue: "Pokračovat" says which answer was not counted', async () => {
+    const running = { attemptId: 'a1', answeredCount: 0, questionCount: 6, ...timing(900) };
+    let back = false;
+    await left({
+      'GET /api/attempts': () =>
+        json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running: back ? running : null }),
+    });
+    back = true;
+    await act(async () => void (await goTo(PATH)));
+    fireEvent.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+    expect(await screen.findByText(named())).toBeTruthy();
+    expect(leftPages.size).toBe(0);
+  });
+
+  it('another quiz asks nothing about it and says nothing', async () => {
+    const fake = await left({ 'GET /api/quizzes/quiz2/summary': () => json({ ...quiz, id: 'quiz2' }) });
+    const reads = fake.callsTo('GET', '/api/attempts/a1').length;
+    await act(async () => void (await goTo('/quizzes/quiz2/attempt')));
+    await screen.findByRole('button', { name: i18n.t('quizzes:detail.start.button') });
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(reads);
+    expect(leftPages.has('a1')).toBe(true);
+  });
+
+  it('an attempt that still runs by its own reading has lost nothing: the page that was left goes on', async () => {
+    await left({ 'GET /api/attempts/a1': () => json(attempt()) });
+    await act(async () => void (await goTo(PATH)));
+    await screen.findByRole('button', { name: i18n.t('quizzes:detail.start.button') });
+    expect(screen.queryByText(named())).toBeNull();
+    expect(leftPages.has('a1')).toBe(true);
+  });
 });
 
 it('back online a waiting answer goes at once, not with the next try', async () => {

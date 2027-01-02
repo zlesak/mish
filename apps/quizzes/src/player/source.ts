@@ -13,7 +13,7 @@ import {
   type SubmittedResult,
 } from '@mish/api-client/assessment';
 
-/** `notCounted` (ASM-097): questions whose answer in the submission the result does not hold; absent = it took them all. */
+/** `notCounted` (ASM-097): questions whose answer in the submission the result does not hold; absent = not said. */
 export type SubmitResult = QuizResult & Partial<Pick<SubmittedResult, 'notCounted'>>;
 
 export interface AttemptSource {
