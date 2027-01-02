@@ -21,7 +21,7 @@ export function modelFilter(
   // chapters filter (DEVCR-M2-9 MINOR-3).
   const creatorName = normalizeSearchText(query.creatorName ?? '');
   if (creatorName) where.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
-  if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
+  if (query.ownerId !== undefined) where.push({ ownerId: { $in: query.ownerId } });
   const created = dateRange(query.createdFrom, query.createdTo);
   if (created !== undefined) where.push({ created });
   const updated = dateRange(query.updatedFrom, query.updatedTo);

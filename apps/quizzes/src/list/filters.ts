@@ -27,8 +27,8 @@ export const filterSchema = {
   scope: { kind: 'enum', values: scopes, defaultValue: 'all' },
   /** Stav: teachers and admins only (a student sees published quizzes only, D7); both ticked = no filter (#253). */
   state: { kind: 'values' },
-  /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
-  author: { kind: 'values' },
+  /** Vlastník: the current owners' `sub` (ownerId), several at once (#253, SRC-021); chosen, it says whose instead of "Moje". */
+  owner: { kind: 'values' },
   /** Kapitola: the chapters' ids (`chapterId`, exact, R46), several at once = any of them (#253, SRC-021). */
   chapter: { kind: 'values' },
   from: { kind: 'day' },
@@ -46,12 +46,12 @@ export const filterSchema = {
 export type QuizFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
-export const panelKeys = ['state', 'author', 'chapter', 'from', 'to'] as const;
+export const panelKeys = ['state', 'owner', 'chapter', 'from', 'to'] as const;
 /**
- * The panel criteria a student has (#253, compact): Autor and Kapitola. No Stav (D7; an admin sees drafts too, R49,
+ * The panel criteria a student has (#253, compact): Vlastník and Kapitola. No Stav (D7; an admin sees drafts too, R49,
  * and has it) and no Upraveno od–do (when a teacher last edited a quiz is the staff's concern).
  */
-export const studentPanelKeys = ['author', 'chapter'] as const;
+export const studentPanelKeys = ['owner', 'chapter'] as const;
 
 /**
  * The `listQuizzes` query for the URL state. A student's request never carries the teacher-only filters (scope,
@@ -70,10 +70,11 @@ export function listParams(
   // #409 (as chapters, #391): never more than the API accepts; the listing tells the user when the text was shortened.
   const search = shortenQuery(values.q, MAX_SEARCH_TEXT).text;
   if (search) params.searchText = search;
-  if (values.author.length > 0) params.creatorId = [...values.author];
+  if (values.owner.length > 0) params.ownerId = [...values.owner];
   if (values.chapter.length > 0) params.chapterId = [...values.chapter];
   // Vše / Moje / Moje koncepty is the teacher's (#57); Stav and the dates are for whoever sees drafts, an admin too (R49).
-  if (viewer.isTeacher && values.scope !== 'all' && viewer.userId) params.ownerId = viewer.userId;
+  if (viewer.isTeacher && values.scope !== 'all' && viewer.userId && values.owner.length === 0)
+    params.ownerId = [viewer.userId];
   if (viewer.isTeacher || viewer.isAdmin) {
     const range = toUtcDayRange(values.from, values.to, timeZone);
     if (range.from) params.updatedFrom = range.from;

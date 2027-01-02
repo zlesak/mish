@@ -48,6 +48,8 @@
     "chapter": "⟦Káápíťóólá: {name}⟧",
     "quiz": "⟦Kvííž: {name}⟧",
     "updated": "⟦Žměěňěňóó {when}⟧",
+    "owner": "⟦Vláášťňík: {name}⟧",
+    "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
     "readChapter": "⟦Čííšť⟧",
     "openQuiz": "⟦ÓÓťěvřííť⟧"
   },

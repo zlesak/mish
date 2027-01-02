@@ -30,7 +30,7 @@ const RunningTime = lazy<ComponentType<{ remainingSeconds: number; answeredAt: n
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** The quiz as the detail uses it: a student gets the summary, a teacher or admin the quiz with its findings (`issues`). */
-type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[]; ownerName?: string | null };
+type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[] };
 
 /** `/quizzes/:quizId`: the quiz before it is started, and its management for the owner (#26, #58, boards KvizDetail). */
 export function QuizDetail(props: PageProps) {
@@ -192,9 +192,15 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   <dt>{t('detail.params.showCorrect')}</dt>
                   <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
                 </div>
-                {staff && quiz.creatorName ? (
+                {staff && quiz.ownerId && quiz.ownerName !== undefined ? (
                   <div>
-                    <dt>{t('detail.params.author')}</dt>
+                    <dt>{t('detail.params.owner')}</dt>
+                    <dd>{quiz.ownerName ?? t('detail.params.unknownOwner')}</dd>
+                  </div>
+                ) : null}
+                {staff && quiz.creatorName && quiz.creatorId !== quiz.ownerId ? (
+                  <div>
+                    <dt>{t('detail.params.creator')}</dt>
                     <dd>{quiz.creatorName}</dd>
                   </div>
                 ) : null}

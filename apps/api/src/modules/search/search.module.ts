@@ -6,6 +6,7 @@ import { SearchConsumer } from './search.consumer';
 import { SearchController } from './search.controller';
 import { SearchIndexModule } from './search-index.module';
 import { SnippetService } from './snippets.service';
+import { UsersModule } from '../users';
 
 /**
  * The `search` module (#24, ADR 0005 R26): its own projection of chapter text from the outbox (SearchConsumer),
@@ -13,7 +14,7 @@ import { SnippetService } from './snippets.service';
  * ChapterTextSearch for listChapters?searchText. Depends on `chapters` (ChaptersPublicApi), never the other way.
  */
 @Module({
-  imports: [ChaptersModule, OperationsModule, SearchIndexModule],
+  imports: [ChaptersModule, OperationsModule, SearchIndexModule, UsersModule],
   controllers: [SearchController],
   providers: [SearchConsumer, ReindexService, SnippetService],
 })

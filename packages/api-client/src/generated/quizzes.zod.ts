@@ -47,7 +47,11 @@ export const listQuizzesQueryCreatorIdTwoMax = 20;
 
 export const listQuizzesQueryCreatorNameMax = 200;
 
-export const listQuizzesQueryOwnerIdMax = 255;
+export const listQuizzesQueryOwnerIdOneMax = 255;
+
+export const listQuizzesQueryOwnerIdTwoItemMax = 255;
+
+export const listQuizzesQueryOwnerIdTwoMax = 20;
 
 export const listQuizzesQueryChapterIdOneMax = 64;
 
@@ -81,7 +85,7 @@ export const ListQuizzesQueryParams = zod.object({
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listQuizzesQuerySortByDefault)
     .describe(
-      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\nPodle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizzesQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
@@ -105,13 +109,15 @@ export const ListQuizzesQueryParams = zod.object({
     ])
     .optional()
     .describe(
-      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.\n',
     ),
   creatorName: zod
     .string()
     .max(listQuizzesQueryCreatorNameMax)
     .optional()
-    .describe('Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). Jen učitel a správce, student\ndostane `403 ROLE_REQUIRED`.\n',
+    ),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -139,10 +145,14 @@ export const ListQuizzesQueryParams = zod.object({
       'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
     ),
   ownerId: zod
-    .string()
-    .max(listQuizzesQueryOwnerIdMax)
+    .union([
+      zod.string().max(listQuizzesQueryOwnerIdOneMax),
+      zod.array(zod.string().max(listQuizzesQueryOwnerIdTwoItemMax)).max(listQuizzesQueryOwnerIdTwoMax),
+    ])
     .optional()
-    .describe('Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+    .describe(
+      'Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků\nopakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).\n',
+    ),
   chapterId: zod
     .union([
       zod
@@ -254,7 +264,9 @@ export const ListQuizzesResponse = zod
             creatorName: zod
               .string()
               .nullish()
-              .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+              .describe(
+                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+              ),
             created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
             updated: zod.iso
               .datetime({ offset: true })
@@ -280,6 +292,12 @@ export const ListQuizzesResponse = zod
                 .optional()
                 .describe(
                   'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+                ),
+              ownerName: zod
+                .string()
+                .nullish()
+                .describe(
+                  'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
                 ),
               ownerId: zod
                 .string()
@@ -1123,7 +1141,12 @@ export const CreateQuizResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -1147,6 +1170,12 @@ export const CreateQuizResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -1855,7 +1884,12 @@ export const GetQuizResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -1879,6 +1913,12 @@ export const GetQuizResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -1931,12 +1971,6 @@ export const GetQuizResponse = zod
   .describe('Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).')
   .and(
     zod.object({
-      ownerName: zod
-        .string()
-        .nullish()
-        .describe(
-          'Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,\nASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.\n',
-        ),
       questions: zod.array(
         zod
           .union([
@@ -3108,7 +3142,12 @@ export const UpdateQuizResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -3132,6 +3171,12 @@ export const UpdateQuizResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -3795,7 +3840,12 @@ export const GetQuizSummaryResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -3819,6 +3869,12 @@ export const GetQuizSummaryResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -4029,7 +4085,12 @@ export const GetQuizWithAnswersResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -4053,6 +4114,12 @@ export const GetQuizWithAnswersResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -4701,7 +4768,12 @@ export const PublishQuizResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -4725,6 +4797,12 @@ export const PublishQuizResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -4839,7 +4917,12 @@ export const UnpublishQuizResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -4863,6 +4946,12 @@ export const UnpublishQuizResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()
@@ -4987,7 +5076,12 @@ export const ChangeQuizOwnerResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -5011,6 +5105,12 @@ export const ChangeQuizOwnerResponse = zod
         .optional()
         .describe(
           'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
+        ),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými\nuživateli.\n',
         ),
       ownerId: zod
         .string()

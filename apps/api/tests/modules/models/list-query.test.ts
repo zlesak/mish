@@ -18,9 +18,14 @@ const cases: readonly [string, Record<string, unknown>, boolean, object[]][] = [
   ['texts with nothing to search for', { name: ' ', searchText: '', creatorName: ' ' }, true, []],
   [
     'state before authors, then the owner',
-    { state: 'draft', creatorId: ['a'], creatorName: 'Šárka', ownerId: 'o' },
+    { state: 'draft', creatorId: ['a'], creatorName: 'Šárka', ownerId: ['o'] },
     true,
-    [{ state: 'draft' }, { creatorId: { $in: ['a'] } }, { creatorNameKey: { $regex: 'sarka' } }, { ownerId: 'o' }],
+    [
+      { state: 'draft' },
+      { creatorId: { $in: ['a'] } },
+      { creatorNameKey: { $regex: 'sarka' } },
+      { ownerId: { $in: ['o'] } },
+    ],
   ],
   [
     'dates',

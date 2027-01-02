@@ -46,7 +46,7 @@ function fieldConditions(query: ListQuery, namedModelIds: readonly string[] | un
   if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
   const creatorName = normalizeSearchText(query.creatorName ?? '');
   if (creatorName) and.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
-  if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
+  if (query.ownerId !== undefined) and.push({ ownerId: { $in: query.ownerId } });
   if (query.state !== undefined) and.push({ state: query.state });
   if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
   // CH-039 (PV-8): the stored projection; the caller's filter is then chapter.list-issues' alone (the controller).

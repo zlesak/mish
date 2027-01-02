@@ -29,7 +29,7 @@ export function useListing<S extends FilterSchema, V extends string = never>(
 ) {
   const [params, setParams] = useSearchParams();
   const filters = useFilterState(schema, [params, setParams]);
-  const { q, page } = filters.values as { q: string; page: string };
+  const { q, page, owner } = filters.values as { q: string; page: string; owner?: readonly string[] };
   const update = (patch: Partial<FilterValues<S>>, typing = false) =>
     filters.update({ ...patch, page: '' }, { typing });
 
@@ -47,9 +47,14 @@ export function useListing<S extends FilterSchema, V extends string = never>(
       setParams(writeFilters(schema, { scope: remembered } as Partial<FilterValues<S>>, params), { replace: true });
   }, [enabled, rememberedScope, schema, params, setParams]);
 
+  // A chosen owner says whose items are shown: the switch and its chip must not say "mine" beside it.
+  const everyone = schema.scope?.kind === 'enum' ? schema.scope.defaultValue : undefined;
+  const values =
+    owner?.length && everyone ? ({ ...filters.values, scope: everyone } as FilterValues<S>) : filters.values;
   const setScope = (value: string) => {
     scope?.rememberScope(storage(), value as V);
-    update({ scope: value } as Partial<FilterValues<S>>);
+    const dropOwner = owner?.length && value !== everyone ? { owner: [] } : {};
+    update({ scope: value, ...dropOwner } as unknown as Partial<FilterValues<S>>);
   };
   const pageHref = (n: number) => {
     const next = writeFilters(schema, { page: n > 1 ? String(n) : '' } as Partial<FilterValues<S>>, params).toString();
@@ -59,7 +64,7 @@ export function useListing<S extends FilterSchema, V extends string = never>(
   const shortenedText = useSearchShortenedText();
   const searchNotice = shortenQuery(q, MAX_SEARCH_TEXT).shortened ? shortenedText(MAX_SEARCH_TEXT) : null;
 
-  return { filters, values: filters.values, update, setScope, page: pageOf({ page }), pageHref, searchNotice };
+  return { filters, values, update, setScope, page: pageOf({ page }), pageHref, searchNotice };
 }
 
 /**
