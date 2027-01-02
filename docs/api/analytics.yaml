@@ -498,6 +498,16 @@ paths:
                   quizzes: { published: 25, drafts: 4 }
                   courses: { published: 6, drafts: 1 }
                 months:
+                  - { month: '2026-02', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-03', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-04', lastRequestPeople: 10, quizStudents: 60 }
+                  - { month: '2026-05', lastRequestPeople: 10, quizStudents: 90 }
+                  - { month: '2026-06', lastRequestPeople: 20, quizStudents: 110 }
+                  - { month: '2026-07', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-08', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-09', lastRequestPeople: 10, quizStudents: 40 }
+                  - { month: '2026-10', lastRequestPeople: 20, quizStudents: 130 }
+                  - { month: '2026-11', lastRequestPeople: 20, quizStudents: 140 }
                   - { month: '2026-12', lastRequestPeople: 30, quizStudents: 120 }
                   - { month: '2027-01', lastRequestPeople: 240, quizStudents: null }
                 attempts: 930
