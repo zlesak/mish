@@ -830,7 +830,7 @@ fieldset.card {
   /* Beside the numbers on two short lines, so they keep their room also at 320px. */
   .attemptActions > .trialMark {
     max-inline-size: 7rem;
-    border-radius: var(--mish-radius-control);
+    border-radius: var(--mish-radius-sm);
   }
 }
 
