@@ -172,9 +172,17 @@ VM. Na VM (M4) platí:
 
 `MONGO_*_PASSWORD`, `KEYCLOAK_DB_PASSWORD` a `KEYCLOAK_ADMIN_PASSWORD` se uplatní **jen při prvním startu s prázdným
 svazkem**. Změna jen v env souboru by po nasazení nechala databázi se starým heslem a aplikace by se nepřipojila.
-Pořadí: záloha, změnit heslo v běžící službě, totéž zapsat do env souboru a hned nasadit aktuální verzi
-(`infra/deploy/deploy.sh <verze>`). Hesla zadávejte na výzvu, ne v příkazu. **Tento postup zatím nikdo na stacku
-nevyzkoušel**; poprvé mimo provoz.
+**Naplánujte to jako odstávku** a zatím to berte jako nevyzkoušené (nikdo to na stacku nezkusil, poprvé mimo provoz):
+
+1. záloha;
+2. na VM nejdřív zapsat nové hodnoty do `sops staging.env.sops` (jinak je další rozšifrování přepíše starými);
+3. změnit hesla v běžících službách (příkazy níže, hesla zadávat na výzvu);
+4. rozšifrovat do `infra/staging.env` (lokálně soubor rovnou upravit) a nasadit aktuální verzi,
+   `infra/deploy/deploy.sh <verze>`.
+
+Nasazení vytvoří znovu služby, kterým se změnilo prostředí (Mongo, PostgreSQL, Keycloak, app), takže po tu dobu
+systém neběží. Po změně hesla roota je `mongo` až do nasazení `unhealthy` (healthcheck má ještě staré). Heslo správce
+Keycloaku se v env souboru jen eviduje, do běžícího stacku se z něj nepřenáší.
 
 ```bash
 # Mongo (MONGO_APP_PASSWORD; jen hex, jde do URL). Root obdobně: getSiblingDB("admin") a MONGO_INITDB_ROOT_USERNAME

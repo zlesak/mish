@@ -11,18 +11,24 @@ Přebíráte-li projekt, začněte [předávacím seznamem](../handover.md); vý
 | Co mám pravidelně dělat | [maintenance.md](maintenance.md) |
 | Nasadit vydání, vrátit ho, dokončit přerušené nasazení | [deploy.md](deploy.md) |
 | Zálohovat, obnovit celý stack nebo jeden modul, tajemství a klíče na VM | [backup-restore.md](backup-restore.md) |
-| Spustit infrastrukturu lokálně, porty, uživatelé, realm, certifikát, hlavičky, antivirus | [local-stack.md](local-stack.md) |
+| Spustit infrastrukturu lokálně, porty, testovací uživatelé a realm, hlavičky, antivirus | [local-stack.md](local-stack.md) |
+| Nahrát certifikát na staging nebo VM | [maintenance.md](maintenance.md#nahrání-certifikátu) |
 | Uživatel nadiktoval „Kód pro správce“ | [deploy.md](deploy.md#hledání-chyby-podle-kódu) |
 | Aplikace nenaběhne po migraci (zámek) | [deploy.md](deploy.md#zámek-migrací) |
 | Databáze neodpovídá | [deploy.md](deploy.md#výpadek-databáze) |
 | Nahrání nebo import zůstal „zpracovává se“ | [deploy.md](deploy.md#nedokončené-operace-522) |
 | Antivirus spadl | [deploy.md](deploy.md#clamd-se-po-pádu-sám-obnoví-304) |
-| Zamčený účet po chybných heslech | [local-stack.md](local-stack.md#ochrana-proti-hrubé-síle) |
+| Přidat uživatele, dát nebo odebrat roli učitele a správce, odemknout účet | [accounts.md](accounts.md) |
 | Analytika učení: zapnutí, klíč, retence, export, výmaz | [analytics.md](analytics.md) |
 | CI, štítek `full-ci`, noční běhy, issue „CI na main červené“ | [ci.md](ci.md) |
 | E2E testy a jednorázový stack | [e2e.md](e2e.md) |
 | Snímky obrazovek v návodech | [guide-screenshots.md](guide-screenshots.md) |
 | Zranitelnost nahlášená zvenku | [SECURITY.md](../../SECURITY.md) |
+
+## Pozor na mazání
+
+`docker compose … down -v` (i `compose.sh … down -v`) a `e2e/scripts/stack.sh down` **smažou všechna data** stacku
+včetně účtů a certifikátu. Na stacku v provozu je nikdy nepouštějte; obyčejné `down` svazky ponechá.
 
 ## První tři příkazy při potížích
 

@@ -20,7 +20,7 @@ staging-like stacku). Nasazení a údržbu neplánujte do zkouškového období 
 | Zranitelné závislosti | [audit-nightly.yml](../../.github/workflows/audit-nightly.yml) vede jedno issue | `gh issue list --label security`; GitHub → Security (Dependabot, CodeQL, secret scanning, neveřejná hlášení) | nic otevřeného, nebo u každé položky je rozhodnutí | 10 min |
 | Týdenní běhy (pondělí) | nové CVE v image a obnova se posunutými image | Actions → **E2E**, **Security scan**, **Backup and restore** | tři zelené běhy z tohoto týdne | 5 min |
 | Aktualizace závislostí | viz níže | PR s aktualizacemi | PR se zelenými kontrolami sloučené | 30–60 min |
-| Logy (na serveru) | tiché chyby | `compose.sh logs --since 168h app \| grep -E 'dead-letter\|operation-cleanup-failed\|"log.level":"(error\|fatal)"'` | nic, nebo vysvětlené ([deploy.md](deploy.md#nedokončené-operace-522), [analytics.md](analytics.md#co-sledovat)) | 10 min |
+| Logy (na serveru) | tiché chyby | [příkaz](#příkazy-na-serveru); log aplikace se ztratí, když nasazení vytvoří kontejner znovu, takže i před nasazením | nic, nebo vysvětlené ([deploy.md](deploy.md#nedokončené-operace-522), [analytics.md](analytics.md#co-sledovat)) | 10 min |
 
 ### Aktualizace závislostí
 
@@ -36,10 +36,39 @@ nikdo verze sám neposouvá. Dependabot alerty hlásí jen zranitelnosti. Do té
 |---|---|---|---|---|
 | Disk | modely v GridFS, zálohy, stará vydání, image a logy nikdo sám nemaže | `df -h`; `docker system df -v`; `du -sh <adresář záloh>` | zaplněno pod ~80 %; `logs app` bez `models.previous_trees` ([deploy.md](deploy.md#starší-stromy-souborů-modelů-mod-026028-r89)) | 15 min |
 | Staré zálohy | doba uchování (návrh #93: denní 14 dní, týdenní 8 týdnů, měsíční 12 měsíců) zatím není automatická | ruční smazání adresářů | zůstává jen to, co odpovídá dohodnuté době | 10 min |
-| Certifikát | vypršení zastaví všechny | `compose.sh exec -T nginx cat /etc/nginx/ssl/fullchain.pem \| openssl x509 -noout -enddate`; nahrání nového [local-stack.md](local-stack.md#porty-a-adresy) | zbývá víc než 30 dní (self-signed z `cert-init` platí 825 dní a sám se neobnoví) | 5 min |
-| Antivirové signatury | `freshclam` v kontejneru je stahuje sám | `compose.sh exec clamd clamdscan --version` | datum databáze je nejvýš několik dní staré | 2 min |
-| Retenční úlohy | běží samy (TTL indexy a fronta), ověřit, že běží | `compose.sh logs app \| grep -E 'models-previous-trees\|analytics-rollup'` | `models-previous-trees` přibývá denně, bez chyb; přehled dob v [events.md](../events.md) a [analytics.md](analytics.md#kde-data-leží) | 5 min |
+| Certifikát | vypršení zastaví všechny | [příkaz](#příkazy-na-serveru), nový se nahrává [takto](#nahrání-certifikátu) | zbývá víc než 30 dní (self-signed z `cert-init` platí 825 dní a sám se neobnoví) | 5 min |
+| Antivirové signatury | `freshclam` v kontejneru je stahuje sám | [příkaz](#příkazy-na-serveru) | datum databáze je nejvýš několik dní staré | 2 min |
+| Retenční úlohy | běží samy (TTL indexy a fronta), ověřit, že běží | [příkaz](#příkazy-na-serveru) | `models-previous-trees` přibývá denně, bez chyb; přehled dob v [events.md](../events.md) a [analytics.md](analytics.md#kde-data-leží) | 5 min |
 | Aktualizace serveru (OS, Docker) | mimo repozitář | podle dohody s provozovatelem (#114) | služby po restartu `healthy`, `verify.sh` bez chyb | 30 min |
+
+### Příkazy na serveru
+
+Na staging-like stacku a na VM, z kořene repozitáře (vývojový stack: `docker compose -f infra/compose.yaml`).
+
+```bash
+# logy za týden (jen od posledního vytvoření kontejneru)
+infra/deploy/compose.sh logs --since 168h app | grep -E 'dead-letter|operation-cleanup-failed|"log.level":"(error|fatal)"'
+# do kdy platí certifikát
+infra/deploy/compose.sh exec -T nginx cat /etc/nginx/ssl/fullchain.pem | openssl x509 -noout -enddate
+# datum antivirových signatur
+infra/deploy/compose.sh exec clamd clamdscan --version
+# retenční úlohy
+infra/deploy/compose.sh logs app | grep -E 'models-previous-trees|analytics-rollup'
+```
+
+### Nahrání certifikátu
+
+Certifikát je ve svazku `gateway-certs` jako `fullchain.pem` (celý řetězec) a `privkey.pem`; nginx ho má jen ke čtení,
+proto se kopíruje jednorázovým kontejnerem služby `cert-init`. V `certs/` mějte oba nové soubory (mimo repozitář,
+cestu upravte) a po nahrání je smažte. **Na stacku zatím nevyzkoušeno.**
+
+```bash
+infra/deploy/compose.sh run --rm -T --no-deps -v /cesta/k/certs:/in:ro --entrypoint sh cert-init -c \
+  'cp /in/fullchain.pem /in/privkey.pem /certs/ && chown 101:101 /certs/*.pem && chmod 400 /certs/privkey.pem'
+infra/deploy/compose.sh up -d --force-recreate nginx
+```
+
+Pak zkontrolujte datum platnosti (příkaz výše) a `infra/deploy/verify.sh <verze>`.
 
 ## Čtvrtletně
 
@@ -59,11 +88,28 @@ digest). Vždy: **nejdřív záloha**, jeden image na PR se štítkem `full-ci`,
 
 | Image | Při upgradu | Dá se vrátit? |
 |---|---|---|
-| Keycloak | tag i digest; přečíst poznámky k upgradu; při startu sám převede databázi | **Ne.** Starší verze převedenou databázi nepodporuje; zpět jen obnovou zálohy udělané před upgradem |
-| PostgreSQL | oprava (17.x): jen tag. Nová hlavní verze nepřečte staré datové soubory: obnova dumpu do prázdného svazku | po hlavní verzi jen ze zálohy |
+| Keycloak | tag i digest; přečíst poznámky k upgradu; při startu sám převede databázi | **Ne.** Starší verze převedenou databázi nepodporuje; zpět jen ze zálohy udělané před upgradem ([pozor](#návrat-ze-zálohy)) |
+| PostgreSQL | oprava (17.x): jen tag. Nová hlavní verze nepřečte staré datové soubory: dump, prázdný svazek `keycloak-db-data` a ruční `pg_restore` ([níže](#návrat-ze-zálohy), nevyzkoušeno) | po hlavní verzi jen ze zálohy |
 | MongoDB | oprava: jen tag. Hlavní verze po jedné, s `featureCompatibilityVersion` podle dokumentace MongoDB | po zvýšení `featureCompatibilityVersion` počítejte jen se zálohou |
 | clamav-debian | tag; zkontrolovat [`supervise.sh`](../../infra/clamd/supervise.sh) (`tools/ci/tests/clamd-recovery.test.ts`) | ano |
 | nginx | tag; `smoke.sh` ověří hlavičky a limity | ano |
+
+#### Návrat ze zálohy
+
+[`restore.sh`](backup-restore.md#obnova-celého-stacku) obnovuje **obě databáze najednou do prázdných svazků**. Kvůli
+Keycloaku tím přijdete i o všechno, co od zálohy přibylo v MongoDB (kapitoly, modely, výsledky). **Svazek `mongo-data`
+nikdy nemažte bez ověřené zálohy.** Vrátit jen databázi Keycloaku jde jen ručně; **tento postup nikdo nevyzkoušel**.
+Účty a hesla vzniklé po záloze se ztratí. Nejdřív vraťte starý tag image v `infra/compose.yaml`, pak:
+
+```bash
+infra/deploy/compose.sh stop keycloak
+infra/deploy/compose.sh up -d --wait keycloak-db
+infra/deploy/compose.sh exec -T keycloak-db psql -U keycloak -d postgres \
+  -c 'DROP DATABASE keycloak' -c 'CREATE DATABASE keycloak'
+age -d -i <soukromý klíč> <záloha>/keycloak-db.pgdump.age |
+  infra/deploy/compose.sh exec -T keycloak-db pg_restore -U keycloak -d keycloak --no-owner --single-transaction
+infra/deploy/deploy.sh <verze>
+```
 
 Po upgradu Keycloaku, Monga a Postgresu musí projít `infra/backup/test/backup-restore-test.sh` (CI **Backup and
 restore**). `rollback.sh` vrací jen app a frontend, **ne** tyto image ani migrace.
@@ -74,7 +120,7 @@ restore**). `rollback.sh` vrací jen app a frontend, **ne** tyto image ani migra
 |---|---|---|---|---|
 | Zkouška obnovy na čisté prostředí | záloha bez vyzkoušené obnovy je jen předpoklad | [backup-restore.md](backup-restore.md#obnova-celého-stacku); změřit čas | počty sedí s manifestem, přihlášení funguje, čas pod RTO 4 h; výsledek zapsaný v issue | 2–4 h |
 | Revize rizik | [politika](../risks.md#politika-řízení-rizik) | [risks.md](../risks.md), PR | každý řádek má nové datum revize | 1 h |
-| Nácvik návratu vydání | [rollback](deploy.md#rollback) | `infra/deploy/rollback.sh` mimo provoz | `verify.sh` bez chyb | 30 min |
+| Nácvik návratu vydání | [rollback](deploy.md#rollback) | mimo provoz: zapsat si nasazenou verzi (`infra/.deploy/release.env`), `infra/deploy/rollback.sh`, pak `infra/deploy/deploy.sh <zapsaná verze>` | `verify.sh <zapsaná verze>` bez chyb a běží zase aktuální vydání | 30 min |
 
 ## Ročně nebo při události
 
@@ -83,6 +129,6 @@ restore**). `rollback.sh` vrací jen app a frontend, **ne** tyto image ani migra
 | Node | Node 24 je podporovaný do dubna 2028; přejít **nejpozději do 30. 10. 2027** ([ADR 0004, R2](../adr/0004-nastroje-platformy-v1.md#r2--běhové-prostředí-node-24-lts)) | nové ADR; `.nvmrc`, `engines`, oba Dockerfile |
 | Konec podpory ostatních (MongoDB, PostgreSQL, Keycloak, nginx, React, NestJS) | data v repozitáři nejsou | ročně ověřit na stránkách dodavatelů (nebo endoflife.date) proti verzím v `infra/compose.yaml` a `package.json` |
 | Spouštěče ADR | ročně | oddíly „Kdy rozhodnutí otevřít znovu“ v [ADR](../adr/README.md) |
-| Rotace hesel a klíčů | odchod správce nebo podezření na únik | [hesla](backup-restore.md#tajemství-na-vm-sops--age); `ANALYTICS_LEARNER_KEY` jen při úniku ([analytics.md](analytics.md#klíč-pseudonymu-analytics_learner_key)); `GROUP_CODE_KEY` zneplatní vydané kódy skupin ([deploy.md](deploy.md#na-vm-m4-114)) |
-| Klíč záloh (age) | odchod správce | přidat a odebrat veřejný klíč v `/etc/mish/backup-recipients.txt`; **staré zálohy dál otevře jen starý soukromý klíč**, ten neničit, dokud zálohy existují |
+| Rotace hesel a klíčů | odchod správce nebo podezření na únik | [hesla](backup-restore.md#rotace-hesel-databází-a-správce-keycloaku); `ANALYTICS_LEARNER_KEY` jen při úniku ([analytics.md](analytics.md#klíč-pseudonymu-analytics_learner_key)); `GROUP_CODE_KEY` zneplatní vydané kódy skupin ([deploy.md](deploy.md#na-vm-m4-114)) |
+| Klíče správce (age, sops) | odchod správce | odebrat jeho veřejný klíč z `/etc/mish/backup-recipients.txt` a `.sops.yaml` (`sops updatekeys`); **starým klíčem dál otevře dřívější zálohy a dřívější verze `staging.env.sops` z historie**, proto vyměnit i hesla a klíče v souboru. Soukromý klíč potřebný ke starým zálohám neničit, dokud zálohy existují |
 | Vydání | po sloučení změn | release-please otevře PR; postup [deploy.md](deploy.md#na-vm-m4-114) |

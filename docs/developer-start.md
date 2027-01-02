@@ -50,18 +50,24 @@ Jeden soubor testů: `cd packages/quiz-core && pnpm exec vitest run tests/valida
 
 ### Mikrofrontend (remote)
 
-Nejdřív zvažte, zda stránka nepatří do některého ze stávajících. Vzor je `apps/courses`. Místa, kde je seznam remotů:
+Nejdřív zvažte, zda stránka nepatří do některého ze stávajících. Vzor je `apps/courses`.
 
-1. `apps/<jméno>/` (`package.json`, `rsbuild.config.ts` se jménem remotu, `tsconfig.json`, `vitest.config.ts`,
-   `src/App.tsx`, `tests/`);
+1. `apps/<jméno>/`: `package.json`, `rsbuild.config.ts` (jméno remotu na dvou místech), `tsconfig.json`,
+   `vitest.config.ts`, `src/App.tsx`, `src/index.ts`, `src/env.d.ts`, `tests/`;
 2. `tools/mf-config/index.js` → `remoteNames`;
-3. `apps/shell/src/remotes.ts`, `apps/shell/src/remote-modules.d.ts` a pořadí navigace v
-   `apps/shell/src/layout/ShellPage.tsx`;
-4. `docs/api/rum.yaml` (seznam remotů v hlášeních z prohlížeče), pak `pnpm --filter @mish/api-client generate`;
-5. `.github/workflows/mf-checks.yml` (cesty), `tools/guards/package.json` (závislost), `e2e/lib/route-list.ts`.
+3. v `apps/shell`: `src/remotes.ts`, `src/remote-modules.d.ts`, `src/RemoteRoute.tsx` (`lazyRemotes`),
+   `src/layout/ShellPage.tsx` (popisek a pořadí v navigaci), `src/layout/PhoneMenu.tsx` (ikona) a alias
+   `<jméno>/App` v `vitest.config.ts`;
+4. texty `nav.<jméno>` v `packages/i18n/locales/{cs,en}/shell.json` a texty remotu ve vlastním jmenném prostoru
+   (doslovný text v JSX lint odmítne);
+5. `docs/api/rum.yaml` (seznam remotů v hlášeních z prohlížeče);
+6. `tools/guards/package.json` (závislost), `.github/workflows/mf-checks.yml` (cesty); až má stránky v `src/routes.ts`,
+   i `e2e/lib/route-list.ts`;
+7. `pnpm install` (nový balíček v lockfile), `pnpm --filter @mish/i18n generate:pseudo`,
+   `pnpm --filter @mish/api-client generate`.
 
-Shodu hlídají `tools/guards/tests/mf-singletons.test.ts`, `apps/shell/tests/App.test.tsx` a
-`tools/ci/tests/rum-contract.test.ts`; sdílené singletony popisují [konvence balíčků](../packages/README.md#konvence).
+Ověření: `pnpm build:release` (hlásí remoty, které zkontroloval), `pnpm turbo run lint typecheck test --filter=@mish/shell`
+a testy `tools/guards` a `tools/ci`; sdílené singletony popisují [konvence balíčků](../packages/README.md#konvence).
 
 ### Text
 

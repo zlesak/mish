@@ -22,14 +22,16 @@ Položky označené „zatím není“ vzniknou s nasazením (#114).
 | Server (VM) a účet nasazení | SSH, sudo, `/etc/mish/` | zatím není |
 | DNS doména a TLS certifikát | registrátor nebo univerzitní IT, obnova certifikátu | zatím není |
 | Registr image (GHCR) | token pro stažení na VM | zatím není |
-| Keycloak | správcovský účet, produkční realm | zatím jen testovací realm |
+| Keycloak | správcovský účet, produkční realm, [účty a role](runbooks/accounts.md) | zatím jen testovací realm |
 | Hesla databází a `staging.env` | `MONGO_ROOT_PASSWORD`, `MONGO_APP_PASSWORD`, `KEYCLOAK_DB_PASSWORD` | jen hodnoty na jedno použití |
-| Klíče aplikace | `ANALYTICS_LEARNER_KEY`, `GROUP_CODE_KEY` (ztráta = nové kódy a pseudonymy) | generují se s prostředím |
+| Klíče aplikace | `ANALYTICS_LEARNER_KEY` (vygeneruje `infra/deploy/ensure-keys.sh`), `GROUP_CODE_KEY` (nevygeneruje ho nic: ručně `openssl rand -hex 32` do env souboru místo hodnoty ze šablony); ztráta = nové pseudonymy a kódy | vzniknou s prostředím |
 | Klíče záloh (age) a sops | soukromé klíče mimo server | zatím nejsou |
 | Zálohy | kde leží a kopie mimo server | zatím nejsou |
 | Podklady snímků návodů | složka modelů pro `MISH_DOCS_ASSETS`, **není v repozitáři** ([postup](runbooks/guide-screenshots.md)) | má ji autor |
 | Starý systém | `zlesak/mishappfrontend`, jen pro dohledání pravidel | existuje |
 | Lidé a dohody | IT oddělení a pověřenec (#110), fakulty kvůli logům a licencím modelů (#107) | otevřené body |
+
+Při odchodu správce nestačí odebrat klíče: viz [plán údržby](runbooks/maintenance.md#ročně-nebo-při-události).
 
 ## Druhý správce si jednou ručně vyzkouší
 
@@ -37,9 +39,10 @@ Vše jde na lokálním staging-like stacku, bez serveru. Zapište datum a co v d
 
 - [ ] `pnpm install`, `pnpm build:release` ([úvod](developer-start.md#první-spuštění))
 - [ ] Sestavení image, nasazení se seed daty a přihlášení jako učitel a student ([deploy.md](runbooks/deploy.md#první-spuštění))
-- [ ] Nasazení druhého vydání a `rollback.sh`
+- [ ] Nasazení druhého vydání, `rollback.sh` a zpět nasazení aktuálního vydání s `verify.sh`
 - [ ] Vlastní klíč age, záloha, smazání dat a **obnova** se změřeným časem ([backup-restore.md](runbooks/backup-restore.md))
-- [ ] Přihlášení do Keycloaku přes `kcadm.sh` a odemčení účtu ([local-stack.md](runbooks/local-stack.md#ochrana-proti-hrubé-síle))
+- [ ] Nový uživatel, role učitele a odemčení účtu přes `kcadm.sh` ([accounts.md](runbooks/accounts.md))
+- [ ] Nahrání certifikátu ([postup](runbooks/maintenance.md#nahrání-certifikátu))
 - [ ] Nalezení požadavku v logu podle kódu pro správce ([deploy.md](runbooks/deploy.md#hledání-chyby-podle-kódu))
 - [ ] Malá změna přes pull request až po sloučení ([CONTRIBUTING](../CONTRIBUTING.md))
 
