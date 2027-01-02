@@ -363,7 +363,8 @@ export const listQuerySchema = z.object({
   updatedFrom: z.iso.datetime({ offset: true }).optional(),
   updatedTo: z.iso.datetime({ offset: true }).optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
+  /** The current owner; several = any of them (SRC-021). */
+  ownerId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   inUse: z.enum(['true', 'false']).optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;

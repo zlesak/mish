@@ -66,7 +66,7 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
             label: m.name?.trim() || t('common.unnamed'),
             picture: <ModelThumb modelId={m.id} pictureId={m.pictureId} />,
             // Who uploaded it and when. The listing names no count of areas.
-            meta: [m.creatorName, m.created ? format.date(m.created) : ''].filter(Boolean).join(' · '),
+            meta: [m.ownerName, m.created ? format.date(m.created) : ''].filter(Boolean).join(' · '),
           },
         ]
       : [],

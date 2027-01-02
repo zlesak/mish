@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry <b>Autor</b> a <b>Kapitola</b>. Učitelé a správci mají mezi filtry navíc <b>Stav</b> (publikované, koncepty), <b>Upraveno od</b> a <b>Upraveno do</b>; učitel má nad výpisem ještě přepínač <b>Vše</b>, <b>Moje</b>, <b>Moje koncepty</b>. Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek. Rozepsaný kvíz je tam označený a vede z něj <b>Pokračovat v kvízu</b>. Student pod seznamem čte, že odevzdané pokusy i s odpověďmi vidí vyučující, kterému kvíz patří, a správce a že žádný pokus nenahrazuje jiný.",
+            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry <b>Vlastník</b> a <b>Kapitola</b>; u každého kvízu je jméno toho, kdo ho spravuje (<b>Vlastník</b>). Učitelé a správci mají mezi filtry navíc <b>Stav</b> (publikované, koncepty), <b>Upraveno od</b> a <b>Upraveno do</b>; učitel má nad výpisem ještě přepínač <b>Vše</b>, <b>Moje</b>, <b>Moje koncepty</b>. Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek. Rozepsaný kvíz je tam označený a vede z něj <b>Pokračovat v kvízu</b>. Student pod seznamem čte, že odevzdané pokusy i s odpověďmi vidí vyučující, kterému kvíz patří, a správce a že žádný pokus nenahrazuje jiný.",
             "meta": {},
             "items": []
           }
@@ -166,7 +166,7 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Nad polem může být nápověda od učitele, například v jaké jednotce nebo jakým jazykem odpovědět. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud autor nepožaduje přesnou shodu.",
+            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Nad polem může být nápověda od učitele, například v jaké jednotce nebo jakým jazykem odpovědět. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud vyučující nepožaduje přesnou shodu.",
             "meta": {},
             "items": []
           },
@@ -354,12 +354,12 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, jinak <i>Splněno</i>; pod hranicí pro splnění vždy <i>Nesplněno</i>, i kdyby to bylo 92 % při hranici 95 %), hranici pro splnění, počet správných odpovědí a u každé otázky, jestli byla správně, špatně, nebo nezodpovězena. U otázek s výběrem vidíte všechny možnosti a u té, kterou jste zvolili, je napsáno <i>Odpověď</i>; u otázky, která nevyšla, vede odkaz do kapitoly. Pod skóre čtete, co z pokusu vidí vyučující. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil (pak výsledek také upozorní, že se vaše otevřená odpověď lišila jen diakritikou); jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, jinak <i>Splněno</i>; pod hranicí pro splnění vždy <i>Nesplněno</i>, i kdyby to bylo 92 % při hranici 95 %), hranici pro splnění, počet správných odpovědí a u každé otázky, jestli byla správně, špatně, nebo nezodpovězena. U otázek s výběrem vidíte všechny možnosti a u té, kterou jste zvolili, je napsáno <i>Odpověď</i>; u otázky, která nevyšla, vede odkaz do kapitoly. Pod skóre čtete, co z pokusu vidí vyučující. Správné odpovědi uvidíte jen tehdy, když to vyučující u kvízu povolil (pak výsledek také upozorní, že se vaše otevřená odpověď lišila jen diakritikou); jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Výsledek si kdykoli znovu otevřete z <b>Účet → Moje výsledky</b> nebo z detailu kvízu (<b>Zobrazit výsledek</b>). Zůstane čitelný, i když autor kvíz později smaže. Dokud jde kvíz znovu spustit, je v souhrnu vašeho výsledku tlačítko <b>Zkusit znovu</b>. Chybí, když jste využili všechny pokusy (detail kvízu ukáže, kolik), když autor kvíz zrušil z publikování nebo smazal a když už nějaký pokus píšete; ten dokončíte z detailu kvízu (<b>Pokračovat v kvízu</b>).",
+            "content": "Výsledek si kdykoli znovu otevřete z <b>Účet → Moje výsledky</b> nebo z detailu kvízu (<b>Zobrazit výsledek</b>). Zůstane čitelný, i když vyučující kvíz později smaže. Dokud jde kvíz znovu spustit, je v souhrnu vašeho výsledku tlačítko <b>Zkusit znovu</b>. Chybí, když jste využili všechny pokusy (detail kvízu ukáže, kolik), když vyučující kvíz zrušil z publikování nebo smazal a když už nějaký pokus píšete; ten dokončíte z detailu kvízu (<b>Pokračovat v kvízu</b>).",
             "meta": {},
             "items": []
           }
@@ -384,7 +384,7 @@
       "id": "p25",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz, který autor zrušil z publikování, nejde nově spustit; kdo ho právě píše, ho dopíše. Učitelé a správci kvízy vyplňují stejně, aby viděli, co vidí studenti. Tlačítko <b>Zkusit znovu</b> ale u výsledku nemají, kvíz znovu spustí z jeho detailu."
+        "text": "Kvíz, který vyučující zrušil z publikování, nejde nově spustit; kdo ho právě píše, ho dopíše. Učitelé a správci kvízy vyplňují stejně, aby viděli, co vidí studenti. Tlačítko <b>Zkusit znovu</b> ale u výsledku nemají, kvíz znovu spustí z jeho detailu."
       }
     }
   ]

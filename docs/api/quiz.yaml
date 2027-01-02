@@ -106,6 +106,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
     post:
       tags: [quizzes]
       operationId: createQuiz
@@ -114,7 +116,7 @@ paths:
         Vyžaduje roli `teacher` (AUTH-012). Nový kvíz je koncept (`draft`); publikuje se `publishQuiz`.
         Server tělo normalizuje a ověří (`@mish/quiz-core`: QZ pravidla a limity R42, QZ-035). Chyba u otázky
         nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
-        (QZ-011). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
+        (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
         s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
         QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
         `QuizModelsChanged`.
@@ -187,7 +189,7 @@ paths:
       summary: Úprava kvízu
       description: |
         Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
-        (#80), validace jako u `createQuiz`. Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
+        (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
         zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
         `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
         přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
@@ -454,6 +456,11 @@ components:
         nebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor
         pro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.
 
+    ChosenId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{0,64}$'
+      description: Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).
+
     QuestionId:
       type: string
       pattern: '^[A-Za-z0-9_-]{1,64}$'
@@ -468,9 +475,8 @@ components:
           $ref: '#/components/schemas/ItemId'
         text:
           type: string
-          minLength: 1
           maxLength: 500
-          description: Text položky, prostý text (R42).
+          description: Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).
 
     QuickQuiz:
       description: Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).
@@ -487,6 +493,12 @@ components:
                 Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen
                 u kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,
                 správci u každého (QZ-047, QZ-050). Jinak pole chybí.
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+                uživateli.
             ownerId:
               type: [string, 'null']
               readOnly: true
@@ -551,12 +563,6 @@ components:
         - type: object
           required: [questions, issues]
           properties:
-            ownerName:
-              type: [string, 'null']
-              readOnly: true
-              description: |
-                Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
-                ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
             questions:
               type: array
               items:
@@ -587,7 +593,7 @@ components:
         Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž
         model není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),
         s `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz
-        jde publikovat i spustit.
+        model a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).
       items:
         $ref: './common.yaml#/components/schemas/ProblemFieldError'
 
@@ -608,6 +614,11 @@ components:
       description: |
         Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`
         s `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).
+
+        Koncept smí být rozepsaný (QZ-070): prázdný popis, žádná nebo nedokončená otázka (prázdné znění nebo text
+        položky, méně než dvě položky, žádná správná odpověď, nevybraný model, textura nebo oblast). Název, tvar
+        a limity platí vždy. `publishQuiz` a uložení publikovaného kvízu nedokončené odmítnou
+        `422 VALIDATION_FAILED`.
       required: [name, description, timeLimit, maxAttempts, showCorrectAnswers, questions]
       properties:
         name:
@@ -617,9 +628,8 @@ components:
           description: Název kvízu, nesmí být prázdný (QZ-001).
         description:
           type: string
-          minLength: 1
           maxLength: 2000
-          description: Popis kvízu, povinný (QZ-003, R42).
+          description: Popis kvízu (QZ-003, R42); prázdný jen v konceptu (QZ-070).
         chapterId:
           type: [string, 'null']
           description: Kapitola kvízu; pokud je vyplněná, musí existovat (QZ-004). `null` = kvíz bez kapitoly (Q11 A).
@@ -648,7 +658,6 @@ components:
             `pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.
         questions:
           type: array
-          minItems: 1
           maxItems: 100
           items:
             $ref: '#/components/schemas/QuestionWithKey'
@@ -694,9 +703,8 @@ components:
           $ref: '#/components/schemas/QuestionType'
         questionText:
           type: string
-          minLength: 1
           maxLength: 2000
-          description: Znění otázky, prostý text (QZ-008, R42).
+          description: Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).
         points:
           type: integer
           format: int32
@@ -715,7 +723,6 @@ components:
               const: SINGLE_CHOICE
             options:
               type: array
-              minItems: 2
               maxItems: 20
               items:
                 $ref: '#/components/schemas/QuizItem'
@@ -731,7 +738,6 @@ components:
               const: MULTIPLE_CHOICE
             options:
               type: array
-              minItems: 2
               maxItems: 20
               items:
                 $ref: '#/components/schemas/QuizItem'
@@ -763,13 +769,11 @@ components:
               const: MATCHING
             leftItems:
               type: array
-              minItems: 2
               maxItems: 20
               items:
                 $ref: '#/components/schemas/QuizItem'
             rightItems:
               type: array
-              minItems: 2
               maxItems: 20
               items:
                 $ref: '#/components/schemas/QuizItem'
@@ -787,7 +791,6 @@ components:
               const: ORDERING
             items:
               type: array
-              minItems: 2
               maxItems: 20
               items:
                 $ref: '#/components/schemas/QuizItem'
@@ -805,9 +808,9 @@ components:
             type:
               const: TEXTURE_CLICK
             modelId:
-              $ref: './common.yaml#/components/schemas/Id'
+              $ref: '#/components/schemas/ChosenId'
             textureId:
-              $ref: './common.yaml#/components/schemas/Id'
+              $ref: '#/components/schemas/ChosenId'
 
     # --- Otázky s klíčem (editor, zápis) ---------------------------------------------------------------------
     QuestionWithKey:
@@ -893,7 +896,9 @@ components:
         type:
           const: SINGLE_CHOICE
         correctItemId:
-          $ref: '#/components/schemas/ItemId'
+          type: string
+          pattern: '^[A-Za-z0-9_-]{0,64}$'
+          description: '`itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).'
 
     MultipleChoiceAnswerKey:
       x-mish-answer-key: true
@@ -905,7 +910,6 @@ components:
           const: MULTIPLE_CHOICE
         correctItemIds:
           type: array
-          minItems: 1
           maxItems: 20
           uniqueItems: true
           items:
@@ -921,7 +925,6 @@ components:
           const: OPEN_TEXT
         acceptableAnswers:
           type: array
-          minItems: 1
           maxItems: 20
           description: |
             Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody
@@ -950,7 +953,6 @@ components:
           const: MATCHING
         correctMatches:
           type: object
-          minProperties: 1
           maxProperties: 20
           propertyNames:
             pattern: '^[A-Za-z0-9_-]{1,64}$'
@@ -967,7 +969,6 @@ components:
           const: ORDERING
         correctOrder:
           type: array
-          minItems: 2
           maxItems: 20
           uniqueItems: true
           items:
@@ -985,7 +986,7 @@ components:
         type:
           const: TEXTURE_CLICK
         areaId:
-          $ref: './common.yaml#/components/schemas/Id'
+          $ref: '#/components/schemas/ChosenId'
           description: |
             Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného
             písmene ze snímku pokusu (ASM-068).

@@ -34,7 +34,7 @@ afterEach(() => {
 describe('chapters listing: chips and states', () => {
   it('each chip removes its own criterion; the removed scope is remembered (#57)', async () => {
     localStorage.setItem('mish.chapters.scope', 'mine');
-    render(remote(i18n, '/chapters?state=draft&author=u1&author=u2&from=2026-11-01&to=2026-11-30'));
+    render(remote(i18n, '/chapters?state=draft&owner=u1&owner=u2&from=2026-11-01&to=2026-11-30'));
     await vi.waitFor(() => expect(search().get('scope')).toBe('mine'));
     const press = async (label: string) => {
       const chip = await remove(label);
@@ -42,13 +42,22 @@ describe('chapters listing: chips and states', () => {
     };
     await press(t('filters.chip.draft'));
     await vi.waitFor(() => expect(search().has('state')).toBe(false));
-    await press(t('filters.chip.author', { name: 'u1' }));
-    await vi.waitFor(() => expect(search().getAll('author')).toEqual(['u2']));
+    // No item here names either owner: both chips read alike, the first is u1.
+    const unnamed = screen.getAllByRole('button', {
+      name: t('filters.remove', { label: t('filters.chip.ownerUnnamed') }),
+    });
+    expect(unnamed).toHaveLength(2);
+    act(() => unnamed[0]!.click());
+    await vi.waitFor(() => expect(search().getAll('owner')).toEqual(['u2']));
     const day = (value: string) => new Intl.DateTimeFormat('cs').format(new Date(`${value}T12:00:00Z`));
     await press(t('filters.chip.from', { date: day('2026-11-01') }));
     await vi.waitFor(() => expect(search().has('from')).toBe(false));
     await press(t('filters.chip.to', { date: day('2026-11-30') }));
     await vi.waitFor(() => expect(search().has('to')).toBe(false));
+    // A chosen owner goes before "Moje" (CH-071): its chip is back once the last owner is removed.
+    expect(screen.queryByRole('button', { name: t('filters.remove', { label: t('filters.scope.mine') }) })).toBeNull();
+    await press(t('filters.chip.ownerUnnamed'));
+    await vi.waitFor(() => expect(search().has('owner')).toBe(false));
     await press(t('filters.scope.mine'));
     await vi.waitFor(() => expect(search().has('scope')).toBe(false));
     expect(localStorage.getItem('mish.chapters.scope')).toBe('all');

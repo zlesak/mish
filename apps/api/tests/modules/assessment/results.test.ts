@@ -849,6 +849,23 @@ describe('overview (ASM-060, #56)', () => {
 
 // -------------------------------------------------------------------------------- question analysis (AN-020…AN-025)
 
+describe('overview after a question was changed (#1059, ASM-080)', () => {
+  it('over HTTP: the old answers stay with the old wording, the current one first; the contract holds', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    await takeQuiz();
+    const quiz = fullQuiz();
+    const [first, ...rest] = quiz.questions;
+    h.quizzes.put('quiz-1', { quiz: { ...quiz, questions: [{ ...first!, questionText: 'Jedna, jinak' }, ...rest] } });
+    await takeQuiz('quiz-1', bert, 0);
+    const o = (await get('/api/results/overview?quizId=quiz-1', alice)).body;
+    expectShape('QuizResultsOverview', o);
+    expect(o.questions.filter((x: { questionId: string }) => x.questionId === 'q1')).toMatchObject([
+      { questionText: 'Jedna, jinak', earlierWording: false, resultCount: 1, correctShare: 0 },
+      { questionText: 'Jedna', earlierWording: true, resultCount: 1, correctShare: 1 },
+    ]);
+  });
+});
+
 describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
   const GREEN = '#00ff00';
   const GONE = '#123456';

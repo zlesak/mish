@@ -70,7 +70,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -163,6 +164,12 @@ export type Course = EntityBase & {
    * @minItems 1
    */
   ownerIds: string[];
+  /**
+   * Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.
+   * Jen pro učitele a správce; studentovi pole chybí.
+   * @maxItems 50
+   */
+  readonly ownerNames?: readonly (string | null)[];
   state: PublicationState;
   /**
    * Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.
@@ -1170,6 +1177,7 @@ export type ListCoursesParams = {
   /**
    * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
    * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   * Podle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   sortBy?: ListCoursesSortBy;
   /** Směr řazení. */

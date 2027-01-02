@@ -26,11 +26,16 @@ const RunningTime = lazy<ComponentType<{ remainingSeconds: number; answeredAt: n
   import('./RunningTime').catch(() => ({ default: () => null })),
 );
 
+// A chunk that does not load leaves the problem's own sentence.
+const MissingParts = lazy<ComponentType<{ errors: readonly ProblemFieldError[]; basePath: string; quizId: string }>>(
+  () => import('./MissingParts').catch(() => ({ default: () => null })),
+);
+
 /** A quiz that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** The quiz as the detail uses it: a student gets the summary, a teacher or admin the quiz with its findings (`issues`). */
-type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[]; ownerName?: string | null };
+type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[] };
 
 /** `/quizzes/:quizId`: the quiz before it is started, and its management for the owner (#26, #58, boards KvizDetail). */
 export function QuizDetail(props: PageProps) {
@@ -136,7 +141,9 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
       }
     >
       <div className={styles.detail}>
-        {actionError ? <ActionError {...actionError} problemText={problemText} /> : null}
+        {actionError ? (
+          <ActionError {...actionError} problemText={problemText} basePath={basePath} quizId={id} />
+        ) : null}
         {staff && issues.length > 0 ? <Repair quiz={quiz} issues={issues} /> : null}
         {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them, with whose it is
             (`ownerName`, which only a colleague is told). */}
@@ -192,9 +199,15 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   <dt>{t('detail.params.showCorrect')}</dt>
                   <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
                 </div>
-                {staff && quiz.creatorName ? (
+                {staff && quiz.ownerId && quiz.ownerName !== undefined ? (
                   <div>
-                    <dt>{t('detail.params.author')}</dt>
+                    <dt>{t('detail.params.owner')}</dt>
+                    <dd>{quiz.ownerName ?? t('detail.params.unknownOwner')}</dd>
+                  </div>
+                ) : null}
+                {staff && quiz.creatorName && quiz.creatorId !== quiz.ownerId ? (
+                  <div>
+                    <dt>{t('detail.params.creator')}</dt>
                     <dd>{quiz.creatorName}</dd>
                   </div>
                 ) : null}
@@ -228,10 +241,14 @@ function ActionError({
   error,
   unknown,
   problemText,
+  basePath,
+  quizId,
 }: {
   error: unknown;
   unknown?: string | undefined;
   problemText: (error: unknown) => string;
+  basePath: string;
+  quizId: string;
 }) {
   const { t } = useTranslation('quizzes');
   if (unknown)
@@ -253,9 +270,16 @@ function ActionError({
     );
   }
   const conflict = isApiError(error) && error.status === 409;
+  const missing = isApiError(error) && error.code === 'VALIDATION_FAILED' ? error.errors : undefined;
   return (
     <Notification tone="danger" title={t('detail.teacher.actionFailed')}>
-      <p>{problemText(error)}</p>
+      {/* The catalogue's text of a refused check speaks of marked fields: this page has none. */}
+      <p>{missing?.length ? t('detail.teacher.unfinished') : problemText(error)}</p>
+      {missing?.length ? (
+        <Suspense fallback={null}>
+          <MissingParts errors={missing} basePath={basePath} quizId={quizId} />
+        </Suspense>
+      ) : null}
       {conflict ? <p>{t('detail.teacher.reloaded')}</p> : null}
     </Notification>
   );

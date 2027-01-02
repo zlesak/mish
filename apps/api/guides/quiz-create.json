@@ -71,7 +71,7 @@
             "items": []
           },
           {
-            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, autor a datum poslední úpravy. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
+            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, vlastník a datum poslední úpravy. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
             "meta": {},
             "items": []
           },
@@ -161,12 +161,12 @@
         },
         "items": [
           {
-            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před uložením zbývá (<i>Před uložením zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Přejít</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz uložit nejde, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se v osnově označí. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
+            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před publikováním zbývá (<i>Před publikováním zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. <b>Koncept jde uložit i rozepsaný</b>, stačí mu název: popis, znění otázky, možnosti, správná odpověď, model i oblast můžou chybět. Doplnit je musíte před publikováním. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Přejít</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz nejde uložit nebo publikovat, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se v osnově označí. Co brání jen publikování (nedokončené otázky nebo model otázky, který je jen koncept), uložení konceptu nebrání.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zvolte <b>Uložit koncept</b>, nebo rovnou <b>Publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; u konceptu lišta napíše, kdo kvíz po publikování uvidí: kvíz bez kapitoly každý, kdo je přihlášený (tlačítko <b>Spojit s kapitolou</b> přenese na pole <b>Spjatá kapitola</b>), kvíz kapitoly ten, kdo smí kapitolu číst. Když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
+            "content": "Zvolte <b>Uložit koncept</b>, nebo rovnou <b>Publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; u konceptu lišta napíše, kdo kvíz po publikování uvidí: kvíz bez kapitoly každý, kdo je přihlášený (tlačítko <b>Spojit s kapitolou</b> přenese na pole <b>Spjatá kapitola</b>), kvíz kapitoly ten, kdo smí kapitolu číst. Když kvíz nejde uložit nebo publikovat, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovat jde i z detailu uloženého konceptu: chybí-li něco, detail to vyjmenuje a každý řádek otevře editor na tom místě. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
             "meta": {},
             "items": []
           }
@@ -182,8 +182,8 @@
         },
         "width": 1152,
         "height": 256,
-        "alt": "Panel Kontrola prázdného kvízu se zavřeným seznamem a tím, co před uložením zbývá",
-        "caption": "Kontrola ukazuje, co před uložením zbývá",
+        "alt": "Panel Kontrola prázdného kvízu se zavřeným seznamem a tím, co před publikováním zbývá",
+        "caption": "Kontrola ukazuje, co před publikováním zbývá",
         "withBorder": true
       }
     },

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Param, Post, Query, UseInterceptors } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
 import type { z } from 'zod';
 import {
@@ -24,6 +24,7 @@ import {
   type ChapterVersionView,
 } from './version';
 import { findVersion, listVersions } from './versions';
+import { OwnerNamesInterceptor } from '../../users';
 
 /** A query or path parameter of the wrong shape: 400 REQUEST_INVALID naming it (after authorization, like the body). */
 function parse<S extends z.ZodType>(schema: S, raw: unknown, parameter?: string): z.output<S> {
@@ -82,6 +83,7 @@ export class ChapterVersionsController {
 
   @Post(':versionNumber/restore')
   @HttpCode(200)
+  @UseInterceptors(OwnerNamesInterceptor)
   @Operation('restoreChapterVersion', {
     load: ChapterLoader,
     idempotency: 'optional',

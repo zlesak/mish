@@ -97,6 +97,8 @@ export class ChapterStore {
     before: ChapterDocument,
     set: Partial<ChapterDocument>,
     pushGrants: readonly AccessGrantDocument[] = [],
+    /** A handover is not a change of the chapter: `updated` stays (the version moves). */
+    keepUpdated = false,
   ): Promise<ChapterDocument> {
     // DEVCR-M2-5 MINOR-2: the stored document must fit Mongo's BSON limit; check the document this write would leave.
     const projected = { ...before, ...set, accessGrants: [...before.accessGrants, ...pushGrants] };
@@ -106,7 +108,7 @@ export class ChapterStore {
       { _id: before._id, version: before.version },
       {
         // `savedBy` of a content save also names a save made by a job, which has no signed-in caller.
-        $set: { ...set, updated: new Date(), ...lastSave(before.version + 1, set.savedBy) },
+        $set: { ...set, ...(keepUpdated ? {} : { updated: new Date() }), ...lastSave(before.version + 1, set.savedBy) },
         $inc: { version: 1 },
         ...(pushGrants.length === 0 ? {} : { $push: { accessGrants: { $each: [...pushGrants] } } }),
       },

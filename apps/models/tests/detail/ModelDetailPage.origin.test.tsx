@@ -17,6 +17,7 @@ const model = (id: string, source: string) => () =>
     processingState: 'ready',
     version: 1,
     creatorName: 'Alice Nová',
+    ownerName: 'Alice Nová',
     origin: { author: 'Jan Novák', source, license: 'own-work' },
   });
 const { api } = fakeApi({
@@ -34,7 +35,7 @@ beforeAll(async () => {
 afterEach(() => cleanup());
 
 describe('the origin of the work on the model detail (MOD-052)', () => {
-  it('says the author of the work, the source as a link and the licence, apart from who uploaded it', async () => {
+  it('says the author of the work, the source as a link and the licence, apart from whose the model is', async () => {
     render(remote(i18n, '/models/m1'));
     const link = await screen.findByRole('link', { name: 'https://example.org/femur' });
     expect(link.getAttribute('href')).toBe('https://example.org/femur');
@@ -42,7 +43,7 @@ describe('the origin of the work on the model detail (MOD-052)', () => {
     expect(screen.getByText(i18n.t('common:origin.authorOf', { name: 'Jan Novák' }))).toBeTruthy();
     const licence = i18n.t('common:origin.licenceOf', { name: i18n.t('common:origin.ownWork') });
     expect(screen.getByText(licence)).toBeTruthy();
-    expect(screen.getByText(i18n.t('models:detail.author', { name: 'Alice Nová' }))).toBeTruthy();
+    expect(screen.getByText(i18n.t('models:detail.owner', { name: 'Alice Nová' }))).toBeTruthy();
   });
 
   it('a source that is no safe web address is text only', async () => {

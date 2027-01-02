@@ -18,6 +18,7 @@ const page = {
       ownerId: 'alice-sub',
       creatorId: 'alice-sub',
       creatorName: 'alice',
+      ownerName: 'alice',
       updated: '2026-11-26T10:00:00Z',
       mainTexture: { id: 't1' },
       otherTextures: [{ id: 't2' }],
@@ -30,6 +31,7 @@ const page = {
       ownerId: 'dana-sub',
       creatorId: 'dana-sub',
       creatorName: 'dana',
+      ownerName: 'dana',
       updated: '2026-11-24T10:00:00Z',
       otherTextures: [],
     },
@@ -89,6 +91,15 @@ describe('models listing for a teacher (#91)', () => {
     } finally {
       fetchSpy.mockImplementation(listed);
     }
+  });
+
+  it('#1003: an owner chip without a known name says so, not the id, and is removed as usual', async () => {
+    render(remote(i18n, '/models?owner=zzz-sub'));
+    const label = i18n.t('models:filters.chip.ownerUnnamed');
+    const chip = await screen.findByRole('button', { name: i18n.t('models:filters.remove', { label }) });
+    expect(document.body.textContent).not.toContain('zzz-sub');
+    chip.click();
+    await waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual([]));
   });
 
   it('rows with state, the count right away, no Upravit in a row', async () => {

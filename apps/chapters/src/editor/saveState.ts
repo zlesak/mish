@@ -58,7 +58,7 @@ export type SaveAction =
   | { type: 'ended' }
   /** `blocked`: the server refused it with findings, which block the chapter as the editor's own check does. */
   | { type: 'failed'; failure: SaveFailure; blocked?: boolean }
-  | { type: 'publishFailed'; problem: string }
+  | { type: 'publishFailed'; problem: string; models?: PublishFailure['models'] }
   | { type: 'readersChanged' }
   | { type: 'conflictMet'; conflict: Conflict }
   | { type: 'differencesToggled'; shown: boolean };
@@ -112,7 +112,11 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
       return { ...state, status, picturesLost: action.count, refusals: state.refusals + 1 };
     }
     case 'publishFailed':
-      return { ...state, publishFailure: { problem: action.problem }, refusal: action.problem };
+      return {
+        ...state,
+        publishFailure: { problem: action.problem, ...(action.models ? { models: action.models } : {}) },
+        refusal: action.problem,
+      };
     case 'readersChanged':
       return state.refusal === null ? state : { ...state, refusal: null };
     case 'conflictMet':

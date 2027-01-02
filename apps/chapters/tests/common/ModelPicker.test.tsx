@@ -180,14 +180,14 @@ describe('#994 a search and a draft chosen before', () => {
 });
 
 describe('#994 the models offered', () => {
-  it('each stands with who uploaded it and when', async () => {
+  it('each stands with whose it is and when', async () => {
     fetchSpy.mockImplementation(
       async () =>
         new Response(
           JSON.stringify({
             total: 1,
             page: 0,
-            elements: [{ id: 'm1', name: 'Femur', creatorName: 'Alice', created: '2026-12-12T10:00:00Z' }],
+            elements: [{ id: 'm1', name: 'Femur', ownerName: 'Alice', created: '2026-12-12T10:00:00Z' }],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),
@@ -203,5 +203,61 @@ describe('#994 the models offered', () => {
     const described = document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent;
     expect(described).toContain('Alice');
     expect(described).toContain('2026');
+  });
+});
+
+describe('CH-075 the teacher’s own drafts for a chapter not published', () => {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const show = (ownDrafts: boolean) =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelPicker
+            target={{ subchapterTitle: null }}
+            ownDraftsOf={ownDrafts ? 'alice-sub' : undefined}
+            onSelect={onSelect}
+            onClose={() => undefined}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+  const onSelect = vi.fn();
+  const serve = (drafts: unknown[], published: unknown[]) =>
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const elements = new URL(String(input), 'https://app').searchParams.get('state') === 'draft' ? drafts : published;
+      return json({ total: elements.length, page: 0, elements });
+    });
+  const draftRequests = () => sent().filter((u) => u.searchParams.get('state') === 'draft');
+
+  it('offers them first, marked as drafts, and asks only for the own ones', async () => {
+    serve([{ id: 'd1', name: 'Lebka', state: 'draft' }], [{ id: 'm1', name: 'Femur', state: 'published' }]);
+    const user = userEvent.setup();
+    show(true);
+    const draft = await screen.findByRole('button', { name: /^Lebka/ });
+    expect(draft.textContent).toContain(i18n.t('chapters:list.state.draft'));
+    const femur = await screen.findByRole('button', { name: /^Femur/ });
+    expect(draft.compareDocumentPosition(femur) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(draftRequests().map((u) => u.searchParams.get('ownerId'))).toEqual(['alice-sub']);
+    expect(screen.queryByText(i18n.t('chapters:editor.picker.hint'))).toBeNull();
+    await user.click(draft);
+    await user.click(screen.getByRole('button', { name: i18n.t('chapters:editor.picker.confirm') }));
+    expect(onSelect).toHaveBeenCalledWith({ id: 'd1', name: 'Lebka' });
+  });
+
+  it('with no model at all says so and offers the upload, without speaking of published ones', async () => {
+    serve([], []);
+    show(true);
+    await screen.findByRole('link', { name: i18n.t('chapters:editor.picker.empty.upload') });
+    expect(screen.queryByText(i18n.t('chapters:editor.picker.empty.title'))).toBeNull();
+    expect(screen.queryByText(i18n.t('chapters:editor.picker.empty.text'))).toBeNull();
+  });
+
+  it('a published chapter is offered published models only', async () => {
+    serve([{ id: 'd1', name: 'Lebka', state: 'draft' }], [{ id: 'm1', name: 'Femur', state: 'published' }]);
+    show(false);
+    await screen.findByRole('button', { name: /^Femur/ });
+    expect(screen.queryByRole('button', { name: /^Lebka/ })).toBeNull();
+    expect(draftRequests()).toEqual([]);
   });
 });

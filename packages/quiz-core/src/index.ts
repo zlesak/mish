@@ -17,7 +17,15 @@ export {
 export { isEmptyAnswer } from './answer/empty.js';
 export { withoutInvisible } from './shared/text.js';
 export { newQuestion } from './normalize/new-question.js';
-export { validateQuiz, isValidQuiz, parseQuiz, maxScore, hintHasAnswer, type ParseResult } from './validate/index.js';
+export {
+  validateQuiz,
+  isValidQuiz,
+  parseQuiz,
+  maxScore,
+  hintHasAnswer,
+  type ParseResult,
+  type ValidateOptions,
+} from './validate/index.js';
 export {
   checkQuizRefs,
   checkQuizForPublish,

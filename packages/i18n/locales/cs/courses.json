@@ -75,6 +75,8 @@
     },
     "chapters": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
     "own": "Vlastníte",
+    "owner": "Vlastník:",
+    "unknownOwner": "neznámý uživatel",
     "edit": "Upravit",
     "editLabel": "Upravit kurz {name}",
     "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
@@ -92,6 +94,8 @@
     "backToList": "Zpět na kurzy",
     "edit": "Upravit kurz",
     "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "owner": "Vlastník: {name}",
+    "creator": "Založil(a): {name}",
     "progress": "Přečteno {read} z {total}",
     "empty": {
       "title": "Kurz zatím nemá kapitoly",

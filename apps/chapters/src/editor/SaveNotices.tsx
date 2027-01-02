@@ -2,6 +2,7 @@
 // blocks the save and what the last save failed with; at the top of the page, by its button, why deleting failed.
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { isApiError, isServerFault } from '@mish/api-client';
+import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { FindingList, type CheckItem } from '@mish/ui/check-panel';
 import { Notification } from '@mish/ui/notification';
@@ -111,6 +112,15 @@ export function SaveNotices(props: SaveNoticesProps) {
           {/* Focused instead of announced: as an alert it would be read a second time. */}
           <Notification tone="warning" live="off" title={t('editor.publishFailed.title')}>
             {publishFailure.problem ?? t('editor.publishFailed.text')}
+            {publishFailure.models ? (
+              <ul>
+                {publishFailure.models.map(({ id, name }) => (
+                  <li key={id}>
+                    <Link to={`/models/${id}`}>{name || t('editor.models.unknown')}</Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </Notification>
         </FocusedNotice>
       ) : null}

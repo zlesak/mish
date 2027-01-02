@@ -98,8 +98,7 @@ export type ItemId = string;
 export interface QuizItem {
   itemId: ItemId;
   /**
-   * Text položky, prostý text (R42).
-   * @minLength 1
+   * Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).
    * @maxLength 500
    */
   text: string;
@@ -388,7 +387,6 @@ export interface OpenTextAnswerKey {
    * i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,
    * U+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení
    * nepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.
-   * @minItems 1
    * @maxItems 20
    * @items.minLength 1
    * @items.maxLength 200
@@ -705,7 +703,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -872,6 +871,23 @@ export type QuizResultsOverviewDistributionItem = {
   count: number;
 };
 
+export type QuizResultsOverviewQuestionsItemChangedItem =
+  (typeof QuizResultsOverviewQuestionsItemChangedItem)[keyof typeof QuizResultsOverviewQuestionsItemChangedItem];
+
+export const QuizResultsOverviewQuestionsItemChangedItem = {
+  TYPE: 'TYPE',
+  QUESTION_TEXT: 'QUESTION_TEXT',
+  HINT: 'HINT',
+  OPTIONS: 'OPTIONS',
+  MODEL: 'MODEL',
+  CORRECT_ANSWER: 'CORRECT_ANSWER',
+} as const;
+
+export type QuizResultsOverviewQuestionsItemOptionsItem = {
+  itemId: ItemId;
+  text: string;
+};
+
 export type WrongAnswerKind = (typeof WrongAnswerKind)[keyof typeof WrongAnswerKind];
 
 export const WrongAnswerKind = {
@@ -915,8 +931,38 @@ export interface AreaConfusion {
 
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
-  /** Znění ze snímku nejnovějšího výsledku, který otázku obsahuje. */
+  /**
+   * Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U
+   * smazaného kvízu pořadí v tomto seznamu.
+   * @minimum 1
+   */
+  number: number;
+  /**
+   * Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se
+   * liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
+   */
+  changed?: QuizResultsOverviewQuestionsItemChangedItem[];
+  /**
+   * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
+   * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * @maxLength 64
+   */
+  wordingId: string;
+  /**
+   * `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
+   * současným zněním to naposledy viděné.
+   */
+  earlierWording: boolean;
+  /** Znění, které studenti této položky viděli. */
   questionText: string;
+  /** Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`). */
+  options?: QuizResultsOverviewQuestionsItemOptionsItem[];
+  /**
+   * Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a
+   * posuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).
+   * @minimum 0
+   */
+  analysedStudents?: number;
   type: QuestionType;
   /**
    * Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
@@ -1032,7 +1078,12 @@ export interface QuizResultsOverview {
    * @maxItems 10
    */
   distribution: QuizResultsOverviewDistributionItem[];
-  /** Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu. */
+  /**
+   * Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se
+   * nikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle
+   * posledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak
+   * dřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.
+   */
   questions: QuizResultsOverviewQuestionsItem[];
   /**
    * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `firstCorrectShare`, `firstUnansweredShare`,
@@ -1569,6 +1620,12 @@ export interface Operation {
 }
 
 /**
+ * Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).
+ * @pattern ^[A-Za-z0-9_-]{0,64}$
+ */
+export type ChosenId = string;
+
+/**
  * Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).
  */
 export type QuickQuiz = EntityBase & {
@@ -1579,6 +1636,12 @@ export type QuickQuiz = EntityBase & {
    * @minimum 1
    */
   readonly issueCount?: number;
+  /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (D6, #113). Nový kvíz má
    * `ownerId = creatorId`; `changeQuizOwner` mění jen `ownerId`. `null` = bez vlastníka, mění jen
@@ -1642,8 +1705,7 @@ export interface QuestionBase {
   questionId?: QuestionId;
   type: QuestionType;
   /**
-   * Znění otázky, prostý text (QZ-008, R42).
-   * @minLength 1
+   * Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).
    * @maxLength 2000
    */
   questionText: string;
@@ -1660,10 +1722,7 @@ export interface QuestionBase {
  */
 export type SingleChoiceQuestion = QuestionBase & {
   type: 'SINGLE_CHOICE';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   options: QuizItem[];
 };
 
@@ -1672,10 +1731,7 @@ export type SingleChoiceQuestion = QuestionBase & {
  */
 export type MultipleChoiceQuestion = QuestionBase & {
   type: 'MULTIPLE_CHOICE';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   options: QuizItem[];
 };
 
@@ -1697,15 +1753,9 @@ export type OpenTextQuestion = QuestionBase & {
  */
 export type MatchingQuestion = QuestionBase & {
   type: 'MATCHING';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   leftItems: QuizItem[];
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   rightItems: QuizItem[];
 };
 
@@ -1715,10 +1765,7 @@ export type MatchingQuestion = QuestionBase & {
  */
 export type OrderingQuestion = QuestionBase & {
   type: 'ORDERING';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   items: QuizItem[];
 };
 
@@ -1729,8 +1776,8 @@ export type OrderingQuestion = QuestionBase & {
  */
 export type TextureClickQuestion = QuestionBase & {
   type: 'TEXTURE_CLICK';
-  modelId: Id;
-  textureId: Id;
+  modelId: ChosenId;
+  textureId: ChosenId;
 };
 
 /**
@@ -1748,7 +1795,7 @@ export type Question =
  * Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž
  * model není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),
  * s `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz
- * jde publikovat i spustit.
+ * model a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).
  * @maxItems 200
  */
 export type QuizIssues = readonly ProblemFieldError[];
@@ -1758,12 +1805,6 @@ export type QuizIssues = readonly ProblemFieldError[];
  * přiřazení jsou seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
  */
 export type Quiz = QuickQuiz & {
-  /**
-   * Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
-   * ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
-   * @nullable
-   */
-  readonly ownerName?: string | null;
   questions: Question[];
   issues: QuizIssues;
 };
@@ -1780,7 +1821,11 @@ export const SingleChoiceQuestionWithKeyType = {
  */
 export interface SingleChoiceAnswerKey {
   type: 'SINGLE_CHOICE';
-  correctItemId: ItemId;
+  /**
+   * `itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).
+   * @pattern ^[A-Za-z0-9_-]{0,64}$
+   */
+  correctItemId: string;
 }
 
 export type SingleChoiceQuestionWithKey = SingleChoiceQuestion & {
@@ -1800,10 +1845,7 @@ export const MultipleChoiceQuestionWithKeyType = {
  */
 export interface MultipleChoiceAnswerKey {
   type: 'MULTIPLE_CHOICE';
-  /**
-   * @minItems 1
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   correctItemIds: ItemId[];
 }
 
@@ -1859,10 +1901,7 @@ export const OrderingQuestionWithKeyType = {
  */
 export interface OrderingAnswerKey {
   type: 'ORDERING';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   correctOrder: ItemId[];
 }
 
@@ -1885,7 +1924,7 @@ export const TextureClickQuestionWithKeyType = {
  */
 export interface TextureClickAnswerKey {
   type: 'TEXTURE_CLICK';
-  areaId: Id;
+  areaId: ChosenId;
 }
 
 export type TextureClickQuestionWithKey = TextureClickQuestion & {
@@ -1922,6 +1961,11 @@ export type QuickQuizPage = PageInfo & {
 /**
  * Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`
  * s `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).
+ *
+ * Koncept smí být rozepsaný (QZ-070): prázdný popis, žádná nebo nedokončená otázka (prázdné znění nebo text
+ * položky, méně než dvě položky, žádná správná odpověď, nevybraný model, textura nebo oblast). Název, tvar
+ * a limity platí vždy. `publishQuiz` a uložení publikovaného kvízu nedokončené odmítnou
+ * `422 VALIDATION_FAILED`.
  */
 export interface QuizInput {
   /**
@@ -1931,8 +1975,7 @@ export interface QuizInput {
    */
   name: string;
   /**
-   * Popis kvízu, povinný (QZ-003, R42).
-   * @minLength 1
+   * Popis kvízu (QZ-003, R42); prázdný jen v konceptu (QZ-070).
    * @maxLength 2000
    */
   description: string;
@@ -1963,10 +2006,7 @@ export interface QuizInput {
    * @maximum 100
    */
   passPercent?: number;
-  /**
-   * @minItems 1
-   * @maxItems 100
-   */
+  /** @maxItems 100 */
   questions: QuestionWithKey[];
 }
 
@@ -3515,7 +3555,8 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3577,7 +3618,8 @@ export type GetQuizResultsOverviewQueryError = Problem;
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3614,7 +3656,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3651,7 +3694,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3680,7 +3724,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky

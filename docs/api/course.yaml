@@ -104,6 +104,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
     post:
       tags: [courses]
       operationId: createCourse
@@ -971,6 +973,15 @@ components:
                 `ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.
               items:
                 type: string
+            ownerNames:
+              type: array
+              readOnly: true
+              maxItems: 50
+              description: |
+                Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.
+                Jen pro učitele a správce; studentovi pole chybí.
+              items:
+                type: [string, 'null']
             state:
               $ref: './common.yaml#/components/schemas/PublicationState'
             chapterIds:

@@ -1,10 +1,9 @@
-// The Kontrola of the editor (#90, #58): `validateQuiz` and `checkQuizForPublish` of @mish/quiz-core run over the form's
+// The Kontrola of the editor (#90, #58): `validateQuiz` and `checkQuizRefs` of @mish/quiz-core run over the form's
 // data on every change, so the teacher sees what the server will say (422 VALIDATION_FAILED, MODEL_NOT_PUBLISHED,
 // AREA_NOT_FOUND) before pressing save. The rules live there; this file only prepares the input (the tidy of
 // `normalizeQuiz`, the models the questions refer to) and sorts the findings by what they block. The server stays the
 // authority: its findings arrive by the same `pointer` and are shown at the same places (`serverFindings`).
 import {
-  checkQuizForPublish,
   checkQuizRefs,
   hintHasAnswer,
   normalizeQuiz,
@@ -53,7 +52,11 @@ const checkId = () => `c${++counter}`;
 export function checkDraft({ draft, models, chapterExists }: CheckInput): QuizCheck {
   const body = toInput(draft);
   const normalized = normalizeQuiz(body as unknown as CoreQuizInput, { makeId: checkId });
-  const invalid = validateQuiz(normalized);
+  // QZ-070: what stops storing a draft, and what stops only publishing (the rest: what is not finished).
+  const invalid = validateQuiz(normalized, { draft: true });
+  const key = (f: Finding) => `${f.pointer} ${f.code}`;
+  const invalidKeys = new Set(invalid.map(key));
+  const unfinished = validateQuiz(normalized).filter((f) => !invalidKeys.has(key(f)));
   const modelsUnknown = [...models.values()].some((m) => m.status === 'unknown');
   const modelIds = new Set(
     draft.questions.flatMap((q) => (q.type === 'TEXTURE_CLICK' && q.modelId !== '' ? [q.modelId] : [])),
@@ -63,10 +66,13 @@ export function checkDraft({ draft, models, chapterExists }: CheckInput): QuizCh
     const status = models.get(id)?.status;
     return status === 'ready' || status === 'missing';
   });
-  if (invalid.length > 0)
-    return { findings: invalid.map((f) => ({ ...f, blocks: 'save' as const })), modelsReady, modelsUnknown, body };
-
-  // Valid: the references. Models still loading are not judged yet (no false "not found").
+  const own = [
+    ...invalid.map((f) => ({ ...f, blocks: 'save' as const })),
+    ...unfinished.map((f) => ({ ...f, blocks: 'publish' as const })),
+  ];
+  // A body the draft rules refuse has no references to judge. Models still loading are not judged yet (no false
+  // "not found").
+  if (invalid.length > 0 || !modelsReady) return { findings: own, modelsReady, modelsUnknown, body };
   const quiz = normalized as CoreQuiz;
   const known = new Map<string, ModelCheckRef>();
   for (const id of modelIds) {
@@ -74,13 +80,14 @@ export function checkDraft({ draft, models, chapterExists }: CheckInput): QuizCh
     if (model?.status === 'ready') known.set(id, model.ref);
   }
   const refs = { models: known, chapterExists };
-  if (!modelsReady) return { findings: [], modelsReady, modelsUnknown, body };
   const save = checkQuizRefs(quiz, refs, 'save');
-  const key = (f: Finding) => `${f.pointer} ${f.code}`;
   const saveKeys = new Set(save.map(key));
-  const publishOnly = checkQuizForPublish(quiz, refs).filter((f) => !saveKeys.has(key(f)));
+  const chapter: Finding[] =
+    quiz.chapterId !== null && !chapterExists ? [{ pointer: '/chapterId', code: 'CHAPTER_NOT_FOUND' }] : [];
+  const publishOnly = [...chapter, ...checkQuizRefs(quiz, refs, 'publish').filter((f) => !saveKeys.has(key(f)))];
   return {
     findings: [
+      ...own,
       ...save.map((f) => ({ ...f, blocks: 'save' as const })),
       ...publishOnly.map((f) => ({ ...f, blocks: 'publish' as const })),
     ],

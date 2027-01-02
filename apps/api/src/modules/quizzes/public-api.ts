@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Finding, Quiz } from '@mish/quiz-core';
+import type { Finding, Question, Quiz } from '@mish/quiz-core';
 import { checkQuizRefs } from '@mish/quiz-core';
 import type { ModelRef } from '@mish/quiz-core/attempt';
 import { decide, KIT_MATRIX, type PermissionMatrix, type Principal, type ResourceFacts } from '@mish/service-kit';
@@ -50,8 +50,8 @@ export const QUIZ_SETTINGS_LIMIT = 1000;
 
 /**
  * Public API of `quizzes` for `assessment` (AR-03, M3-5). No HTTP. `getQuizForAttempt` authorizes like
- * getQuizSummary (a quiz the principal may not see is null, D7); the other methods read without authorization and
- * return no questions.
+ * getQuizSummary (a quiz the principal may not see is null, D7); the other methods read without authorization and,
+ * but for `currentQuestions`, return no questions.
  */
 export abstract class QuizzesPublicApi {
   /** Loader facts (startQuizAttempt, `quiz.take`): owner, published, draft, chapter-access. undefined = no such quiz. */
@@ -67,6 +67,11 @@ export abstract class QuizzesPublicApi {
     principal: Principal,
     options?: { readonly anyModel?: boolean },
   ): Promise<QuizForAttempt | null>;
+  /**
+   * The current questions WITH the key, without authorization: the results overview only compares them with what
+   * students answered (ASM-080). SERVER MEMORY ONLY, as `QuizForAttempt.quiz`. null = the quiz was deleted.
+   */
+  abstract currentQuestions(quizId: string): Promise<readonly Question[] | null>;
   /** The current `showCorrectAnswers` (R47); null = the quiz was deleted (use the attempt's snapshot). */
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
   /** Settings of up to QUIZ_SETTINGS_LIMIT quizzes; deleted ones are absent. More ids is a programming error (throws). */
@@ -140,6 +145,11 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
       models,
       issues: checkQuizRefs(quiz, { models: refs }, 'publish'),
     };
+  }
+
+  async currentQuestions(quizId: string): Promise<readonly Question[] | null> {
+    const doc = await this.load(quizId);
+    return doc === null ? null : toCoreQuiz(doc).questions;
   }
 
   async showCorrectAnswers(quizId: string): Promise<boolean | null> {

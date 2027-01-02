@@ -154,6 +154,18 @@
         "MATCHING": "Matching",
         "ORDERING": "Ordering",
         "TEXTURE_CLICK": "Area on the model"
+      },
+      "earlier": "Earlier wording",
+      "changed": "Some questions changed after attempts were handed in (wording, options or correct answer) or left the quiz. An earlier wording stands on its own, with its own attempts and numbers.",
+      "earlierNumbered": "Earlier wording {version, number}",
+      "changedParts": "changed: {parts}",
+      "part": {
+        "TYPE": "question type",
+        "QUESTION_TEXT": "wording",
+        "HINT": "hint",
+        "OPTIONS": "options",
+        "MODEL": "model or texture",
+        "CORRECT_ANSWER": "correct answer"
       }
     },
     "quality": {
@@ -187,7 +199,8 @@
         "itemUnknown": "Option {id}",
         "text": "Text: “{text}”",
         "none": "No wrong answer is repeated.",
-        "tooFew": "Answer details appear from {count, number} students, so that no individual can be recognised."
+        "tooFew": "Answer details appear from {count, number} students, so that no individual can be recognised.",
+        "captionEarlier": "Most common wrong answers to question {number, number} ({wording})"
       },
       "confusion": {
         "title": "Which area students chose",
@@ -196,8 +209,11 @@
         "count": "Count",
         "unknownArea": "The area is no longer in the model",
         "none": "Nobody has chosen an area yet.",
-        "tooFew": "The overview of choices appears from {count, number} students."
-      }
+        "tooFew": "The overview of choices appears from {count, number} students.",
+        "captionEarlier": "Areas chosen for question {number, number} ({wording}): number of choices"
+      },
+      "expandEarlier": "Show details of question {number, number} ({wording})",
+      "collapseEarlier": "Hide details of question {number, number} ({wording})"
     },
     "study": {
       "title": "Study and result",

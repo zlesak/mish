@@ -2,7 +2,7 @@
 // The shape is agreed with M3-4 ("PORT OK", wt/runs-m3/M3-4.md "Port for M3-5"); the quizzes module's QuizzesPublicApi
 // implements it and AssessmentModule binds the two.
 import type { Principal } from '@mish/service-kit';
-import type { Finding, Quiz } from '@mish/quiz-core';
+import type { Finding, Question, Quiz } from '@mish/quiz-core';
 import type { ModelRef } from '@mish/quiz-core/attempt';
 
 /** A quiz as a new attempt needs it. Carries the answer key: it stays in server memory and in the attempt snapshot. */
@@ -39,6 +39,8 @@ export abstract class QuizzesForAssessment {
     principal: Principal,
     options?: QuizReadOptions,
   ): Promise<QuizForAttempt | null>;
+  /** The quiz's questions right now, WITH the key (server memory only, ASM-080); null = the quiz was deleted. */
+  abstract currentQuestions(quizId: string): Promise<readonly Question[] | null>;
   /** The quiz's showCorrectAnswers right now (R47 "at display time"); null = the quiz was deleted. */
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
 }

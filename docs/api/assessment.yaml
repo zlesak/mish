@@ -598,7 +598,8 @@ paths:
       summary: Přehled výsledků jednoho kvízu (#56)
       description: |
         Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
-        (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+        (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+        v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
         (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
 
         **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -1633,16 +1634,72 @@ components:
                 minimum: 0
         questions:
           type: array
-          description: Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.
+          description: |
+            Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se
+            nikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle
+            posledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak
+            dřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.
           items:
             type: object
-            required: [questionId, questionText, type, resultCount, correctShare, unansweredShare]
+            required:
+              - questionId
+              - number
+              - wordingId
+              - earlierWording
+              - questionText
+              - type
+              - resultCount
+              - correctShare
+              - unansweredShare
             properties:
               questionId:
                 $ref: './quiz.yaml#/components/schemas/QuestionId'
+              number:
+                type: integer
+                minimum: 1
+                description: |
+                  Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U
+                  smazaného kvízu pořadí v tomto seznamu.
+              changed:
+                type: array
+                description: |
+                  Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se
+                  liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
+                items:
+                  type: string
+                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER]
+              wordingId:
+                type: string
+                maxLength: 64
+                description: |
+                  Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
+                  i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+              earlierWording:
+                type: boolean
+                description: |
+                  `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
+                  současným zněním to naposledy viděné.
               questionText:
                 type: string
-                description: Znění ze snímku nejnovějšího výsledku, který otázku obsahuje.
+                description: Znění, které studenti této položky viděli.
+              options:
+                type: array
+                description: Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`).
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [itemId, text]
+                  properties:
+                    itemId:
+                      $ref: './quiz.yaml#/components/schemas/ItemId'
+                    text:
+                      type: string
+              analysedStudents:
+                type: integer
+                minimum: 0
+                description: |
+                  Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a
+                  posuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).
               type:
                 $ref: './quiz.yaml#/components/schemas/QuestionType'
               resultCount:

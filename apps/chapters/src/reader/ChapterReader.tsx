@@ -376,6 +376,34 @@ function Resume({
   return <Reading {...props} searchFromAddress={arrivedWithoutPlace} />;
 }
 
+/**
+ * Whose the chapter is, for teachers and admins (#1003); a teacher of another's chapter is also told what she may do
+ * with it (CH-071).
+ */
+function Whose({ chapter, viewer }: { chapter: Chapter; viewer: ReturnType<typeof useViewer> }) {
+  const { t } = useTranslation('chapters');
+  if (!viewer.isTeacher && !viewer.isAdmin) return null;
+  const name =
+    chapter.ownerName === undefined
+      ? null
+      : (chapter.ownerName ?? (chapter.ownerId ? t('list.meta.unknownOwner') : null));
+  if (!name) return null;
+  const foreign = !viewer.isAdmin && chapter.myRight !== 'owner' && chapter.myRight !== undefined;
+  const creator = chapter.creatorId === chapter.ownerId ? null : chapter.creatorName;
+  return (
+    <p className={styles.description}>
+      {!foreign
+        ? t('reader.owner', { name })
+        : chapter.myRight === 'edit'
+          ? t('reader.foreign.edit', { name })
+          : chapter.myRight === 'share'
+            ? t('reader.foreign.share', { name })
+            : t('reader.foreign.read', { name })}
+      {creator ? ` · ${t('reader.creator', { name: creator })}` : null}
+    </p>
+  );
+}
+
 function Reading({
   Page,
   Waiting,
@@ -553,6 +581,7 @@ function Reading({
         {heading}
         {actions}
       </div>
+      <Whose chapter={chapter} viewer={viewer} />
       {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
       {viewer.canManage(chapter) && chapter.id && chapter.state === 'published' ? (
         <NoReaderNote chapterId={chapter.id} />
@@ -620,21 +649,12 @@ function Reading({
                   <ReachPanel chapterId={chapter.id} />
                 </LazySection>
               </>
-            ) : chapter.myRight === 'share' || chapter.myRight === 'edit' ? (
-              // ADR 0010 R103: a `share` collaborator sees only that the chapter is shared with her, never the list
-              // (T-B9-12); a co-author (`edit`) sees the list read-only (O6), but no access or reach (O2, O4).
-              <>
-                <p className={styles.back}>
-                  {chapter.creatorName && chapter.creatorId === chapter.ownerId
-                    ? t('reader.sharedBy', { name: chapter.creatorName })
-                    : t('reader.shared')}
-                </p>
-                {chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
-                  <LazySection name={t('reader.parts.collaborators')}>
-                    <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
-                  </LazySection>
-                ) : null}
-              </>
+            ) : chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
+              // ADR 0010 R103: a `share` collaborator never sees the list (T-B9-12); a co-author (`edit`) sees it
+              // read-only (O6), but no access or reach (O2, O4).
+              <LazySection name={t('reader.parts.collaborators')}>
+                <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
+              </LazySection>
             ) : null}
             <p className={styles.back}>
               <Link to={hrefs.list(basePath)}>{t('reader.backToList')}</Link>
