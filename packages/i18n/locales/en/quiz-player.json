@@ -92,7 +92,8 @@
     },
     "open": {
       "label": "Your answer",
-      "hint": "Diacritics (accents) count. The answer is saved by itself after a short pause in typing."
+      "hint": "Diacritics (accents) count. The answer is saved by itself after a short pause in typing.",
+      "hintTrial": "Diacritics (accents) count."
     },
     "matching": {
       "hint": "For each item on the left choose one option on the right.",

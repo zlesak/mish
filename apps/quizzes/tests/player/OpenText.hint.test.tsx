@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { OpenTextInput } from '../../src/player/questions';
+import { TrialContext } from '../../src/player/source';
 
 afterEach(cleanup);
 const nothing = () => undefined;
@@ -44,5 +45,28 @@ describe('the hint of an open question', () => {
     const { field, described, own } = await show();
     expect(described).toEqual([own]);
     expect(field.previousElementSibling?.tagName).toBe('LABEL');
+  });
+});
+
+describe('the hint of an open question in a trial (ASM-093)', () => {
+  it('claims no saving', async () => {
+    const i18n = await createI18n({ namespaces: ['quiz-player'] });
+    const question = { questionId: 'q', number: 1, type: 'OPEN_TEXT', questionText: 'Kost?', points: 1 } as const;
+    render(
+      <I18nextProvider i18n={i18n}>
+        <TrialContext value={true}>
+          <OpenTextInput
+            question={question}
+            answer={undefined}
+            onChange={nothing}
+            onDraft={nothing}
+            onFlush={nothing}
+          />
+        </TrialContext>
+      </I18nextProvider>,
+    );
+    const id = screen.getByRole('textbox').getAttribute('aria-describedby')!;
+    expect(document.getElementById(id)!.textContent).toBe(i18n.t('quiz-player:player.open.hintTrial'));
+    expect(screen.queryByText(/ukládá/)).toBeNull();
   });
 });

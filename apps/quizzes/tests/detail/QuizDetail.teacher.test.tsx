@@ -389,6 +389,20 @@ describe('quiz detail for the owner teacher', () => {
     ).toBeTruthy();
   });
 
+  it('a draft with an unpublished model: the line leads to the model, nothing says it is gone', async () => {
+    quiz = {
+      ...base,
+      questions: [{ type: 'TEXTURE_CLICK', modelId: 'm9' }],
+      issues: [{ pointer: '/questions/0/modelId', code: 'MODEL_NOT_PUBLISHED' }],
+    };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const line = t('detail.teacher.repair.item', { number: 1, problem: t('detail.teacher.repair.modelNotPublished') });
+    expect((await screen.findByRole('link', { name: line })).getAttribute('href')).toBe('/models/m9');
+    expect(screen.getByText(t('detail.teacher.repair.textDraft'))).toBeTruthy();
+    expect(screen.queryByText(/už není dostupná/)).toBeNull();
+  });
+
   it("Změnit vlastníka is the admin's: the owner teacher of a published quiz does not have it", async () => {
     quiz = { ...base, state: 'published' };
     reply = () => undefined;

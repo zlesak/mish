@@ -92,7 +92,8 @@
     },
     "open": {
       "label": "Vaše odpověď",
-      "hint": "Diakritika se počítá. Odpověď se ukládá sama po krátké pauze v psaní."
+      "hint": "Diakritika se počítá. Odpověď se ukládá sama po krátké pauze v psaní.",
+      "hintTrial": "Diakritika se počítá."
     },
     "matching": {
       "hint": "Ke každé položce vlevo vyberte jednu možnost vpravo.",

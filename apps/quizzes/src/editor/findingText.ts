@@ -31,6 +31,8 @@ export function findingText(t: TFunction<'quiz-editor'>, finding: Pick<EditorFin
       return t('quiz-editor:findings.QUIZ_CHAPTER_INVALID', p);
     case 'CHAPTER_NOT_FOUND':
       return t('quiz-editor:findings.CHAPTER_NOT_FOUND', p);
+    case 'CHAPTER_NOT_SHARED':
+      return t('quiz-editor:findings.CHAPTER_NOT_SHARED', p);
     case 'QUIZ_NO_QUESTIONS':
       return t('quiz-editor:findings.QUIZ_NO_QUESTIONS', p);
     case 'QUIZ_TOO_MANY_QUESTIONS':
@@ -149,6 +151,7 @@ export const FINDING_CODES: readonly string[] = [
   'QUIZ_SETTING_INVALID',
   'QUIZ_CHAPTER_INVALID',
   'CHAPTER_NOT_FOUND',
+  'CHAPTER_NOT_SHARED',
   'QUIZ_NO_QUESTIONS',
   'QUIZ_TOO_MANY_QUESTIONS',
   'QUESTION_INVALID',

@@ -45,7 +45,7 @@
       "unknownOwner": "neznámý uživatel",
       "right": {
         "read": "jen ke čtení, o úpravy a použití v kurzu požádejte vlastníka",
-        "share": "smíte ji přidat do kurzu, o úpravy požádejte vlastníka",
+        "share": "smíte ji přidat do kurzu a spojit s ní kvíz, o úpravy požádejte vlastníka",
         "edit": "jako spoluautor ji smíte upravovat"
       },
       "updated": "Upraveno:"
@@ -191,8 +191,8 @@
     "creator": "Založil(a): {name}",
     "foreign": {
       "read": "Vlastníkem je {name}: kapitolu smíte jen číst; o úpravy nebo o přidání do svého kurzu požádejte vlastníka.",
-      "share": "Vlastníkem je {name}: kapitolu smíte číst a přidat do svých kurzů, ne upravit; o úpravy požádejte vlastníka.",
-      "edit": "Vlastníkem je {name}: jako spoluautor smíte kapitolu upravovat a přidat do svých kurzů."
+      "share": "Vlastníkem je {name}: kapitolu smíte číst, přidat do svých kurzů a spojit s ní své kvízy, ne upravit; o úpravy požádejte vlastníka.",
+      "edit": "Vlastníkem je {name}: jako spoluautor smíte kapitolu upravovat, přidat do svých kurzů a spojit s ní své kvízy."
     },
     "parts": {
       "scene": "3D model",
