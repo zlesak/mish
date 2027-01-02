@@ -5,9 +5,9 @@ import type { SubchapterModel } from '../chapter';
 /**
  * How much work the word counts of a save may take. The comparison is synchronous and holds the whole API while it
  * runs, so a tenth of the library's default: ordinary saves are counted exactly, large rewrites roughly
- * (`wordsApproximate`). The budget bounds the exact word comparison only; reading both states still grows with their
- * size, so a save takes a few tenths of a second on a full chapter, about a second with a table of hundreds of
- * thousands of cells.
+ * (`wordsApproximate`). The budget bounds the exact word comparison only; reading both states grows with their size,
+ * which the content limits bound: a few tenths of a second on a chapter full of text, about a second on one full of
+ * tables (hundreds of thousands of cells).
  */
 const SAVE_BUDGET = 20_000_000;
 
