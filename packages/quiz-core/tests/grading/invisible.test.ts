@@ -121,7 +121,6 @@ describe('saving a key', () => {
 
 describe('nothing else about the comparison changes', () => {
   it.each([
-    ['diacritics', 'Mozeček', 'mozecek'],
     ['a space inside', 'collum femoris', 'collumfemoris'],
     ['two spaces inside', 'collum femoris', 'collum  femoris'],
     ['a no-break space more', 'collum femoris', 'collum \u00A0femoris'],

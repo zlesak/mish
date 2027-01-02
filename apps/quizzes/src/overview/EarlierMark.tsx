@@ -12,6 +12,7 @@ export function EarlierMark({ name, changed }: { name: string; changed: readonly
     OPTIONS: t('overview.questions.part.OPTIONS'),
     MODEL: t('overview.questions.part.MODEL'),
     CORRECT_ANSWER: t('overview.questions.part.CORRECT_ANSWER'),
+    DIACRITICS: t('overview.questions.part.DIACRITICS'),
   };
   const parts = changed?.map((p) => said[p]).join(', ');
   return (
@@ -21,4 +22,10 @@ export function EarlierMark({ name, changed }: { name: string; changed: readonly
       {parts ? ` · ${t('overview.questions.changedParts', { parts })}` : null}
     </span>
   );
+}
+
+/** Under the words of a wording that required diacritics (ASM-094), so that two rows of one question can be told apart. */
+export function StrictMark() {
+  const { t } = useTranslation('quiz-results');
+  return <span className={styles.earlier}> {t('overview.questions.strict')}</span>;
 }

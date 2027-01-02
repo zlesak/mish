@@ -45,7 +45,7 @@
       "unknownOwner": "unknown user",
       "right": {
         "read": "read only, ask the owner to edit it or use it in a course",
-        "share": "you may add it to a course, ask the owner for changes",
+        "share": "you may add it to a course and join a quiz to it, ask the owner for changes",
         "edit": "you may edit it as a co-author"
       },
       "updated": "Updated:"
@@ -191,8 +191,8 @@
     "creator": "Created by: {name}",
     "foreign": {
       "read": "{name} owns this chapter: you may only read it; ask the owner to edit it or to add it to your course.",
-      "share": "{name} owns this chapter: you may read it and add it to your courses, not edit it; ask the owner for changes.",
-      "edit": "{name} owns this chapter: as a co-author you may edit it and add it to your courses."
+      "share": "{name} owns this chapter: you may read it, add it to your courses and join your quizzes to it, not edit it; ask the owner for changes.",
+      "edit": "{name} owns this chapter: as a co-author you may edit it, add it to your courses and join your quizzes to it."
     },
     "parts": {
       "scene": "3D model",

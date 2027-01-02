@@ -47,6 +47,7 @@ const AN_OPERATIONS = {
   getQuizStudyImpact: ['quiz.read-study-impact'],
   startLearningExport: ['analytics.export'],
   downloadLearningExport: ['analytics.export-download'],
+  getUseSummary: ['analytics.read-use-summary'],
 } as const;
 
 /** Operations whose item has landed (the route exists, `x-mish-status: planned` dropped with it). */
@@ -60,6 +61,7 @@ const IMPLEMENTED = new Set<string>([
   'downloadLearningExport',
   'getMyLearningData', // AN-8
   'updateMyLearningPreferences',
+  'getUseSummary', // AN-11 (#1061)
 ]);
 
 describe('phase 3 matrix and contract (ADR 0008)', () => {

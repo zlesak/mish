@@ -619,6 +619,10 @@ describe('creating a quiz (#90)', () => {
       expect(
         (q.getByRole('checkbox', { name: new RegExp(t('open.exact').slice(0, 12)) }) as HTMLInputElement).checked,
       ).toBe(false);
+      const diacritics = q.getByRole<HTMLInputElement>('checkbox', { name: new RegExp(t('open.diacritics')) });
+      expect(diacritics.checked).toBe(false);
+      await u.click(diacritics);
+      expect(diacritics.checked).toBe(true);
       enter(q.getByRole('textbox', { name: t('card.text') }), 'Jak latinsky?');
       enter(q.getByRole('textbox', { name: t('open.answer', { n: 1 }) }), 'linea aspera');
       await u.click(q.getByRole('button', { name: t('rows.add.answer') }));
@@ -675,6 +679,7 @@ describe('creating a quiz (#90)', () => {
       ]);
       expect(questions[0]!['key']).toMatchObject({ correctItemId: ids(questions[0]!['options'])[1] });
       expect(questions[1]!['key']).toMatchObject({ correctItemIds: ids(questions[1]!['options']) });
+      expect(questions[2]!['requireDiacritics']).toBe(true);
       expect(questions[2]!['key']).toEqual({
         type: 'OPEN_TEXT',
         acceptableAnswers: ['linea aspera', 'drsná čára'],

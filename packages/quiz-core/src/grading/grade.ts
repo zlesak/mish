@@ -8,7 +8,7 @@ import { checkQuestionAnswer } from '../attempt/answer.js';
 import { lettersOf } from '../attempt/plan.js';
 import { toStudentQuestion } from '../attempt/student.js';
 import type { AttemptPlan, AttemptSnapshot, SnapshotQuestion, StudentQuestion } from '../attempt/types.js';
-import { foldAnswer } from '../normalize/index.js';
+import { matchOpenAnswer } from '../normalize/index.js';
 import { isRecord, isString } from '../shared/text.js';
 import type { Answer, CorrectAnswer } from '../types/index.js';
 
@@ -97,12 +97,11 @@ export function isCorrect(q: SnapshotQuestion, plan: AttemptPlan, a: Answer): bo
         key.every(([l, r]) => Object.hasOwn(a.matches, l) && a.matches[l] === r)
       );
     }
-    // ASM-034/035 (R40): trimmed; case decides only with exactMatch; diacritics always decide
+    // ASM-034/035 (R40): trimmed; case decides only with exactMatch. ASM-094: diacritics only with requireDiacritics
     case 'OPEN_TEXT': {
       if (a.type !== q.type) return false;
-      const exact = q.key.exactMatch === true;
-      const given = foldAnswer(a.text, exact);
-      return q.key.acceptableAnswers.some((s) => foldAnswer(s, exact) === given);
+      const { kind } = matchOpenAnswer(a.text, q.key.acceptableAnswers, q.key.exactMatch === true);
+      return kind === 'same' || (kind === 'diacritics' && q.requireDiacritics !== true);
     }
     // ASM-068 (R50, R88): the letter of this attempt, translated to its area's stable id, equals the key's `areaId`
     case 'TEXTURE_CLICK': {

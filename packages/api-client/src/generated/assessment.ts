@@ -120,6 +120,11 @@ export type OpenTextAttemptQuestion = AttemptQuestionBase & {
   type: 'OPEN_TEXT';
   /** Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá. */
   placeholder?: string;
+  /**
+   * `true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní
+   * správný pravopis, plyne jen z `correctAnswer` výsledku.
+   */
+  requireDiacritics?: boolean;
 };
 
 export type MatchingAttemptQuestion = AttemptQuestionBase & {
@@ -394,7 +399,7 @@ export interface OpenTextAnswerKey {
   acceptableAnswers: string[];
   /**
    * Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.
-   * Chybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.
+   * Chybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.
    */
   exactMatch: boolean;
 }
@@ -881,6 +886,7 @@ export const QuizResultsOverviewQuestionsItemChangedItem = {
   OPTIONS: 'OPTIONS',
   MODEL: 'MODEL',
   CORRECT_ANSWER: 'CORRECT_ANSWER',
+  DIACRITICS: 'DIACRITICS',
 } as const;
 
 export type QuizResultsOverviewQuestionsItemOptionsItem = {
@@ -944,10 +950,12 @@ export type QuizResultsOverviewQuestionsItem = {
   changed?: QuizResultsOverviewQuestionsItemChangedItem[];
   /**
    * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
-   * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * i jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.
    * @maxLength 64
    */
   wordingId: string;
+  /** Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094). */
+  requireDiacritics?: boolean;
   /**
    * `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
    * současným zněním to naposledy viděné.
@@ -1745,6 +1753,11 @@ export type OpenTextQuestion = QuestionBase & {
    * @maxLength 500
    */
   placeholder?: string;
+  /**
+   * „Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen
+   * diakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.
+   */
+  requireDiacritics?: boolean;
 };
 
 /**

@@ -74,7 +74,7 @@ interface StudentBase {
 /** A question as the student gets it in the attempt and in the result: no key, nothing derivable from it (R41, S1-S3). */
 export type StudentQuestion =
   | (StudentBase & { readonly type: 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE'; readonly options: readonly Item[] })
-  | (StudentBase & { readonly type: 'OPEN_TEXT'; readonly placeholder?: string })
+  | (StudentBase & { readonly type: 'OPEN_TEXT'; readonly placeholder?: string; readonly requireDiacritics?: boolean })
   | (StudentBase & { readonly type: 'ORDERING'; readonly items: readonly Item[] })
   | (StudentBase & {
       readonly type: 'MATCHING';

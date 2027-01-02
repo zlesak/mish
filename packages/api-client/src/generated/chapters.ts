@@ -1445,7 +1445,7 @@ export type ListChaptersParams = {
   /**
    * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, SRC-026 (#393).** `true` = jen kapitoly, které
    * volající smí přidat do kurzu: učitel ty, které vlastní nebo na nich má právo `share`/`edit` (výběr kapitoly
-   * v editoru kurzu, „moje + sdílené se mnou“), správce všechny (`course.edit-others`); student dostane
+   * v editoru kurzu, „moje + sdílené se mnou“; tytéž jde spojit s kvízem, QZ-091), správce všechny (`course.edit-others`); student dostane
    * prázdnou stránku (200, ne 403). Ostatní filtry platí dál. `false` je běžný výpis; jiná hodnota je `400`.
    */
   shareable?: boolean;

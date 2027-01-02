@@ -465,6 +465,66 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /analytics/use-summary:
+    get:
+      tags: [analytics]
+      operationId: getUseSummary
+      summary: Souhrn užívání za posledních 12 měsíců (správce)
+      description: |
+        **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
+        uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+        aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
+        s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+        server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+        přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+        5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
+      x-mish-roles: [admin]
+      x-mish-permission: [analytics.read-use-summary]
+      responses:
+        '200':
+          description: Souhrn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UseSummary'
+              example:
+                computedAt: '2027-01-02T09:00:00Z'
+                fromMonth: '2026-02'
+                toMonth: '2027-01'
+                minStudents: 10
+                content:
+                  chapters: { published: 42, drafts: 5 }
+                  models: { published: 18, drafts: 2 }
+                  quizzes: { published: 25, drafts: 4 }
+                  courses: { published: 6, drafts: 1 }
+                months:
+                  - { month: '2026-02', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-03', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-04', lastRequestPeople: 10, quizStudents: 60 }
+                  - { month: '2026-05', lastRequestPeople: 10, quizStudents: 90 }
+                  - { month: '2026-06', lastRequestPeople: 20, quizStudents: 110 }
+                  - { month: '2026-07', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-08', lastRequestPeople: null, quizStudents: null }
+                  - { month: '2026-09', lastRequestPeople: 10, quizStudents: 40 }
+                  - { month: '2026-10', lastRequestPeople: 20, quizStudents: 130 }
+                  - { month: '2026-11', lastRequestPeople: 20, quizStudents: 140 }
+                  - { month: '2026-12', lastRequestPeople: 30, quizStudents: 120 }
+                  - { month: '2027-01', lastRequestPeople: 240, quizStudents: null }
+                attempts: 930
+                readChapters:
+                  recording: true
+                  chapters:
+                    - { chapterId: ch-lebka, name: Lebka, students: 100 }
+                courses:
+                  truncated: false
+                  rows:
+                    - { courseId: k-anatomie, name: Anatomie I, students: 100, attempts: 410, averagePercent: 70 }
+                    - { courseId: k-seminar, name: Seminář, students: null, attempts: null, averagePercent: null }
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+
 components:
   securitySchemes:
     keycloakJwt:
@@ -501,6 +561,96 @@ components:
         $ref: './common.yaml#/components/schemas/Id'
 
   schemas:
+    ContentCount:
+      type: object
+      additionalProperties: false
+      required: [published, drafts]
+      properties:
+        published: { type: integer, minimum: 0 }
+        drafts: { type: integer, minimum: 0 }
+    UseSummary:
+      type: object
+      additionalProperties: false
+      required: [computedAt, fromMonth, toMonth, minStudents, content, months, attempts, readChapters, courses]
+      properties:
+        computedAt: { type: string, format: date-time }
+        fromMonth: { type: string, pattern: '^\d{4}-\d{2}$' }
+        toMonth: { type: string, pattern: '^\d{4}-\d{2}$' }
+        minStudents: { type: integer, minimum: 1 }
+        content:
+          type: object
+          additionalProperties: false
+          required: [chapters, models, quizzes, courses]
+          properties:
+            chapters: { $ref: '#/components/schemas/ContentCount' }
+            models: { $ref: '#/components/schemas/ContentCount' }
+            quizzes: { $ref: '#/components/schemas/ContentCount' }
+            courses: { $ref: '#/components/schemas/ContentCount' }
+        months:
+          type: array
+          minItems: 12
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            required: [month, lastRequestPeople, quizStudents]
+            properties:
+              month: { type: string, pattern: '^\d{4}-\d{2}$' }
+              lastRequestPeople:
+                type: [integer, 'null']
+                minimum: 10
+                multipleOf: 10
+                description: >-
+                  Lidé (všechny role), jejichž poslední přihlášený požadavek byl v tomto měsíci, na desítky; null = méně
+                  než 10.
+              quizStudents:
+                type: [integer, 'null']
+                minimum: 10
+                multipleOf: 10
+                description: Studenti s dokončeným pokusem v měsíci, na desítky; null = méně než `minStudents`.
+        attempts:
+          type: [integer, 'null']
+          minimum: 10
+          multipleOf: 10
+          description: Dokončené pokusy studentů za období, na desítky; null = stojí za nimi méně než 10 studentů.
+        readChapters:
+          type: object
+          additionalProperties: false
+          required: [recording, chapters]
+          properties:
+            recording:
+              type: boolean
+              description: Zda se teď učební záznamy sbírají (`analytics.collect`).
+            chapters:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                additionalProperties: false
+                required: [chapterId, name, students]
+                properties:
+                  chapterId: { type: string }
+                  name: { type: string }
+                  students: { type: integer, minimum: 10, multipleOf: 10 }
+        courses:
+          type: object
+          additionalProperties: false
+          required: [truncated, rows]
+          properties:
+            truncated: { type: boolean }
+            rows:
+              type: array
+              maxItems: 200
+              items:
+                type: object
+                additionalProperties: false
+                required: [courseId, name, students, attempts, averagePercent]
+                properties:
+                  courseId: { type: string }
+                  name: { type: string }
+                  students: { type: [integer, 'null'], minimum: 10, multipleOf: 10 }
+                  attempts: { type: [integer, 'null'], minimum: 10, multipleOf: 10 }
+                  averagePercent: { type: [integer, 'null'], minimum: 0, maximum: 100, multipleOf: 5 }
     SubchapterId:
       type: string
       pattern: '^[A-Za-z0-9_-]{1,64}$'
@@ -834,7 +984,16 @@ components:
       properties:
         category:
           type: string
-          enum: [chapter-opened, subchapter-completed, quiz-attempted, quiz-completed, subchapter-dwell, model-view, area-select]
+          enum:
+            [
+              chapter-opened,
+              subchapter-completed,
+              quiz-attempted,
+              quiz-completed,
+              subchapter-dwell,
+              model-view,
+              area-select,
+            ]
           description: Kategorie záznamů (slovník v `docs/analytics.md`); text skládá UI z katalogu.
         tier:
           type: string
@@ -889,7 +1048,7 @@ components:
         subchapters:
           type: array
           maxItems: 500
-          description: "Podkapitoly aktuálního obsahu v pořadí osnovy; prázdné při `sufficient: false`."
+          description: 'Podkapitoly aktuálního obsahu v pořadí osnovy; prázdné při `sufficient: false`.'
           items:
             type: object
             additionalProperties: false

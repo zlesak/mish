@@ -7,6 +7,7 @@ import { paths } from '../paths';
 import { WithTexts } from '../texts';
 import { isOffered, TourOfferSlot, usePhone } from '../tour/TourOfferSlot';
 import { ButtonLink } from './Block';
+import styles from './Dashboard.module.css';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
 
@@ -54,8 +55,9 @@ function Overview() {
       {phone ? <TourOfferSlot /> : null}
       {/* #1061: the admin's way to a person, to what they own and to hand it over. */}
       {hasRole('admin') ? (
-        <p>
+        <p className={styles.adminLinks}>
           <ButtonLink href={paths.people}>{t('dashboard:findPerson')}</ButtonLink>
+          <ButtonLink href={paths.useSummary}>{t('dashboard:useSummary')}</ButtonLink>
         </p>
       ) : null}
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}

@@ -1,20 +1,16 @@
 import type { QuizResultItem } from '@mish/api-client/assessment';
-import { foldAnswer } from '@mish/quiz-core';
-
-const bare = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+import { matchOpenAnswer } from '@mish/quiz-core';
 
 /**
- * Whether an open answer failed on diacritics alone. It needs the accepted answers, which the server sends only when the
- * right answers may be shown: with hidden answers nothing is said (it would tell the answer but for its accents).
+ * The accepted spellings an open answer differs from only in diacritics (ASM-094), by the comparison grading uses. It
+ * needs the accepted answers, which the server sends only when the right answers may be shown: with hidden answers
+ * nothing is said (it would tell the answer but for its accents). Of a correct item they are the right spelling, of an
+ * incorrect one the only fault.
  */
-export function onlyDiacriticsWrong(item: QuizResultItem): boolean {
+export function diacriticsOnly(item: QuizResultItem): readonly string[] {
   const { answer, correctAnswer: correct } = item;
-  if (item.outcome !== 'incorrect' || answer?.type !== 'OPEN_TEXT') return false;
-  if (correct?.type !== 'OPEN_TEXT' || !('acceptableAnswers' in correct)) return false;
-  const exact = correct.exactMatch === true;
-  const given = foldAnswer(answer.text, exact);
-  return correct.acceptableAnswers.some((accepted) => {
-    const wanted = foldAnswer(accepted, exact);
-    return wanted !== given && bare(wanted) === bare(given);
-  });
+  if (item.outcome === 'unanswered' || answer?.type !== 'OPEN_TEXT') return [];
+  if (correct?.type !== 'OPEN_TEXT' || !('acceptableAnswers' in correct)) return [];
+  const match = matchOpenAnswer(answer.text, correct.acceptableAnswers, correct.exactMatch === true);
+  return match.kind === 'diacritics' ? match.spellings : [];
 }

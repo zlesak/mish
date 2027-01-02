@@ -31,6 +31,7 @@ import { ReadingLoader } from './reading/reading.loader';
 import { ReadingService } from './reading/reading.service';
 import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summary';
 import { ChapterVersionsController } from './versions/versions.controller';
+import { ChapterUseSource, ChapterUseSourceImpl } from './use-source';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
 // Other modules use it only through index.ts (AR-03): ChaptersPublicApi.
@@ -60,6 +61,7 @@ import { ChapterVersionsController } from './versions/versions.controller';
     MoodleImportController,
   ],
   providers: [
+    { provide: ChapterUseSource, useClass: ChapterUseSourceImpl },
     ChaptersService,
     ChapterListing,
     PublicSampleService,
@@ -110,6 +112,6 @@ import { ChapterVersionsController } from './versions/versions.controller';
     // PV-8: model events → the stored issueCount of the chapters over the model (CH-039).
     ChapterIssuesConsumer,
   ],
-  exports: [ChaptersPublicApi, ChapterOutlineSource, ReadingSummarySource],
+  exports: [ChaptersPublicApi, ChapterOutlineSource, ReadingSummarySource, ChapterUseSource],
 })
 export class ChaptersModule {}

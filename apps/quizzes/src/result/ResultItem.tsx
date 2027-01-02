@@ -12,7 +12,7 @@ import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
 import { chapterHref } from '../common/chapter-link';
-import { onlyDiacriticsWrong } from './diacritics';
+import { diacriticsOnly } from './diacritics';
 import { reachScrolled, SceneWait, useNoModel, useSceneBox } from '../player/sceneStage';
 import { canDrawModels } from '../player/webgl';
 import { GoneAnnouncement, GoneMessage, useModelGone } from '../player/modelGone';
@@ -73,6 +73,7 @@ export function ResultItem({
   const captionId = useId();
   const q = item.question;
   const correct = item.correctAnswer;
+  const spellings = diacriticsOnly(item);
   // ASM-071: an area with its name after the letter. The name is data, isolated so that a right-to-left one does not
   // reorder the line around it.
   const areaText = (letter: string, name: string | undefined) =>
@@ -186,7 +187,13 @@ export function ResultItem({
         </dl>
       )}
 
-      {onlyDiacriticsWrong(item) ? <p className={styles.text}>{t('result.onlyDiacritics')}</p> : null}
+      {spellings.length > 0 ? (
+        <p className={styles.text}>
+          {item.outcome === 'correct'
+            ? t('result.spelling', { spelling: spellings.join(' / ') })
+            : t('result.onlyDiacritics')}
+        </p>
+      ) : null}
 
       {item.outcome !== 'correct' && chapter ? (
         <p className={styles.text}>

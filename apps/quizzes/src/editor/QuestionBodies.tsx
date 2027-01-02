@@ -148,6 +148,14 @@ export function OpenBody({ question: q, pointer, onChange, announce, messages }:
             onChange={(exactMatch) => onChange({ ...q, exactMatch })}
           />
         </Field>
+        <Field pointer={`${pointer}/requireDiacritics`}>
+          <Checkbox
+            label={t('open.diacritics')}
+            description={t('open.diacriticsHint')}
+            checked={q.requireDiacritics === true}
+            onChange={(requireDiacritics) => onChange({ ...q, requireDiacritics })}
+          />
+        </Field>
       </fieldset>
     </>
   );

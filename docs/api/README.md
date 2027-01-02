@@ -421,7 +421,7 @@ course `changeGroupOwner`.
     nezaudituje, `DELETE` nespolupracovníka `204`), verzi kapitoly nemění, takže nepotřebuje `version` ani nevydává
     `ChapterUpdated`. Odmítnutí jsou `422 VALIDATION_FAILED` s `errors[].code` na `userId` (`COLLABORATOR_NOT_TEACHER`,
     `COLLABORATOR_IS_OWNER`, `COLLABORATOR_LIMIT_REACHED` s `params.maxCollaborators`), u kurzu `CHAPTER_NOT_SHARED`
-    na `/chapterIds/{i}`; nový `ProblemCode` nepřibyl. `CollaboratorRight` je v kroku 1 jen `share`, `myRight` už zná
+    na `/chapterIds/{i}` (u kvízu na `/chapterId`, QZ-091); nový `ProblemCode` nepřibyl. `CollaboratorRight` je v kroku 1 jen `share`, `myRight` už zná
     `edit`, takže krok 2 (#394) kontrakt nerozbije. `CourseChapter.ownedByCourseOwner` nahradilo `grantingOwnerIds`
     bez přechodu (D8).
 

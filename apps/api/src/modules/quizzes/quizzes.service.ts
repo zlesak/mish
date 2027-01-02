@@ -84,6 +84,7 @@ const validationFailed = (findings: readonly Finding[]): AppError => ({
   errors: toErrors(findings),
 });
 const CHAPTER_NOT_FOUND: Finding = { pointer: '/chapterId', code: 'CHAPTER_NOT_FOUND' };
+const CHAPTER_NOT_SHARED: Finding = { pointer: '/chapterId', code: 'CHAPTER_NOT_SHARED' };
 
 /**
  * The quizzes module's core (#26, #58, ADR 0006 R41–R43, R49). Every write is one transaction: the data, a conditional
@@ -201,7 +202,7 @@ export class QuizzesService {
    * + QuizModelsChanged (always on create, docs/events.md).
    */
   async create(input: QuizInputShape, principal: Principal): Promise<Result<QuizDocument, AppError>> {
-    const prepared = await this.prepare(input, null, 'draft');
+    const prepared = await this.prepare(input, null, 'draft', principal);
     if (!prepared.ok) return prepared;
     const refused = await this.publicationError(prepared.value.quiz, prepared.value.publishFindings, false);
     if (refused !== null) return err(refused);
@@ -240,13 +241,14 @@ export class QuizzesService {
   async update(
     current: QuizDocument,
     input: QuizInputShape & { version: number },
+    principal: Principal,
   ): Promise<Result<QuizDocument, AppError>> {
     // QZ-033: stale writes are refused before any work on them.
     if (current.version !== input.version) {
       return err(versionProblem(current));
     }
     // The state cannot differ at the write: every change of it raises the version, which the write compares.
-    const prepared = await this.prepare(input, toCoreQuiz(current), current.state);
+    const prepared = await this.prepare(input, toCoreQuiz(current), current.state, principal);
     if (!prepared.ok) return prepared;
     const p = prepared.value;
     const result = await this.write(current._id, input.version, async (session, before) => {
@@ -420,8 +422,8 @@ export class QuizzesService {
   // -------------------------------------------------------------------------------------------------------- helpers
 
   /**
-   * normalizeQuiz + validateQuiz (quiz-core, ids from makeItemId), the chapter (QZ-004: exists, its name is stored)
-   * and the references of texture questions (QZ-024: model and texture exist) – all as 422 VALIDATION_FAILED with
+   * normalizeQuiz + validateQuiz (quiz-core, ids from makeItemId), the chapter (QZ-004: exists, its name is stored;
+   * QZ-091: a new or changed one must be the caller's to join) and the references of texture questions (QZ-024: model and texture exist) – all as 422 VALIDATION_FAILED with
    * pointers (QZ-011). The model publication and area findings are returned for the caller to order (R43). A draft
    * leaves out what is only unfinished (QZ-070); publishing judges all of it (checkQuizForPublish).
    */
@@ -429,6 +431,7 @@ export class QuizzesService {
     input: QuizInputShape,
     previous: Quiz | null,
     state: PublicationState,
+    principal: Principal,
   ): Promise<Result<Prepared, AppError>> {
     const { version: _version, ...body } = input as QuizInputShape & { version?: number };
     const draft = state === 'draft';
@@ -439,7 +442,13 @@ export class QuizzesService {
     let chapterName: string | null = null;
     if (quiz.chapterId !== null) {
       chapterName = (await this.chapters.getChapterNames([quiz.chapterId])).get(quiz.chapterId) ?? null;
-      if (chapterName === null) findings.push(CHAPTER_NOT_FOUND);
+      // QZ-091: only a new or changed join needs the right; what is joined stays, also when the right ended.
+      const right =
+        chapterName !== null && quiz.chapterId !== previous?.chapterId
+          ? await this.chapters.joinRight(principal, quiz.chapterId)
+          : 'allowed';
+      if (chapterName === null || right === 'not-found') findings.push(CHAPTER_NOT_FOUND);
+      else if (right === 'not-shared') findings.push(CHAPTER_NOT_SHARED);
     }
     const modelIds = quizModelIds(quiz);
     const models = await this.modelRefs(modelIds);

@@ -57,7 +57,7 @@ describe('the hint of an open question', () => {
     ['odpověď je stehenní   kost', ['stehenní kost'], true],
     ['uveďte v cm', ['c'], false],
     ['v metrech', ['metr'], false],
-    ['napište femur', ['fémur'], false],
+    ['napište femur', ['fémur'], true],
     ['výsledek (3,5)', ['3,5'], true],
     ['', ['femur'], false],
     ['něco', ['', '  '], false],

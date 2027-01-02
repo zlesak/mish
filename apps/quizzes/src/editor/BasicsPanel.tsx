@@ -18,13 +18,15 @@ export interface BasicsPanelProps {
   chapter: ChapterChoice | null;
   onChapter: (chapter: ChapterChoice | null) => void;
   chaptersFailed: boolean;
+  /** The chapter the stored quiz is joined to. */
+  joinedChapter?: ChapterChoice | undefined;
   /** The limit of the stored quiz; absent while a new one is written. */
   stored?: { passPercent: string } | undefined;
 }
 
 /** "Název a nastavení" (board KvizEditor): name, description, time limit, attempts, chapter and the answers (R47). */
 export function BasicsPanel(props: BasicsPanelProps) {
-  const { draft, onChange, messages, chapter, onChapter, chaptersFailed, stored } = props;
+  const { draft, onChange, messages, chapter, onChapter, chaptersFailed, joinedChapter, stored } = props;
   const { t } = useTranslation('quiz-editor');
   const format = useFormat();
   const id = useId();
@@ -92,7 +94,12 @@ export function BasicsPanel(props: BasicsPanelProps) {
             {...attemptsError}
           />
         </Field>
-        <ChapterField chapter={chapter} errorMessage={messages.get('/chapterId')} onChange={onChapter} />
+        <ChapterField
+          chapter={chapter}
+          joined={joinedChapter}
+          errorMessage={messages.get('/chapterId')}
+          onChange={onChapter}
+        />
       </div>
       {chaptersFailed ? <Notification tone="warning" title={t('basics.chapterFailed')} /> : null}
       <div className={styles.grid2}>

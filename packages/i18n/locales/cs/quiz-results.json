@@ -156,7 +156,7 @@
         "TEXTURE_CLICK": "Označení na modelu"
       },
       "earlier": "Dřívější znění",
-      "changed": "Některé otázky se po odevzdání změnily (znění, možnosti nebo správná odpověď) nebo z kvízu zmizely. Dřívější znění stojí zvlášť, se svými pokusy a čísly.",
+      "changed": "Některé otázky se po odevzdání změnily (znění, možnosti, správná odpověď nebo vyžadování diakritiky) nebo z kvízu zmizely. Dřívější znění stojí zvlášť, se svými pokusy a čísly.",
       "earlierNumbered": "Dřívější znění {version, number}",
       "changedParts": "změněno: {parts}",
       "part": {
@@ -165,8 +165,10 @@
         "HINT": "nápověda",
         "OPTIONS": "možnosti",
         "MODEL": "model nebo textura",
-        "CORRECT_ANSWER": "správná odpověď"
-      }
+        "CORRECT_ANSWER": "správná odpověď",
+        "DIACRITICS": "vyžadování diakritiky"
+      },
+      "strict": "vyžaduje diakritiku"
     },
     "quality": {
       "title": "Kvalita otázek",

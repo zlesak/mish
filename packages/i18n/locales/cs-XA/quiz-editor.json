@@ -61,7 +61,7 @@
     },
     "modelsUnknown": "⟦Móóďělýý óťáážěk š óóžňáčěěňím ňáá móďěělů šěě žáťíím ňěpóóďářííló óóvěřííť, óvěěří jěě šěřvěěř pří ůůlóžěěňí.⟧",
     "list": "⟦Čěělý šěěžňám⟧",
-    "kind": "⟦{code,select,AREA_ID_INVALID{ňěěpláťňáá óbláášť} AREA_NOT_FOUND{ňěěpláťňáá óbláášť} CHAPTER_NOT_FOUND{ňěěěxííšťůjííčí káápíťóólá} ITEM_ID_INVALID{ňěěpláťňáá pólóóžká} ITEM_INVALID{ňěěpláťňáá pólóóžká} KEY_INVALID{ňěěpláťňáá špřávňáá óďpóóvěď} KEY_ITEMS_EMPTY{čhýýbějííčí špřáávňá óóďpóvěěď} KEY_ITEM_DUPLICATE{ňěěpláťňáá špřávňáá óďpóóvěď} KEY_ITEM_MISSING{čhýýbějííčí špřáávňá óóďpóvěěď} KEY_ITEM_UNKNOWN{ňěěpláťňáá špřávňáá óďpóóvěď} MATCHING_EMPTY{čhýýbějííčí ďvóójíčěě} MATCHING_LEFT_NOT_ONCE{čhýýbňě špáářóvááňé ďvóójíčěě} MATCHING_RIGHT_TWICE{čhýýbňě špáářóvááňé ďvóójíčěě} MODEL_NOT_FOUND{ňěěěxííšťůjííčí móóďěl} MODEL_NOT_PUBLISHED{ňěěpůblííkóvááňý móóďěl} OPEN_ANSWERS_EMPTY{čhýýbějííčí ůůžňávááňá óóďpóvěěď} OPEN_ANSWERS_TOO_MANY{příílíš mňóóhó ůůžňávááňýčh óóďpóvěěďí} OPEN_ANSWER_EMPTY{přáážďňá ůůžňávááňá óóďpóvěěď} OPEN_ANSWER_TOO_LONG{příílíš ďlóóůháá ůžňááváňáá óďpóóvěď} OPEN_EXACT_MATCH_MISSING{ňěěůřčěěňé řóóžlíšóóváňíí vělkýýčh píšměěň} OPTION_TEXT_EMPTY{čhýýbějííčí ťěěxť pólóóžký} OPTION_TEXT_TOO_LONG{příílíš ďlóóůhýý ťěxť póólóžkýý} ORDER_INCOMPLETE{ňěěúplňéé špřávňéé póřááďí} QUESTION_ID_INVALID{ňěěpláťňáá óťáážká} QUESTION_INVALID{ňěěpláťňáá óťáážká} QUESTION_KEY_MISSING{čhýýbějííčí špřáávňá óóďpóvěěď} QUESTION_POINTS_INVALID{ňěěpláťňéé bóďýý} QUESTION_TEXT_EMPTY{čhýýbějííčí ťěěxť óťáážký} QUESTION_TEXT_TOO_LONG{příílíš ďlóóůhýý ťěxť óóťážkýý} QUESTION_TOO_FEW_OPTIONS{příílíš mááló póólóžěěk} QUESTION_TOO_MANY_OPTIONS{příílíš mňóóhó póólóžěěk} QUESTION_TYPE_UNKNOWN{ňěěpláťňáá óťáážká} QUIZ_CHAPTER_INVALID{ňěěpláťňáá kápííťóláá} QUIZ_DESCRIPTION_EMPTY{čhýýbějííčí póópíš kvíížů} QUIZ_DESCRIPTION_TOO_LONG{příílíš ďlóóůhýý pópííš kvížůů} QUIZ_INVALID{ňěěpláťňýý ťvář kvíížů} QUIZ_MAX_ATTEMPTS_INVALID{ňěěpláťňýý póčěěť pókůůšů} QUIZ_NAME_EMPTY{čhýýbějííčí ňáážěv kvíížů} QUIZ_NAME_TOO_LONG{příílíš ďlóóůhýý ňážěěv kvížůů} QUIZ_NO_QUESTIONS{kvííž běž óóťážěěk} QUIZ_PASS_PERCENT_INVALID{ňěěpláťňáá hřáňííčě šplňěěňí} QUIZ_SETTING_INVALID{ňěěpláťňéé ňášťáávěňíí} QUIZ_TIME_LIMIT_INVALID{ňěěpláťňýý čášóóvý líímíť} QUIZ_TOO_MANY_QUESTIONS{příílíš mňóóhó óóťážěěk} TEXTURE_AREA_MISSING{čhýýbějííčí špřáávňá óóblášť} TEXTURE_NOT_FOUND{čhýýbějííčí ťěěxťůřáá v móďěělů} TEXTURE_REF_MISSING{čhýýbějííčí móóďěl ňěěbó ťěěxťůřáá} other{jííňé póóřůšěěňí přáávíďěěl}}⟧",
+    "kind": "⟦{code,select,AREA_ID_INVALID{ňěěpláťňáá óbláášť} AREA_NOT_FOUND{ňěěpláťňáá óbláášť} CHAPTER_NOT_FOUND{ňěěěxííšťůjííčí káápíťóólá} CHAPTER_NOT_SHARED{čííží káápíťóólá} ITEM_ID_INVALID{ňěěpláťňáá pólóóžká} ITEM_INVALID{ňěěpláťňáá pólóóžká} KEY_INVALID{ňěěpláťňáá špřávňáá óďpóóvěď} KEY_ITEMS_EMPTY{čhýýbějííčí špřáávňá óóďpóvěěď} KEY_ITEM_DUPLICATE{ňěěpláťňáá špřávňáá óďpóóvěď} KEY_ITEM_MISSING{čhýýbějííčí špřáávňá óóďpóvěěď} KEY_ITEM_UNKNOWN{ňěěpláťňáá špřávňáá óďpóóvěď} MATCHING_EMPTY{čhýýbějííčí ďvóójíčěě} MATCHING_LEFT_NOT_ONCE{čhýýbňě špáářóvááňé ďvóójíčěě} MATCHING_RIGHT_TWICE{čhýýbňě špáářóvááňé ďvóójíčěě} MODEL_NOT_FOUND{ňěěěxííšťůjííčí móóďěl} MODEL_NOT_PUBLISHED{ňěěpůblííkóvááňý móóďěl} OPEN_ANSWERS_EMPTY{čhýýbějííčí ůůžňávááňá óóďpóvěěď} OPEN_ANSWERS_TOO_MANY{příílíš mňóóhó ůůžňávááňýčh óóďpóvěěďí} OPEN_ANSWER_EMPTY{přáážďňá ůůžňávááňá óóďpóvěěď} OPEN_ANSWER_TOO_LONG{příílíš ďlóóůháá ůžňááváňáá óďpóóvěď} OPEN_EXACT_MATCH_MISSING{ňěěůřčěěňé řóóžlíšóóváňíí vělkýýčh píšměěň} OPTION_TEXT_EMPTY{čhýýbějííčí ťěěxť pólóóžký} OPTION_TEXT_TOO_LONG{příílíš ďlóóůhýý ťěxť póólóžkýý} ORDER_INCOMPLETE{ňěěúplňéé špřávňéé póřááďí} QUESTION_ID_INVALID{ňěěpláťňáá óťáážká} QUESTION_INVALID{ňěěpláťňáá óťáážká} QUESTION_KEY_MISSING{čhýýbějííčí špřáávňá óóďpóvěěď} QUESTION_POINTS_INVALID{ňěěpláťňéé bóďýý} QUESTION_TEXT_EMPTY{čhýýbějííčí ťěěxť óťáážký} QUESTION_TEXT_TOO_LONG{příílíš ďlóóůhýý ťěxť óóťážkýý} QUESTION_TOO_FEW_OPTIONS{příílíš mááló póólóžěěk} QUESTION_TOO_MANY_OPTIONS{příílíš mňóóhó póólóžěěk} QUESTION_TYPE_UNKNOWN{ňěěpláťňáá óťáážká} QUIZ_CHAPTER_INVALID{ňěěpláťňáá kápííťóláá} QUIZ_DESCRIPTION_EMPTY{čhýýbějííčí póópíš kvíížů} QUIZ_DESCRIPTION_TOO_LONG{příílíš ďlóóůhýý pópííš kvížůů} QUIZ_INVALID{ňěěpláťňýý ťvář kvíížů} QUIZ_MAX_ATTEMPTS_INVALID{ňěěpláťňýý póčěěť pókůůšů} QUIZ_NAME_EMPTY{čhýýbějííčí ňáážěv kvíížů} QUIZ_NAME_TOO_LONG{příílíš ďlóóůhýý ňážěěv kvížůů} QUIZ_NO_QUESTIONS{kvííž běž óóťážěěk} QUIZ_PASS_PERCENT_INVALID{ňěěpláťňáá hřáňííčě šplňěěňí} QUIZ_SETTING_INVALID{ňěěpláťňéé ňášťáávěňíí} QUIZ_TIME_LIMIT_INVALID{ňěěpláťňýý čášóóvý líímíť} QUIZ_TOO_MANY_QUESTIONS{příílíš mňóóhó óóťážěěk} TEXTURE_AREA_MISSING{čhýýbějííčí špřáávňá óóblášť} TEXTURE_NOT_FOUND{čhýýbějííčí ťěěxťůřáá v móďěělů} TEXTURE_REF_MISSING{čhýýbějííčí móóďěl ňěěbó ťěěxťůřáá} other{jííňé póóřůšěěňí přáávíďěěl}}⟧",
     "remaining": "⟦Přěěď půblííkóvááňím žbýývá:⟧",
     "todo": {
       "name": "⟦ňáážěv⟧",
@@ -200,7 +200,9 @@
     "answers": "⟦Přííjáťěělňé óóďpóvěěďí⟧",
     "answer": "⟦Přííjáťěělňá óóďpóvěěď {n, number}⟧",
     "exact": "⟦Přěěšňá šhóóďá (řóóžlíšóóváť věělká áá máláá píšměěňá)⟧",
-    "exactHint": "⟦Výýpňůťóó: vělííkóšť pííšměň šěě ňěřóóžlíšůůjě. Ďííákřííťíkáá řóžhóóďůjěě vžďý.⟧"
+    "exactHint": "⟦Výýpňůťóó: vělííkóšť pííšměň šěě ňěřóóžlíšůůjě.⟧",
+    "diacritics": "⟦Výýžáďóóváť ďííákřííťíkůů⟧",
+    "diacriticsHint": "⟦Výýpňůťóó: óďpóóvěď lííšíčíí šě jěěň ďíáákříťííkóůů šě ůůžňá. Žáápňůťóó: ňěžííšká bóóďý.⟧"
   },
   "matching": {
     "legend": "⟦Ďvóójíčěě (lěváá pólóóžká áá k ňí pááťříčíí přáváá)⟧",
@@ -277,6 +279,7 @@
     "QUIZ_SETTING_INVALID": "⟦Ňáášťávěěňí ůůkážááňí špřáávňýčh óóďpóvěěďí ňěěňí plááťňé.⟧",
     "QUIZ_CHAPTER_INVALID": "⟦Káápíťóólá ňěěňí plááťňá. Výýběřťěě kápííťólůů žě šěěžňámůů.⟧",
     "CHAPTER_NOT_FOUND": "⟦Výýbřáňáá kápííťóláá ůž ňěěěxííšťůjěě. Výběěřťě jííňóůů, ňěbóó kvíž ůůlóžťěě běž káápíťóólý.⟧",
+    "CHAPTER_NOT_SHARED": "⟦Kěě žvólěěňé káápíťóólě kvííž přípóójíť ňěěmůžěěťě: ňěěňí váášě áá jějíí vlášťňíík vám jíí ňěďáál ůpřáávóvááť áňíí šďílěěť. Výběěřťě jííňóůů, ňěbóó kvíž ůůlóžťěě běž káápíťóólý.⟧",
     "QUIZ_NO_QUESTIONS": "⟦Kvííž můšíí míť áálěšpóóň jěďňůů óťáážků.⟧",
     "QUIZ_TOO_MANY_QUESTIONS": "⟦Kvííž můžěě míť ňěějvýš {max, number} óóťážěěk.⟧",
     "QUESTION_INVALID": "⟦ÓÓťážkáá č. {question, number} máá ňěplááťňý ťváář.⟧",
@@ -376,6 +379,7 @@
     "text": "⟦Ďříívějšíí výťvóóřěňíí ůž ňěělžě ďóóhlěďááť. Žkóňťřóólůjťěě šěžňáám; ďálšíí ůlóóžěňíí žálóóží ňóóvý kvííž.⟧"
   },
   "chapterPicker": {
+    "onlyOwn": "⟦Ňáábížěějí šěě jěň váášě káápíťóólý áá ťý, kťěěřé váám jějííčh vlášťňíík ďál ůůpřávóóváť ňěěbó šďíílěť.⟧",
     "title": "⟦Výýbřáť káápíťóólů⟧",
     "close": "⟦Žáávříť⟧",
     "search": "⟦Ňáážěv káápíťóólý⟧",
@@ -409,6 +413,6 @@
   },
   "handedIn": {
     "title": "⟦{count,plural,one{Šťůůďěňťíí ůž óóďěvžďáálí # póókůš} few{Šťůůďěňťíí ůž óóďěvžďáálí # póókůšýý} other{Šťůůďěňťíí ůž óóďěvžďáálí # póókůšůů}}⟧",
-    "text": "⟦Žměěňíťěě-lí žňěěňí, móóžňóšťíí ňěbóó špřávňóóů óóďpóvěěď óťáážký, přěěhlěď výýšlěďkůů ůkáážě ďříívějšíí á ňóóvé žňěěňí žvláášť. Óďěěvžďáňéé pókůůšý žůůšťáňóóů, jáák jšóůů, á žňóóvů šěě ňěhóóďňóťíí.⟧"
+    "text": "⟦Žměěňíťěě-lí žňěěňí, móóžňóšťíí, špřávňóóů óóďpóvěěď ňěbóó výžááďóvááňí ďííákřííťíkýý, přěhlěěď výšlěěďků ůůkážěě ďřívěější áá ňóvéé žňěňíí žvlášť. ÓÓďěvžďááňé póókůšýý žůšťááňóůů, ják jšóóů, áá žňóvůů šě ňěěhóďňóóťí.⟧"
   }
 }

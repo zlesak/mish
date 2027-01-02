@@ -368,6 +368,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   searchTeachers: { kind: null, probe: 'read', query: () => ({ q: 'dana' }) },
   listUsers: { kind: null, probe: 'read', query: () => ({ role: 'teacher' }) },
   searchPeople: { kind: null, probe: 'read', query: () => ({ q: 'bart' }) },
+  getUseSummary: { kind: null, probe: 'read' },
   getPerson: { kind: null, probe: 'read', fixturePathParams: (f) => ({ userId: f.params.anyPerson }) },
 };
 

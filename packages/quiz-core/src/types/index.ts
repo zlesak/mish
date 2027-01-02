@@ -39,6 +39,8 @@ export interface OpenTextQuestion extends QuestionBase {
   readonly type: 'OPEN_TEXT';
   /** The teacher's hint at the student's field (plain text, at most 500); absent without one. Not part of the key. */
   readonly placeholder?: string;
+  /** QZ-092: diacritics count; absent = off. Said to the student, so not part of the key. */
+  readonly requireDiacritics?: boolean;
   /** R40: `exactMatch` is required, it has no implicit meaning. */
   readonly key: { readonly acceptableAnswers: readonly string[]; readonly exactMatch: boolean };
 }

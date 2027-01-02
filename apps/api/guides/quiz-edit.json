@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění. Když už studenti kvíz odevzdali, editor to nahoře napíše i s počtem pokusů. Změna znění, možností nebo správné odpovědi odevzdané pokusy nepřepíše; přehled výsledků pak ukáže dřívější a nové znění zvlášť (návod <i>Výsledky studentů</i>)."
+        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění. Kapitola, se kterou už kvíz spojený je, zůstává, i když k ní právo nemáte; na jinou ho přepojíte, jen když je vaše, nebo vám ji její vlastník dal upravovat nebo sdílet. Když už studenti kvíz odevzdali, editor to nahoře napíše i s počtem pokusů. Změna znění, možností, správné odpovědi nebo vyžadování diakritiky odevzdané pokusy nepřepíše; přehled výsledků pak ukáže dřívější a nové znění zvlášť (návod <i>Výsledky studentů</i>)."
       }
     },
     {
@@ -132,7 +132,7 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen; diakritika rozhoduje vždy. Do pole <b>Nápověda studentovi k odpovědi</b> můžete napsat třeba jednotku nebo jazyk odpovědi (nepovinné); student ji čte nad polem pro odpověď, proto do ní nepište správnou odpověď. Když nápověda některou uznávanou odpověď obsahuje, <b>Kontrola</b> na to upozorní; uložení ani publikování to nebrání.",
+            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen. <b>Vyžadovat diakritiku</b> je ve výchozím stavu vypnuté: odpověď, která se od uznávané liší jen diakritikou, se uzná a výsledek se správnými odpověďmi ukáže správný pravopis. Po zapnutí taková odpověď body nezíská a student to u pole odpovědi čte předem. Do pole <b>Nápověda studentovi k odpovědi</b> můžete napsat třeba jednotku nebo jazyk odpovědi (nepovinné); student ji čte nad polem pro odpověď, proto do ní nepište správnou odpověď. Když nápověda některou uznávanou odpověď obsahuje, <b>Kontrola</b> na to upozorní; uložení ani publikování to nebrání.",
             "meta": {},
             "items": []
           },

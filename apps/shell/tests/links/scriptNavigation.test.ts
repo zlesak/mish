@@ -19,6 +19,8 @@ const opens = (code: string) => OPENS.test(code) || (BARE_OPEN.test(code) && !OW
 const ALLOWED = [
   // The dialog itself, after the confirmation.
   'apps/shell/src/links/OutsideLinkDialog.tsx',
+  // The summary of use as CSV: a download of the page's own blob, no page is opened.
+  'apps/shell/src/usage/csv.ts',
   // Sign-in and sign-out: the identity provider's address.
   'packages/auth/src/auth.ts',
   'packages/auth/src/browser.ts',

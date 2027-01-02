@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -39,7 +39,7 @@ const t = (key: string) => i18n.t(`quiz-editor:${key}`);
 beforeAll(async () => {
   await fakeAuth(tokensFor('carol-sub', ['admin'], 'Carol')).restore();
   i18n = await loadI18n();
-  await import('../../src/editor/QuizEditorPage');
+  await Promise.all([import('../../src/editor/QuizEditorPage'), import('@mish/ui/select-dialog')]);
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -79,5 +79,14 @@ describe('admin', () => {
     });
     expect(writes.some((w) => w.path.endsWith('/publish'))).toBe(false);
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+  });
+
+  it('QZ-091: is offered every chapter, without the sentence about only their own', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) }));
+    const dialog = await screen.findByRole('dialog', { name: t('chapterPicker.title') });
+    await within(dialog).findByRole('button', { name: t('basics.chapterNone') });
+    expect(within(dialog).queryByText(t('chapterPicker.onlyOwn'))).toBeNull();
   });
 });

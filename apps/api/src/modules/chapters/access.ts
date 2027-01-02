@@ -8,6 +8,7 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { actionFilter } from '../../shared/action-filter';
 import { compileFilter, filterUses } from '../../shared/compile-filter';
 import { grantActive } from '../../shared/grant-input';
 import type { AccessGrantDocument, ChapterDocument } from './chapter';
@@ -145,6 +146,23 @@ export function permissionCheck(matrix: PermissionMatrix, action: string, princi
     decide(matrix, [action], principal, chapterFacts(doc, principal, [], new Date())).ok
       ? null
       : { code: 'NOT_PERMITTED' };
+}
+
+/**
+ * What the caller may join something of theirs to: a course (SRC-026, CRS-036) or a quiz (QZ-091). `all` = any chapter
+ * (the admin, an unrestricted `course.edit-others`), `mine` = their own and shared ones (a cell of `course.edit-own`, a
+ * teacher), `none` = nothing (a student). It narrows what is readable, it never widens it.
+ */
+export type Shareable = 'all' | 'mine' | 'none';
+
+export function shareableBy(matrix: PermissionMatrix, principal: Principal): Shareable {
+  if (actionFilter(matrix, 'course.edit-others', principal).unrestricted) return 'all';
+  return actionFilter(matrix, 'course.edit-own', principal).anyOf.length > 0 ? 'mine' : 'none';
+}
+
+/** `mine` as a query: the chapter's owner, or a collaborator with `share` or `edit`. */
+export function ownOrSharedFilter(sub: string): Filter<ChapterDocument> {
+  return { $or: [{ ownerId: sub }, { 'collaborators.userId': sub }] };
 }
 
 type ChapterListCondition =

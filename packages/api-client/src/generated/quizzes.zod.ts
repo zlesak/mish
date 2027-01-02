@@ -367,7 +367,10 @@ export const ListQuizzesResponse = zod
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
  * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
- * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+ * QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+ * (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+ * `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+ * (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
  * @summary Vytvoření kvízu
  */
@@ -431,6 +434,7 @@ export const createQuizBodyQuestionsItemThreeOneOnePointsMax = 100;
 export const createQuizBodyQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const createQuizBodyQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const createQuizBodyQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -692,6 +696,12 @@ export const CreateQuizBody = zod
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
                     ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(createQuizBodyQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
+                    ),
                 }),
               )
               .and(
@@ -714,7 +724,7 @@ export const CreateQuizBody = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -1022,6 +1032,7 @@ export const createQuizResponseTwoQuestionsItemThreeOneOnePointsMax = 100;
 export const createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const createQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -1359,6 +1370,12 @@ export const CreateQuizResponse = zod
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
                     ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(createQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
+                    ),
                 }),
               )
               .and(
@@ -1386,7 +1403,7 @@ export const CreateQuizResponse = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -1738,6 +1755,7 @@ export const getQuizResponseTwoQuestionsItemThreeOnePointsMax = 100;
 export const getQuizResponseTwoQuestionsItemThreeTwoPlaceholderDefault = ``;
 export const getQuizResponseTwoQuestionsItemThreeTwoPlaceholderMax = 500;
 
+export const getQuizResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const getQuizResponseTwoQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFourOneQuestionTextMax = 2000;
 
@@ -2018,6 +2036,12 @@ export const GetQuizResponse = zod
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
                     ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(getQuizResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
+                    ),
                 }),
               )
               .and(
@@ -2241,7 +2265,9 @@ export const GetQuizResponse = zod
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
  * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
- * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+ * `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+ * změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+ * zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
  * `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
  * při změně modelů, názvu nebo stavu `QuizModelsChanged`.
@@ -2298,6 +2324,7 @@ export const updateQuizBodyOneQuestionsItemThreeOneOnePointsMax = 100;
 export const updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const updateQuizBodyOneQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -2559,6 +2586,12 @@ export const UpdateQuizBody = zod
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
                     ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(updateQuizBodyOneQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
+                    ),
                 }),
               )
               .and(
@@ -2583,7 +2616,7 @@ export const UpdateQuizBody = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -2902,6 +2935,7 @@ export const updateQuizResponseTwoQuestionsItemThreeOneOnePointsMax = 100;
 export const updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const updateQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -3239,6 +3273,12 @@ export const UpdateQuizResponse = zod
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
                     ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(updateQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
+                    ),
                 }),
               )
               .and(
@@ -3266,7 +3306,7 @@ export const UpdateQuizResponse = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -3796,6 +3836,7 @@ export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneOnePointsMax = 10
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -4139,6 +4180,12 @@ export const GetQuizWithAnswersResponse = zod
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
                     ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
+                    ),
                 }),
               )
               .and(
@@ -4166,7 +4213,7 @@ export const GetQuizWithAnswersResponse = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
