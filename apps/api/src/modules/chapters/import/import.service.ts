@@ -324,7 +324,12 @@ export class MoodleImportService implements OnModuleInit {
     const db = this.mongo.db();
     if (file.size === 0) {
       await deleteArchive(db, file.id);
-      return err({ code: 'ARCHIVE_REJECTED', params: { reason: 'notMoodleExport', fileName: file.fileName } });
+      // FILE_EMPTY as for models and pictures: the client sends a file with content once more (#1039).
+      return err({
+        code: 'ARCHIVE_REJECTED',
+        params: { reason: 'empty', fileName: file.fileName },
+        errors: [{ pointer: '/file', code: 'FILE_EMPTY' }],
+      });
     }
     // CH-005, first time: the model of a new chapter exists (again in the job, where the chapter is written).
     if (file.mainModelId !== null && (await this.models.getAreas(file.mainModelId)) === null) {

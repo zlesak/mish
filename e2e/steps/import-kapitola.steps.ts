@@ -6,6 +6,7 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { book } from '../fixtures/moodle/archives';
 import { editorBox } from '../lib/editor';
+import { pickFiles } from '../lib/models';
 import { texts } from '../lib/texts';
 import { test } from './tvorba.steps';
 
@@ -23,7 +24,7 @@ When('v editoru importuje knihu z Moodle volbou {string}', async ({ page }, labe
   await page.getByRole('button', { name: t.open }).click();
   const form = page.getByRole('dialog', { name: t.target.title });
   await expect(form).toBeVisible();
-  await form.locator('input[type="file"]').setInputFiles(book());
+  await pickFiles(form.locator('input[type="file"]'), book());
   await form.getByRole('button', { name: mode(label), exact: true }).click();
 });
 
