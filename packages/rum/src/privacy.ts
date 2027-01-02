@@ -9,7 +9,7 @@
  * A static segment is lowercase words joined by single hyphens (`moje-studium`), at most 30 characters; a parameter
  * is `:name`. Digits, upper case, dots, underscores, double or edge hyphens are refused: digits are what makes IDs and
  * slugs risky (`/users/jan-novak2`, `/chapters/6650f1a2b3c4d`). The collector sends router templates anyway; this is
- * the server-side backstop (main's decision, W12).
+ * the server-side backstop (W12).
  */
 const SEGMENT = '(?:(?=[a-z-]{1,30}(?:/|$))[a-z]+(?:-[a-z]+)*|:[a-z][a-zA-Z0-9]{0,30})';
 const TEMPLATE = new RegExp(`^/(?:${SEGMENT}(?:/${SEGMENT})*)?$`);

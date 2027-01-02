@@ -10,7 +10,7 @@ describe('route template (FE-07: only the template, never the real path)', () =>
     '/models/:modelId/edit',
     '/info',
     '/sign-in',
-    // Czech URLs with hyphens stay templates (main's decision); digits stay forbidden.
+    // Czech URLs with hyphens stay templates; digits stay forbidden.
     '/moje-studium',
     '/quiz-results/:resultId',
     `/${'a'.repeat(14)}-${'b'.repeat(15)}`,

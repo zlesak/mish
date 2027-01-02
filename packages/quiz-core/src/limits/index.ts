@@ -34,7 +34,7 @@ export const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * Ids that would act on a plain object's prototype when a consumer keys an object by them (`answers[qid]`, M3-5):
- * every property name of Object.prototype plus `prototype` (main 30. 11., refining decision 2). Invalid, re-minted.
+ * every property name of Object.prototype plus `prototype` (refining decision 2). Invalid, re-minted.
  */
 export const RESERVED_IDS: ReadonlySet<string> = new Set([
   ...Object.getOwnPropertyNames(Object.prototype),

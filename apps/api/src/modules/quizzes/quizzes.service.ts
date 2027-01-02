@@ -376,7 +376,7 @@ export class QuizzesService {
   /**
    * ChapterDeleted (QZ-031, QZ-046, CH-009, docs/events.md): marks the chapter's guard deleted with the tombstone
    * version and detaches every quiz of the chapter (chapterId and chapterName null, QZ-004: a quiz without a chapter
-   * is valid). Fail closed (QZ-046, main 30. 11.): a published quiz is unpublished in the same write, because a
+   * is valid). Fail closed (QZ-046): a published quiz is unpublished in the same write, because a
    * published quiz without a chapter is visible to everyone (Q11 A) – deleting a hidden chapter must not widen access.
    * Each quiz gets version + 1 and QuizChanged; an unpublished one also QuizUnpublished and QuizModelsChanged (state).
    * Running attempts finish from their snapshot (R44, ASM-058). Runs in the consumer's transaction; a repeated or older

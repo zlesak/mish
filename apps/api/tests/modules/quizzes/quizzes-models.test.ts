@@ -215,7 +215,7 @@ describe('getModelForQuiz (R43, S3)', () => {
   });
 });
 
-describe('getChapterNames (QZ-004, chapters public API, main 30. 11.)', () => {
+describe('getChapterNames (QZ-004, chapters public API)', () => {
   it('names existing chapters, leaves missing ids out, refuses more than the bound', async () => {
     await t.db.collection('chapters').insertOne({ _id: 'ch-a', name: 'Mozek', state: 'draft' } as never);
     const api = app.get(ChaptersPublicApi);

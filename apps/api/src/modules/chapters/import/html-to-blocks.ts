@@ -21,7 +21,7 @@ import { IMPORT_LIMITS, type ImportLimits } from './limits';
 // @mish/content (b, i, u, s, code, br, a[href] absolute) and then passed through `sanitizeInline`. `parseContent` runs
 // on the whole document afterwards (the same check as a save).
 //
-// Differences from the old converter (orchestrator decisions on M2-11):
+// Differences from the old converter (M2-11):
 // - headings: v1 has levels 1–4, and level 1 starts a subchapter (CH-015), so `headingOffset` shifts page headings
 //   (the import passes 1: h1 → 2, h2 → 3, h3–h6 → 4); without it h5/h6 become 4;
 // - <hr> (old `delimiter`) is dropped: there is no such block in v1;

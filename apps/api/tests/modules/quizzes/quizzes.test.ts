@@ -428,7 +428,7 @@ describe('create and read (QZ-034, QZ-037, QZ-004, QZ-028, QZ-036)', () => {
     expect(q.questions[0]!.questionText).toBe(html);
   });
 
-  it('placeholder of an open question (quiz.yaml, main 30. 11.): stored and returned; over 500 characters → 400', async () => {
+  it('placeholder of an open question (quiz.yaml): stored and returned; over 500 characters → 400', async () => {
     const q = await createQuiz({ questions: [open()] });
     expect(q.questions[0]!.placeholder).toBe('Napište název');
     const dq = await get(`/api/quizzes/${q.id}`, dana);

@@ -192,7 +192,7 @@ describe('start (ASM-001…005, ASM-049, R43, D7)', () => {
     expect(await attempts().countDocuments({})).toBe(0);
   });
 
-  it('D7 (main decision 1): a draft or ungranted quiz is 404 for a student; a teacher who sees a foreign draft gets 403', async () => {
+  it('D7: a draft or ungranted quiz is 404 for a student; a teacher who sees a foreign draft gets 403', async () => {
     h.quizzes.put('quiz-1', { state: 'draft' });
     expect((await start()).status).toBe(404);
     h.quizzes.put('quiz-2', { chapterAccess: false });
@@ -229,7 +229,7 @@ describe('start (ASM-001…005, ASM-049, R43, D7)', () => {
     );
   });
 
-  it('R41 (main 30. 11.): the plan generator is a CSPRNG – no assessment source seeds a plan (guard)', () => {
+  it('R41: the plan generator is a CSPRNG – no assessment source seeds a plan (guard)', () => {
     const dir = path.resolve(__dirname, '../../../src/modules/assessment');
     const sources = readdirSync(dir).filter(
       (f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.fixture.ts'),
@@ -589,7 +589,7 @@ describe('saving answers (R48, ASM-047, ASM-054, ASM-057, R52)', () => {
     expect(result!.items.find((i) => i.questionId === 'q1')!.outcome).toBe('unanswered');
   });
 
-  it('R52 (main 30. 11.): at most 2000 accepted saves per attempt, then 422 ANSWER_INVALID / ATTEMPT_WRITE_LIMIT', async () => {
+  it('R52: at most 2000 accepted saves per attempt, then 422 ANSWER_INVALID / ATTEMPT_WRITE_LIMIT', async () => {
     const id = await startId();
     await attempts().updateOne({ _id: id }, { $set: { writeCount: 1999 } });
     expect((await save(id, 'q3', 1, { type: 'OPEN_TEXT', text: 'a' })).status).toBe(200);

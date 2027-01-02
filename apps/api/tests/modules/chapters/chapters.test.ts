@@ -2334,7 +2334,7 @@ describe('recognising Mongo’s too-large refusal (the fallback behind the BSON 
   });
 });
 
-describe('getChapterNames (QZ-004 for quizzes, main 30. 11.)', () => {
+describe('getChapterNames (QZ-004 for quizzes)', () => {
   it('names existing chapters only; exactly CHAPTER_NAMES_LIMIT distinct ids pass, one more throws', async () => {
     const id = await createId();
     const api = app.get(ChaptersPublicApi);

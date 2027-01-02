@@ -8,7 +8,7 @@ import type { Item } from '../types/index.js';
 import { shuffle, type Rng } from './rng.js';
 import type { AttemptPlan, AttemptSnapshot, PlanLetter, QuestionPlan, SnapshotQuestion } from './types.js';
 
-/** 0 → A, 25 → Z, 26 → AA, … (R50, main 30. 11.: no cap beyond the CSV bound). */
+/** 0 → A, 25 → Z, 26 → AA, … (R50: no cap beyond the CSV bound). */
 export function letterName(index: number): string {
   let n = index;
   let s = '';
@@ -30,7 +30,7 @@ export function shuffledItems(q: SnapshotQuestion): readonly Item[] | null {
 
 /**
  * The shuffled order and letters of one attempt (R41, R50). `rng` MUST be backed by a CSPRNG whose state the student
- * cannot know, e.g. `() => crypto.randomInt(2 ** 32) / 2 ** 32` (main 30. 11.): a generator seeded
+ * cannot know, e.g. `() => crypto.randomInt(2 ** 32) / 2 ** 32`: a generator seeded
  * from attemptId (or anything else in a response) lets the student recompute the plan and get the key back. Store
  * the returned plan server-side in the attempt; never send it, nor any seed.
  */

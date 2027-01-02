@@ -85,7 +85,7 @@ describe('normalizeQuiz / parseQuiz never throw on any JSON input', () => {
   });
 });
 
-describe('reserved ids (main 30. 11., refines decision 2)', () => {
+describe('reserved ids (refines decision 2)', () => {
   it('R41: ids named like Object.prototype properties are invalid and re-minted', () => {
     for (const id of PROTO_NAMES) {
       expect(ID_PATTERN.test(id) && isValidId(id)).toBe(false);
@@ -234,7 +234,7 @@ describe('fixed in scope', () => {
   });
 });
 
-describe('contract alignment (main 30. 11., M3-1)', () => {
+describe('contract alignment (M3-1)', () => {
   const s = snap();
   const plan = createAttemptPlan(s, seededRng('contract'));
 

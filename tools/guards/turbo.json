@@ -20,7 +20,8 @@
     // every test or spec file under any src/ folder of the repository (none may be there).
     // eslint-mutants.test.ts also lints scripts/ and perf/, which no package covers (#883).
     // function-limits.test.ts checks every workspace's function-limits.txt (#533).
-    // comment-labels.test.ts reads src/ and tests/ of every workspace, the e2e folders and scripts/ (#535).
+    // comment-labels.test.ts reads src/ and tests/ of every workspace, the e2e folders and config, scripts/,
+    // the migrations, the rsbuild configs, .storybook and the visual tests of @mish/ui (#535).
     // tests/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
@@ -46,7 +47,6 @@
         "$TURBO_ROOT$/tools/*/vitest.config.*",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
-        "$TURBO_ROOT$/apps/*/rsbuild.config.ts",
         "$TURBO_ROOT$/apps/*/tsconfig.json",
         "$TURBO_ROOT$/packages/*/tsconfig.json",
         "$TURBO_ROOT$/tools/*/tsconfig.json",
@@ -57,6 +57,12 @@
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/scripts/**",
         "$TURBO_ROOT$/e2e/{features,lib,setup,specs,steps,scripts}/**",
+        "$TURBO_ROOT$/e2e/playwright.config.ts",
+        "$TURBO_ROOT$/apps/api/migrations/**",
+        "$TURBO_ROOT$/apps/*/rsbuild*.config.ts",
+        "$TURBO_ROOT$/packages/*/rsbuild*.config.ts",
+        "$TURBO_ROOT$/packages/*/.storybook/**",
+        "$TURBO_ROOT$/packages/ui/visual/**",
         "$TURBO_ROOT$/perf/**",
         // The test-file globs above would follow the workspace links in node_modules into every package again.
         "!$TURBO_ROOT$/**/node_modules/**"

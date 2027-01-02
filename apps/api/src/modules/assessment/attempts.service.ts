@@ -57,7 +57,7 @@ const MY_ATTEMPTS_SCAN = 200;
 export const ATTEMPT_CLOSE_JOB = 'assessment.attempt-close';
 
 /**
- * R41 (main 30. 11.): the plan comes from a CSPRNG whose state nobody outside the server knows –
+ * R41: the plan comes from a CSPRNG whose state nobody outside the server knows –
  * never a generator seeded from attemptId or anything else a response carries. The plan is stored, so no seed is kept.
  */
 export const cryptoRng: Rng = () => randomInt(2 ** 32) / 2 ** 32;

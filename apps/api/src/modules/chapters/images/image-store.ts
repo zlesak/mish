@@ -25,7 +25,7 @@ import { exifOrientation, MalformedImageError, stripMetadata } from '../../../sh
 
 /**
  * `upload`: PNG, JPEG, WebP only (FILE-023). `legacy`: also GIF and whitelisted SVG – the types v1 stored as data URLs,
- * accepted from the Moodle import only (orchestrator decision Q1, V11-5).
+ * accepted from the Moodle import only (Q1, V11-5).
  */
 export type ImagePolicy = 'upload' | 'legacy';
 

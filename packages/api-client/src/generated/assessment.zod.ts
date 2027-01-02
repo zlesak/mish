@@ -4744,7 +4744,7 @@ export const GetQuizResultsOverviewResponse = zod
             .int()
             .min(getQuizResultsOverviewResponseQuestionsItemResultCountMin)
             .describe(
-              'Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.\nDřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (main 30. 11.).\n',
+              'Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.\nDřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené.\n',
             ),
           correctShare: zod
             .number()
@@ -4815,7 +4815,7 @@ export const GetQuizResultsOverviewResponse = zod
             .max(getQuizResultsOverviewResponseQuestionsItemWrongAnswersMax)
             .optional()
             .describe(
-              '**Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech, bez zkušebních pokusů\nučitelů a správců, #383) vždy `[]` (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
+              '**Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech, bez zkušebních pokusů\nučitelů a správců, #383) vždy `[]` (žádný detail). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
             ),
           areaConfusion: zod
             .array(

@@ -2,7 +2,7 @@ import type { Principal } from '@mish/service-kit';
 
 // Public API of the `models` module for other modules (AR-03, ADR 0005 R25/R27). `chapters` reads it synchronously
 // when it publishes a chapter (CH: only published models, MODEL_NOT_PUBLISHED) and when it checks area links (#49,
-// `checkChapter` → `AreaIndex` of @mish/content). Signatures are a contract with M2-5: change only via the orchestrator.
+// `checkChapter` → `AreaIndex` of @mish/content). Signatures are a contract with M2-5: change both sides together.
 
 /** A published model as `chapters` needs it for publishing and for the chapter check. */
 export interface PublishedModelRef {

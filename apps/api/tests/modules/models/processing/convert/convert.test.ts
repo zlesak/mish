@@ -812,7 +812,7 @@ describe('the timeout counts from the request, waiting for the slot included (jo
 // ---------------------------------------------------------------- strict GLB allowlist
 
 /**
- * gen3.mjs: a SCALAR UNSIGNED_BYTE sparse accessor whose `sparse.values` override type/componentType (MAT4 float);
+ * A SCALAR UNSIGNED_BYTE sparse accessor whose `sparse.values` override type/componentType (MAT4 float);
  * gltf-transform builds the values from `{ ...accessor, ...sparse.values }`, so it would allocate 64 × the charged size.
  */
 function sparseOverrideGlb(mb: number, values: Record<string, unknown> = { type: 'MAT4', componentType: 5126 }) {
@@ -854,7 +854,7 @@ describe('GLB pre-check is an allowlist of what gltf-transform reads', () => {
     return result;
   };
 
-  it('gen3 sparse-override (16 MB: sparse.values override type and componentType) → refused, nothing committed', async () => {
+  it('sparse-override (16 MB: sparse.values override type and componentType) → refused, nothing committed', async () => {
     const result = await expectRefused(sparseOverrideGlb(16));
     expect(result).toMatchObject({ reason: 'INVALID_FILE' });
   });
@@ -940,7 +940,7 @@ describe('GLB pre-check is an allowlist of what gltf-transform reads', () => {
 
 // ------------------------------------------------------------------------- exhaustive audit
 
-/** gen4: one SCALAR UNSIGNED_BYTE attribute over the whole BIN (the writer pads every element to 4 bytes). */
+/** One SCALAR UNSIGNED_BYTE attribute over the whole BIN (the writer pads every element to 4 bytes). */
 function padGlb(mb: number): Buffer {
   const n = mb * 1024 * 1024;
   const bin = Buffer.alloc(n);
@@ -960,7 +960,7 @@ function padGlb(mb: number): Buffer {
   );
 }
 
-/** gen5: a dense strip of `v` float VEC3 vertices with uint32 indices (legit 4-byte data). */
+/** A dense strip of `v` float VEC3 vertices with uint32 indices (legit 4-byte data). */
 function denseGlb(v: number): Buffer {
   const pos = new Float32Array(v * 3);
   for (let i = 0; i < v; i++) {
@@ -993,7 +993,7 @@ function denseGlb(v: number): Buffer {
   );
 }
 
-/** gen7: `k` images, each on its own bufferView of `mb` MB (or all on one view with `shared`). */
+/** `k` images, each on its own bufferView of `mb` MB (or all on one view with `shared`). */
 function imagesGlb(mb: number, k: number, shared = false): Buffer {
   const length = Math.floor(mb * 1024 * 1024);
   const views = shared ? 1 : k;
@@ -1018,7 +1018,7 @@ function imagesGlb(mb: number, k: number, shared = false): Buffer {
   );
 }
 
-/** gen8: EXT_structural_metadata with `k` properties all on one `mb` MB bufferView (each copied). */
+/** EXT_structural_metadata with `k` properties all on one `mb` MB bufferView (each copied). */
 function metadataGlb(mb: number, k: number): Buffer {
   const length = mb * 1024 * 1024;
   const bin = Buffer.alloc(length, 7);
@@ -1054,7 +1054,7 @@ function metadataGlb(mb: number, k: number): Buffer {
   );
 }
 
-/** gen12: every corner its own vertex with uv and normal, short numbers (vertex-heavy OBJ). */
+/** Every corner its own vertex with uv and normal, short numbers (vertex-heavy OBJ). */
 function vertsObj(mb: number): string {
   const target = mb * 1e6;
   const parts: string[] = [];
@@ -1072,7 +1072,7 @@ function vertsObj(mb: number): string {
   return parts.join('');
 }
 
-/** gen9: 1000 vertices and as many distinct small-index triangles as fit (face-heavy OBJ). */
+/** 1000 vertices and as many distinct small-index triangles as fit (face-heavy OBJ). */
 function facesObj(mb: number): string {
   const target = mb * 1e6;
   const v = 1000;
@@ -1095,7 +1095,7 @@ function facesObj(mb: number): string {
   return parts.join('');
 }
 
-/** gen13: valence ~`valence` on every vertex (the vertex cache optimisation costs Σ valence²). */
+/** Valence ~`valence` on every vertex (the vertex cache optimisation costs Σ valence²). */
 function valenceObj(mb: number, valence: number): string {
   const target = mb * 1e6;
   const v = Math.max(4, Math.floor((3 * (target / 20)) / valence));
@@ -1112,7 +1112,7 @@ function valenceObj(mb: number, valence: number): string {
   return parts.join('');
 }
 
-/** gen11: a zero-filled 1-byte accessor of `count` elements (only zero pages; CPU in the writer). */
+/** A zero-filled 1-byte accessor of `count` elements (only zero pages; CPU in the writer). */
 const zeroCountGlb = (count: number) => withAccessor({ componentType: 5121, count, type: 'SCALAR' });
 
 const charged = (r: RunResult): number =>
@@ -1134,21 +1134,16 @@ describe('every hostile generator: memory used ≤ charged + constant, CPU linea
     );
 
   it.each([
-    ['pad (gen4, 8 MB of 1-byte data)', () => padGlb(8), 'glb', ['converted', 'unchanged', 'RESOURCE_LIMIT']],
-    ['dense (gen5, 1M float vertices)', () => denseGlb(1_000_000), 'glb', ['converted', 'unchanged']],
-    ['4 images of 7 MB (gen7)', () => imagesGlb(7, 4), 'glb', ['converted', 'unchanged']],
-    ['1500 images on one 1 MB view (gen7)', () => imagesGlb(1, 1500, true), 'glb', ['unchanged']],
-    ['1500 metadata properties on one 1 MB view (gen8)', () => metadataGlb(1, 1500), 'glb', ['unchanged']],
-    ['vertex-heavy OBJ (gen12, 20 MB)', () => vertsObj(20), 'obj', ['converted', 'RESOURCE_LIMIT']],
-    ['face-heavy OBJ (gen9, 20 MB)', () => facesObj(20), 'obj', ['converted', 'RESOURCE_LIMIT']],
-    [
-      'a zero-filled 50M-element accessor (gen11)',
-      () => zeroCountGlb(50_000_000),
-      'glb',
-      ['RESOURCE_LIMIT', 'unchanged'],
-    ],
-    ['sparse-override (gen3, 4 MB)', () => sparseOverrideGlb(4), 'glb', ['INVALID_FILE']],
-    ['sparse-commit (gen2)', () => sparseCommitGlb(), 'glb', ['RESOURCE_LIMIT', 'unchanged']],
+    ['pad (8 MB of 1-byte data)', () => padGlb(8), 'glb', ['converted', 'unchanged', 'RESOURCE_LIMIT']],
+    ['dense (1M float vertices)', () => denseGlb(1_000_000), 'glb', ['converted', 'unchanged']],
+    ['4 images of 7 MB', () => imagesGlb(7, 4), 'glb', ['converted', 'unchanged']],
+    ['1500 images on one 1 MB view', () => imagesGlb(1, 1500, true), 'glb', ['unchanged']],
+    ['1500 metadata properties on one 1 MB view', () => metadataGlb(1, 1500), 'glb', ['unchanged']],
+    ['vertex-heavy OBJ (20 MB)', () => vertsObj(20), 'obj', ['converted', 'RESOURCE_LIMIT']],
+    ['face-heavy OBJ (20 MB)', () => facesObj(20), 'obj', ['converted', 'RESOURCE_LIMIT']],
+    ['a zero-filled 50M-element accessor', () => zeroCountGlb(50_000_000), 'glb', ['RESOURCE_LIMIT', 'unchanged']],
+    ['sparse-override (4 MB)', () => sparseOverrideGlb(4), 'glb', ['INVALID_FILE']],
+    ['sparse-commit', () => sparseCommitGlb(), 'glb', ['RESOURCE_LIMIT', 'unchanged']],
   ] as const)('%s', async (_, make, kind, outcomes) => {
     const r = await run(make(), kind);
     expect(outcomes as readonly string[]).toContain(r.result.kind === 'failed' ? r.result.reason : r.result.kind);
@@ -1181,7 +1176,7 @@ describe('every hostile generator: memory used ≤ charged + constant, CPU linea
     expect(['converted', 'unchanged']).toContain((await run(glbOf(ok, TRI), 'glb')).result.kind);
   });
 
-  it('valence ~650 on every vertex (gen13, 20 MB; 102 s at 40 MB before) converts in seconds', async () => {
+  it('valence ~650 on every vertex (20 MB; 102 s at 40 MB before) converts in seconds', async () => {
     const r = await run(valenceObj(20, 650), 'obj');
     expect(r.result.kind).toBe('converted');
     // About 1 s on a developer machine, over 11 s on a busy runner; about 55 s with the quadratic cache optimisation.

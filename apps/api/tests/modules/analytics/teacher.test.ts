@@ -621,7 +621,7 @@ describe('getQuizStudyImpact (AN-029)', () => {
         .get(`/api/analytics/quizzes/qz1/study-impact?${q}`)
         .set(await alice());
 
-    it('as a regression: two groups that differ by one student give the same whole-quiz answer', async () => {
+    it('two groups that differ by one student give the same whole-quiz answer', async () => {
       await twelve();
       const whole = (await impact()).body;
       expect([whole.readers, whole.others]).toEqual([

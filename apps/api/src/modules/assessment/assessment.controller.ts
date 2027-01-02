@@ -166,7 +166,7 @@ export class AttemptsController {
   }
 
   /**
-   * Idempotency (AS-04, main 30. 11.): `Idempotency-Key` is required and checked like the kit does, but the natural key
+   * Idempotency (AS-04): `Idempotency-Key` is required and checked like the kit does, but the natural key
    * is the attempt: a repeated submission – with the same key or another – finds the attempt closed and gets its result
    * (200, ASM-020). Nothing is stored under the key, so a replay is a fresh resultView (R47 at display time) and the
    * answer key never lands in the idempotency store.

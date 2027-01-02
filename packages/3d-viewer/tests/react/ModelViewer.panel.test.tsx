@@ -638,7 +638,7 @@ describe('VUI overlay controls in the scene', () => {
       expect(disconnect.mock.calls.length).toBeGreaterThan(before);
     });
 
-    it('VUI measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
+    it('measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
       const { container } = await viewer();
       const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
       const rail = screen.getByTestId('specimen-panel').parentElement!;
@@ -699,7 +699,7 @@ describe('VUI overlay controls in the scene', () => {
     });
   });
 
-  it('VUI the stylesheet: the rail is capped by the measured room and painted above the camera panel', () => {
+  it('the stylesheet: the rail is capped by the measured room and painted above the camera panel', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
     // The body of the first rule with exactly this selector – a plain text search, no pattern built from the selector.
     const rule = (selector: string) => {

@@ -9,7 +9,16 @@ const LABEL = /\bDEV(?:CR|QA)\b|\bNITs?\b|\b(?:MAJOR|MINOR|BLOCKER)[- ]?\d|\bQA\
 const SELF = 'tools/guards/tests/comment-labels.test.ts';
 
 const files = globSync(
-  ['{apps,packages,tools}/*/{src,tests}/**/*', 'e2e/{features,lib,setup,specs,steps,scripts}/**/*', 'scripts/**/*'],
+  [
+    '{apps,packages,tools}/*/{src,tests}/**/*',
+    'apps/api/migrations/**/*',
+    '{apps,packages}/*/rsbuild*.config.ts',
+    'packages/*/.storybook/**/*',
+    'packages/ui/visual/**/*',
+    'e2e/{features,lib,setup,specs,steps,scripts}/**/*',
+    'e2e/playwright.config.ts',
+    'scripts/**/*',
+  ],
   { cwd: inRepo('.'), exclude: (entry) => /(^|[\\/])(node_modules|dist)$/.test(entry) },
 )
   .map((file) => file.replaceAll('\\', '/'))
@@ -30,6 +39,14 @@ describe('no labels of rounds in comments and test titles', () => {
     expect(files).toContain('apps/api/src/configure-app.ts');
     expect(files).toContain('e2e/specs/scene.spec.ts');
     expect(files).toContain('scripts/seed/data.ts');
+    expect(files).toContain('packages/quiz-core/src/attempt/plan.ts');
+    expect(files).toContain('tools/mf-config/src/checks.ts');
+    expect(files).toContain('apps/models/tests/form/ModelForm.impact.test.tsx');
+    expect(files).toContain('apps/api/migrations/20261201000500-chapter-images.cjs');
+    expect(files).toContain('apps/shell/rsbuild.config.ts');
+    expect(files).toContain('packages/3d-viewer/.storybook/test-runner.ts');
+    expect(files).toContain('packages/ui/visual/docker.sh');
+    expect(files).toContain('e2e/playwright.config.ts');
   });
 
   it.each([
@@ -41,6 +58,8 @@ describe('no labels of rounds in comments and test titles', () => {
     'as the request asks (MINOR 4)',
     '#452 QA D2 at 320 px',
     'a renewed lease (r2-m3)',
+    'the speck of QA-455',
+    'BLOCKER-1: the upload never ends',
   ])('mutant: %s is found', (line) => {
     expect(labelled('a.ts', `ok\n${line}`)).toEqual([`a.ts:2: ${line}`]);
   });

@@ -15,7 +15,7 @@ import { ImageLoader } from './image.loader';
 import { ImagesService } from './images.service';
 
 /**
- * Response headers of an SVG (import only, orchestrator decision Q1): the stored SVG is the whitelist's
+ * Response headers of an SVG (import only, Q1): the stored SVG is the whitelist's
  * canonical form and the reader shows it through <img> (no script runs there); if it is ever opened as a document,
  * this policy forbids scripts, plugins and loads, and `sandbox` gives it a unique origin.
  */
