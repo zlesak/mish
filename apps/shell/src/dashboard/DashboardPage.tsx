@@ -3,8 +3,10 @@ import { hasFailed, useTranslation } from '@mish/i18n';
 import { DataNoticeSlot } from '../dataNotice/DataNoticeSlot';
 import { useDataNoticePending } from '../dataNotice/state';
 import { ShellPage } from '../layout/ShellPage';
+import { paths } from '../paths';
 import { WithTexts } from '../texts';
 import { isOffered, TourOfferSlot, usePhone } from '../tour/TourOfferSlot';
+import { ButtonLink } from './Block';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
 
@@ -38,7 +40,7 @@ export default function DashboardPage() {
 function Overview() {
   const { hasRole } = useAuth();
   const teacher = hasRole('teacher');
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation(['shell', 'dashboard']);
   const phone = usePhone();
   return (
     <ShellPage
@@ -50,6 +52,12 @@ function Overview() {
       {/* AN-070: under the heading at every width. */}
       <DataNoticeSlot />
       {phone ? <TourOfferSlot /> : null}
+      {/* #1061: the admin's way to a person, to what they own and to hand it over. */}
+      {hasRole('admin') ? (
+        <p>
+          <ButtonLink href={paths.people}>{t('dashboard:findPerson')}</ButtonLink>
+        </p>
+      ) : null}
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

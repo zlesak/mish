@@ -48,6 +48,16 @@ export const toView = (doc: KnownUserDocument): KnownUserView => ({
   lastSeen: doc.lastSeen.toISOString(),
 });
 
+/** users.yaml `PersonSummary` (#1061): a row of searchPeople; `lastSeen` is only in getPerson, which is audited. */
+export type PersonSummaryView = Omit<KnownUserView, 'lastSeen'>;
+
+export const toPersonSummary = (doc: KnownUserDocument): PersonSummaryView => ({
+  id: doc._id,
+  name: doc.name,
+  login: doc.login ?? null,
+  roles: doc.roles,
+});
+
 /** users.yaml `StudentSummary` (R61, S7): id, name and login, nothing else. */
 export interface StudentSummaryView {
   readonly id: string;
@@ -82,6 +92,19 @@ export const listQuerySchema = z.object({
   size: z.coerce.number().int().min(1).max(100).default(10),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
+
+/** searchPeople (#1061): `q` as in searchStudents, paged; the page is bounded so a search never lists everybody. */
+export const PEOPLE_PAGE_MAX = 50;
+
+export const peopleQuerySchema = z.object({
+  q: studentQuerySchema.shape.q,
+  page: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  size: z.coerce.number().int().min(1).max(PEOPLE_PAGE_MAX).default(20),
+});
+export type PeopleQuery = z.output<typeof peopleQuerySchema>;
+
+/** searchPeople: more words of one query than this add nothing (a name has fewer), so they are left out. */
+export const PEOPLE_WORDS_MAX = 5;
 
 /**
  * A display name from token claims as plain, untrusted text: control and format characters (bidi overrides, zero

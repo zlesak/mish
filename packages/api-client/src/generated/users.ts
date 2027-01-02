@@ -103,6 +103,29 @@ export interface TeacherSummary {
   login: string | null;
 }
 
+export type PersonSummaryRolesItem = (typeof PersonSummaryRolesItem)[keyof typeof PersonSummaryRolesItem];
+
+export const PersonSummaryRolesItem = {
+  student: 'student',
+  teacher: 'teacher',
+  admin: 'admin',
+} as const;
+
+/**
+ * Řádek hledání osoby (zlesak/mish#1061); bez `lastSeen`.
+ */
+export interface PersonSummary {
+  /** Claim `sub`. */
+  id: string;
+  name: string;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný.
+   * @nullable
+   */
+  login: string | null;
+  roles: PersonSummaryRolesItem[];
+}
+
 /**
  * Metadata stránky výpisu (`PageResult` bez prvků).
  */
@@ -118,6 +141,13 @@ export interface PageInfo {
    */
   page: number;
 }
+
+/**
+ * Stránka nalezených lidí.
+ */
+export type PersonPage = PageInfo & {
+  elements: PersonSummary[];
+};
 
 /**
  * Stránka známých uživatelů.
@@ -706,6 +736,26 @@ export interface Operation {
   finished?: string | null;
 }
 
+export type SearchPeopleParams = {
+  /**
+   * Část jména nebo loginu, 3–100 znaků.
+   * @minLength 3
+   * @maxLength 100
+   */
+  q: string;
+  /**
+   * Číslo stránky od nuly (`PageRequest.pageNumber`).
+   * @minimum 0
+   */
+  page?: number;
+  /**
+   * Velikost stránky, 1–50, výchozí 20.
+   * @minimum 1
+   * @maximum 50
+   */
+  size?: number;
+};
+
 export type SearchStudentsParams = {
   /**
    * Část jména nebo loginu, 3–100 znaků.
@@ -779,6 +829,292 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getSearchPeopleUrl = (params: SearchPeopleParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/users/people?${stringifiedParams}` : `/api/users/people`;
+};
+
+/**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export const searchPeople = async (
+  params: SearchPeopleParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<PersonPage> => {
+  return apiFetch<PersonPage>(getSearchPeopleUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getSearchPeopleQueryKey = (params?: SearchPeopleParams) => {
+  return [`/api/users/people`, ...(params ? [params] : [])] as const;
+};
+
+export const getSearchPeopleQueryOptions = <TData = Awaited<ReturnType<typeof searchPeople>>, TError = Problem>(
+  params: SearchPeopleParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPeople>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getSearchPeopleQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof searchPeople>>> = ({ signal }) =>
+    searchPeople(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof searchPeople>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type SearchPeopleQueryResult = NonNullable<Awaited<ReturnType<typeof searchPeople>>>;
+export type SearchPeopleQueryError = Problem;
+
+/**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>, TError = Problem>(
+  params: SearchPeopleParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPeople>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchPeople>>,
+          TError,
+          Awaited<ReturnType<typeof searchPeople>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>, TError = Problem>(
+  params: SearchPeopleParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPeople>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchPeople>>,
+          TError,
+          Awaited<ReturnType<typeof searchPeople>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>, TError = Problem>(
+  params: SearchPeopleParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPeople>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>, TError = Problem>(
+  params: SearchPeopleParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof searchPeople>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getSearchPeopleQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetPersonUrl = (userId: string) => {
+  return `/api/users/people/${userId}`;
+};
+
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export const getPerson = async (userId: string, options?: Parameters<typeof apiFetch>[1]): Promise<KnownUser> => {
+  return apiFetch<KnownUser>(getGetPersonUrl(userId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetPersonQueryKey = (userId: string) => {
+  return [`/api/users/people/${userId}`] as const;
+};
+
+export const getGetPersonQueryOptions = <TData = Awaited<ReturnType<typeof getPerson>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPerson>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPersonQueryKey(userId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPerson>>> = ({ signal }) =>
+    getPerson(userId, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: userId !== null && userId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPerson>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetPersonQueryResult = NonNullable<Awaited<ReturnType<typeof getPerson>>>;
+export type GetPersonQueryError = Problem;
+
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export function useGetPerson<TData = Awaited<ReturnType<typeof getPerson>>, TError = Problem>(
+  userId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPerson>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<Awaited<ReturnType<typeof getPerson>>, TError, Awaited<ReturnType<typeof getPerson>>>,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export function useGetPerson<TData = Awaited<ReturnType<typeof getPerson>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPerson>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPerson>>,
+          TError,
+          Awaited<ReturnType<typeof getPerson>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export function useGetPerson<TData = Awaited<ReturnType<typeof getPerson>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPerson>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export function useGetPerson<TData = Awaited<ReturnType<typeof getPerson>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPerson>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetPersonQueryOptions(userId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getSearchStudentsUrl = (params: SearchStudentsParams) => {
   const normalizedParams = new URLSearchParams();

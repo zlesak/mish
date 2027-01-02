@@ -1293,6 +1293,16 @@ objects:
           Známí uživatelé (kdo se aspoň jednou přihlásil) pro výběr nového vlastníka. Jen správce: seznam
           nese jména a role, učitel ani student ho ke své práci nepotřebují.
         change: Nové ve v1.
+      read-people:
+        operations: [searchPeople, getPerson]
+        basis: ['#1061', AUTH-028, AUD-013]
+        cells:
+          admin: { effect: allow }
+        note: >-
+          Hledání osoby podle jména nebo loginu (q aspoň 3 znaky, stránka nejvýš 50; jen id, jméno, login a role) a
+          údaje jedné osoby, navíc s posledním přihlášeným požadavkem. Jen správce; otevření stránky cizí osoby zapíše audit
+          user.read-people, samotné hledání ne.
+        change: Nové.
       read-students:
         operations: [searchStudents]
         basis: ['#120', AUTH-026, 'ADR 0007 R61', S7]

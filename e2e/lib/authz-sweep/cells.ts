@@ -79,10 +79,11 @@ const firstParam = (path: string) => /\{(\w+)\}/.exec(path)?.[1];
 
 /** The request of a base cell (probe, object). */
 function requestOf(op: ContractOperation, row: Row, object: TestObject | null, fixture: SweepFixture): CellRequest {
-  const values: Record<string, string> = { ...row.fixedPathParams };
+  const values: Record<string, string> = {};
   const param = firstParam(op.path);
   if (param && object && !row.objectInQuery) values[param] = object.id;
   if (object) Object.assign(values, row.pathParams?.(object) ?? {});
+  Object.assign(values, row.fixturePathParams?.(fixture) ?? {});
   const query: Record<string, string> = { ...(row.query?.(object, fixture) ?? {}) };
   if (row.objectInQuery && object) query[row.objectInQuery] = object.id;
   let json: unknown;

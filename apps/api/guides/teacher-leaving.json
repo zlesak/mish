@@ -70,6 +70,11 @@
         },
         "items": [
           {
+            "content": "Najděte odcházejícího učitele: v <b>Přehledu</b> zvolte <b>Najít osobu</b> a napište aspoň 3 znaky jeho jména nebo loginu (diakritika ani pořadí jména a příjmení nevadí). Lidi se stejným jménem rozliší login a role; kdy byli naposledy v MISH, ukáže stránka osoby. Na stránce osoby je, jaké kapitoly, modely, kvízy, kurzy a skupiny vlastní a ve kterých skupinách je, s odkazem na každou položku. Otevření stránky se zapisuje do auditu. Po předání se na ni vraťte a zkontrolujte, že nic nezbylo. Kapitoly, kde je jen spolupracovník, stránka neukazuje.",
+            "meta": {},
+            "items": []
+          },
+          {
             "content": "Začněte kapitolami: u každé, která má zůstat, zvolte <b>Změnit vlastníka</b>, vyberte nového učitele a zaškrtněte <b>Ponechat předchozímu vlastníkovi právo upravovat</b> (samo zaškrtnuté není). Bez toho přestanou pro kapitolu platit zpřístupnění kurzů, která založil odcházející učitel, a studenti, kteří ji mají jen z nich, o ni přijdou. Nabízejí se učitelé, kteří se do MISH aspoň jednou přihlásili.",
             "meta": {},
             "items": []
