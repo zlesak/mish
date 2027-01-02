@@ -68,6 +68,11 @@
   margin-block-end: var(--mish-space-6);
 }
 
+/* The administrator's tasks (NAV-033) over the blocks of the overview. */
+.admin {
+  margin-block-end: var(--mish-space-6);
+}
+
 /* "Vyžaduje pozornost" with something to report. */
 .warn {
   border-color: var(--mish-color-warning);
@@ -199,6 +204,10 @@
 @media screen and (width < 48rem) {
   .grid {
     gap: var(--mish-space-2);
+  }
+
+  .admin {
+    margin-block-end: var(--mish-space-2);
   }
 
   .grid .panel {
@@ -415,11 +424,4 @@
   .specimen:has(img:not([src])) {
     display: none;
   }
-}
-
-/* The administrator's ways to a person and to the summary of use (#1061). */
-.adminLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
 }

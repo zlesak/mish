@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import type { QuickChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
+import { AttentionRows, attentionData } from './Attention';
 import { Block, BlockGrid, blockState, ButtonLink, Item, useHold, type BlockState } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useQuizOverview, useTeacherData } from './data';
@@ -115,13 +117,6 @@ const draftOf = (kind: Draft['kind'], e: QuickChapter | QuickQuiz): Draft => ({
   updated: e.updated,
 });
 
-/** A row of "Vyžaduje pozornost": a quiz with findings or a chapter with broken area links (the stored count). */
-type Problem = Draft & { count: number };
-const problemOf = (kind: Problem['kind'], e: (QuickChapter | QuickQuiz) & { issueCount?: number }): Problem => ({
-  ...draftOf(kind, e),
-  count: e.issueCount ?? 0,
-});
-
 /**
  * Where "Vyžaduje pozornost" stands (NAV-016): first when it reports something, otherwise after the drafts and the
  * submitted quizzes. Its place is chosen once, when the blocks are shown: if it has not answered by then, it keeps the
@@ -172,6 +167,8 @@ function useAttentionPlace<T extends { rows: readonly unknown[] }>(state: BlockS
 export function TeacherDashboard() {
   const { t } = useTranslation('dashboard');
   const format = useFormat();
+  // The server gives an administrator everyone's problems (CH-039, QZ-047).
+  const admin = useAuth().hasRole('admin');
   const q = useTeacherData();
 
   const drafts = blockState([q.draftChapters, q.draftQuizzes], () =>
@@ -196,18 +193,7 @@ export function TeacherDashboard() {
     return rows;
   });
 
-  // "Vyžaduje pozornost" (NAV-010): the newest problems of both listings, and their totals from the listings themselves
-  // (a page holds five rows; the rest is behind "Zobrazit všechny (N)").
-  const attention = blockState([q.issues, q.chapterIssues], () => ({
-    rows: [
-      ...(q.chapterIssues.data?.elements ?? []).map((c) => problemOf('chapter', c)),
-      ...(q.issues.data?.elements ?? []).map((z) => problemOf('quiz', z)),
-    ]
-      .sort((a, b) => time(b.updated) - time(a.updated))
-      .slice(0, limits.shown),
-    quizzes: q.issues.data?.total ?? 0,
-    chapters: q.chapterIssues.data?.total ?? 0,
-  }));
+  const attention = blockState([q.issues, q.chapterIssues], () => attentionData(q.issues.data, q.chapterIssues.data));
 
   // Everything but "Moje kurzy", which come last (NAV-016).
   const above = [drafts, submitted, attention];
@@ -228,42 +214,9 @@ export function TeacherDashboard() {
       state={placed.state}
       headingRef={placed.headingRef}
       isEmpty={(d) => d.rows.length === 0}
-      empty={<p>{t('attention.empty')}</p>}
+      empty={<p>{admin ? t('attention.emptyAll') : t('attention.empty')}</p>}
     >
-      {(d) => (
-        <>
-          <ul className={styles.list}>
-            {d.rows.map((row) => {
-              const chapter = row.kind === 'chapter';
-              const name = chapter
-                ? t('attention.chapterItem', { name: row.name, count: row.count })
-                : t('attention.item', { name: row.name, count: row.count });
-              return (
-                <Item
-                  key={`${row.kind}-${row.id}`}
-                  name={name}
-                  meta={chapter ? t('attention.chapterHint') : t('attention.hint')}
-                  action={
-                    <ButtonLink
-                      href={chapter ? links.editChapter(row.id) : links.editQuiz(row.id)}
-                      label={t('linkLabel', { action: t('attention.fix'), name: row.name })}
-                    >
-                      {t('attention.fix')}
-                    </ButtonLink>
-                  }
-                />
-              );
-            })}
-          </ul>
-          <div className={styles.row}>
-            <span>{t('attention.total', { count: d.quizzes + d.chapters })}</span>
-            {d.quizzes > 0 ? <a href={links.quizIssues}>{t('attention.allQuizzes', { count: d.quizzes })}</a> : null}
-            {d.chapters > 0 ? (
-              <a href={links.chapterIssues}>{t('attention.allChapters', { count: d.chapters })}</a>
-            ) : null}
-          </div>
-        </>
-      )}
+      {(d) => <AttentionRows data={d} admin={admin} />}
     </Block>
   );
 
