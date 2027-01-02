@@ -529,7 +529,7 @@ export const CreateQuizBody = zod
       .datetime({ offset: true })
       .nullish()
       .describe(
-        'Termín kvízu (QZ-093), smí být i v minulosti. `null` termín zruší; bez hodnoty si upravovaný kvíz nechá\nsvůj.\n',
+        'Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez\nhodnoty si upravovaný kvíz nechá svůj.\n',
       ),
     closeAfterDue: zod
       .boolean()
@@ -2451,7 +2451,7 @@ export const UpdateQuizBody = zod
       .datetime({ offset: true })
       .nullish()
       .describe(
-        'Termín kvízu (QZ-093), smí být i v minulosti. `null` termín zruší; bez hodnoty si upravovaný kvíz nechá\nsvůj.\n',
+        'Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez\nhodnoty si upravovaný kvíz nechá svůj.\n',
       ),
     closeAfterDue: zod
       .boolean()

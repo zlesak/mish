@@ -287,7 +287,7 @@
     "QUIZ_TIME_LIMIT_INVALID": "The time limit must be a whole number of minutes from {min, number} to {max, number} (0 = no limit).",
     "QUIZ_MAX_ATTEMPTS_INVALID": "The number of attempts must be a whole number from {min, number} to {max, number}, or empty for unlimited.",
     "QUIZ_PASS_PERCENT_INVALID": "The pass limit must be a whole number from {min, number} to {max, number}.",
-    "QUIZ_DUE_INVALID": "Enter both the day and the time of the due date.",
+    "QUIZ_DUE_INVALID": "Enter the day and the time of a due date in the years 2000–2999.",
     "QUIZ_SETTING_INVALID": "The setting for showing correct answers is not valid.",
     "QUIZ_CHAPTER_INVALID": "The chapter is not valid. Choose a chapter from the list.",
     "CHAPTER_NOT_FOUND": "The chosen chapter no longer exists. Choose another, or save the quiz without a chapter.",

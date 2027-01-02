@@ -2046,8 +2046,8 @@ export interface QuizInput {
    */
   passPercent?: number;
   /**
-   * Termín kvízu (QZ-093), smí být i v minulosti. `null` termín zruší; bez hodnoty si upravovaný kvíz nechá
-   * svůj.
+   * Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez
+   * hodnoty si upravovaný kvíz nechá svůj.
    * @nullable
    */
   dueAt?: string | null;

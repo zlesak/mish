@@ -681,8 +681,8 @@ components:
           format: date-time
           example: '2027-01-15T22:59:00.000Z'
           description: |
-            Termín kvízu (QZ-093), smí být i v minulosti. `null` termín zruší; bez hodnoty si upravovaný kvíz nechá
-            svůj.
+            Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez
+            hodnoty si upravovaný kvíz nechá svůj.
         closeAfterDue:
           type: boolean
           example: false

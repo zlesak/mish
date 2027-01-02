@@ -1205,6 +1205,15 @@ describe('QuizzesPublicApi for assessment (M3-5 port, R43, R47, S1)', () => {
     expect(forAttempt!.issues.map((i) => i.code)).toEqual(['MODEL_NOT_PUBLISHED']);
   });
 
+  it('#1058: dueDate: the stored date, null without one, undefined for a quiz that does not exist', async () => {
+    const dated = await createQuiz({ dueAt: '2027-01-15T22:59:00.000Z' });
+    const dateless = await createQuiz();
+    expect(await port().dueDate(dated.id)).toEqual(new Date('2027-01-15T22:59:00.000Z'));
+    expect(await port().dueDate(dateless.id)).toBeNull();
+    expect(await port().dueDate('missing')).toBeUndefined();
+    expect(await port().dueDate('bad$')).toBeUndefined();
+  });
+
   it('quizFacts, showCorrectAnswers, getQuizSettings: no questions; deleted = absent', async () => {
     const q = await createQuiz({ showCorrectAnswers: true });
     const facts = await port().quizFacts(q.id, principal('bart', ['student']));
@@ -2087,6 +2096,17 @@ describe('the date of a quiz (#1058, QZ-093)', () => {
   it('refuses a date without its zone', async () => {
     expect((await create({ dueAt: '2099-01-15T23:59:00' })).status).toBe(400);
   });
+
+  it.each(['9999-12-31T23:59:00-01:00', '3000-01-01T00:00:00Z', '1999-12-31T23:59:00Z'])(
+    'refuses the date %s, out of the years 2000 to 2999',
+    async (dueAt) => {
+      const res = await http()
+        .post('/api/quizzes')
+        .set(await alice())
+        .send(input({ dueAt }));
+      expect(res.status).toBe(422);
+    },
+  );
 });
 
 describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {

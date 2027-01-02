@@ -12,6 +12,9 @@ export const QUIZ_LIMITS = {
   questionTextMax: 2000,
   passPercentMin: 1,
   passPercentMax: 100,
+  /** QZ-093: the years (UTC) a quiz date can be in. */
+  dueYearMin: 2000,
+  dueYearMax: 2999,
   pointsMin: 1,
   pointsMax: 100,
   /** Options, ordering items, and each matching column. */

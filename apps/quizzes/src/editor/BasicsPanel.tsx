@@ -5,7 +5,7 @@ import { Checkbox } from '@mish/ui/checkbox';
 import { DateField } from '@mish/ui/date-field';
 import { Notification } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
-import { dueInstant, totalPoints, type Draft } from './draft';
+import { DUE_TIME_DEFAULT, dueInstant, totalPoints, type Draft } from './draft';
 import { ChapterField, type ChapterChoice } from './ChapterField';
 import { BASICS, Field, NUMBER_INPUT_MAX, TextArea } from './fields';
 import styles from './Editor.module.css';
@@ -36,37 +36,42 @@ function DueFields({
   const [now] = useState(Date.now);
   const instant = draft.due ? dueInstant(draft.dueDay, draft.dueTime) : '';
   const past = instant !== '' && Date.parse(instant) < now;
+  // The finding is of the date as a whole: it is said at the time only when the day alone is one.
+  const atTime = instant === '' && dueInstant(draft.dueDay, DUE_TIME_DEFAULT) !== '';
+  const dayError = !atTime && error ? { errorMessage: error } : {};
+  const timeError = atTime && error ? { isInvalid: true, errorMessage: error } : {};
   return (
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{t('basics.due.legend')}</legend>
-      <Field pointer="/dueAt">
-        <div className={styles.fieldset}>
-          <Checkbox
-            label={t('basics.due.label')}
-            description={t('basics.due.hint')}
-            checked={draft.due}
-            onChange={(due) => onChange({ due })}
-          />
-          {draft.due ? (
-            <div className={styles.grid2}>
-              <DateField
-                label={t('basics.due.day')}
-                value={draft.dueDay}
-                isRequired
-                {...(error ? { errorMessage: error } : {})}
-                onChange={(dueDay) => onChange({ dueDay })}
-              />
-              <TextField
-                type="time"
-                label={t('basics.due.time')}
-                value={draft.dueTime}
-                isRequired
-                onChange={(dueTime) => onChange({ dueTime })}
-              />
-            </div>
-          ) : null}
+      <Checkbox
+        label={t('basics.due.label')}
+        description={t('basics.due.hint')}
+        checked={draft.due}
+        onChange={(due) => onChange({ due })}
+      />
+      {draft.due ? (
+        <div className={styles.grid2}>
+          <Field pointer={atTime ? '/dueDay' : '/dueAt'}>
+            <DateField
+              label={t('basics.due.day')}
+              value={draft.dueDay}
+              isRequired
+              {...dayError}
+              onChange={(dueDay) => onChange({ dueDay })}
+            />
+          </Field>
+          <Field pointer={atTime ? '/dueAt' : '/dueTime'}>
+            <TextField
+              type="time"
+              label={t('basics.due.time')}
+              value={draft.dueTime}
+              isRequired
+              {...timeError}
+              onChange={(dueTime) => onChange({ dueTime })}
+            />
+          </Field>
         </div>
-      </Field>
+      ) : null}
       {past ? (
         <p className={styles.hint} role="status">
           {draft.closeAfterDue ? t('basics.due.pastClosing') : t('basics.due.past')}

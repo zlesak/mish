@@ -79,6 +79,15 @@ describe('Moje výsledky of a student', () => {
     expect(requests('/api/results')[0]!.searchParams.get('sortDir')).toBe('desc');
   });
 
+  it('#1058: marks the result handed in after the date, and no other', async () => {
+    listing = () => json(page([result({ missedDueAt: '2026-11-20T12:00:00Z' }), result({ id: 'r2', name: 'Pánev' })]));
+    render(remote(i18n, '/quizzes/results'));
+    await screen.findByRole('link', { name: 'Pánev' });
+    const [late, inTime] = rows();
+    expect(within(late!).getByText(t('results.meta.late'))).toBeTruthy();
+    expect(within(inTime!).queryByText(t('results.meta.late'))).toBeNull();
+  });
+
   it('a student asks for no teacher criteria: ?student, ?group, ?course and sorting by student in a shared link are ignored', async () => {
     render(remote(i18n, '/quizzes/results?student=alice-sub&sort=userName&group=g1&course=k1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });

@@ -597,6 +597,27 @@ describe('creating a quiz (#90)', () => {
     });
   });
 
+  it('#1058: what is wrong with a date is said at the field that has it, and the keyboard goes there', async () => {
+    stored = storedQuiz([single]);
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    const u = user();
+    await u.click(screen.getByRole('checkbox', { name: t('basics.due.label') }));
+    const day = screen.getByLabelText(new RegExp(`^${t('basics.due.day')}\\*?$`));
+    const time = screen.getByLabelText(new RegExp(`^${t('basics.due.time')}\\*?$`));
+    fireEvent.change(day, { target: { value: '2027-01-15' } });
+    fireEvent.change(time, { target: { value: '' } });
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    // A save that cannot go says why; the link of the finding takes the keyboard to the field.
+    await screen.findByText(t('blocked.titleSave'));
+    await openList();
+    await u.click(screen.getByRole('button', { name: t('check.goTo') }));
+    await waitFor(() => expect(document.activeElement).toBe(time));
+    expect(time.getAttribute('aria-invalid')).toBe('true');
+    expect(day.getAttribute('aria-invalid')).not.toBe('true');
+    expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(0);
+  });
+
   it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
     await openNew();
     const u = user();

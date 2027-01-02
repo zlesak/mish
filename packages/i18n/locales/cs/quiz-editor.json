@@ -287,7 +287,7 @@
     "QUIZ_TIME_LIMIT_INVALID": "Časový limit musí být celé číslo minut od {min, number} do {max, number} (0 = bez limitu).",
     "QUIZ_MAX_ATTEMPTS_INVALID": "Počet pokusů musí být celé číslo od {min, number} do {max, number}, nebo prázdný pro neomezený počet.",
     "QUIZ_PASS_PERCENT_INVALID": "Hranice splnění musí být celé číslo od {min, number} do {max, number}.",
-    "QUIZ_DUE_INVALID": "Vyplňte den i čas termínu.",
+    "QUIZ_DUE_INVALID": "Vyplňte den i čas termínu v letech 2000–2999.",
     "QUIZ_SETTING_INVALID": "Nastavení ukázání správných odpovědí není platné.",
     "QUIZ_CHAPTER_INVALID": "Kapitola není platná. Vyberte kapitolu ze seznamu.",
     "CHAPTER_NOT_FOUND": "Vybraná kapitola už neexistuje. Vyberte jinou, nebo kvíz uložte bez kapitoly.",
