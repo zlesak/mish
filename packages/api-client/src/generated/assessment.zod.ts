@@ -3178,7 +3178,8 @@ export const ListQuizResultStudentsResponse = zod
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3255,6 +3256,12 @@ export const getQuizResultsOverviewResponseDistributionItemCountMin = 0;
 export const getQuizResultsOverviewResponseDistributionMax = 10;
 
 export const getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const getQuizResultsOverviewResponseQuestionsItemWordingIdMax = 64;
+
+export const getQuizResultsOverviewResponseQuestionsItemOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getQuizResultsOverviewResponseQuestionsItemAnalysedStudentsMin = 0;
+
 export const getQuizResultsOverviewResponseQuestionsItemResultCountMin = 0;
 
 export const getQuizResultsOverviewResponseQuestionsItemCorrectShareMin = 0;
@@ -3335,7 +3342,51 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .regex(getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp)
             .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
-          questionText: zod.string().describe('Znění ze snímku nejnovějšího výsledku, který otázku obsahuje.'),
+          number: zod
+            .int()
+            .min(1)
+            .describe(
+              'Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U\nsmazaného kvízu pořadí v tomto seznamu.\n',
+            ),
+          changed: zod
+            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER']))
+            .optional()
+            .describe(
+              'Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se\nliší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.\n',
+            ),
+          wordingId: zod
+            .string()
+            .max(getQuizResultsOverviewResponseQuestionsItemWordingIdMax)
+            .describe(
+              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.\n',
+            ),
+          earlierWording: zod
+            .boolean()
+            .describe(
+              '`true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je\nsoučasným zněním to naposledy viděné.\n',
+            ),
+          questionText: zod.string().describe('Znění, které studenti této položky viděli.'),
+          options: zod
+            .array(
+              zod.object({
+                itemId: zod
+                  .string()
+                  .regex(getQuizResultsOverviewResponseQuestionsItemOptionsItemItemIdRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+                text: zod.string(),
+              }),
+            )
+            .optional()
+            .describe('Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`).'),
+          analysedStudents: zod
+            .int()
+            .min(getQuizResultsOverviewResponseQuestionsItemAnalysedStudentsMin)
+            .optional()
+            .describe(
+              'Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a\nposuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).\n',
+            ),
           type: zod
             .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
             .describe(
@@ -3449,7 +3500,9 @@ export const GetQuizResultsOverviewResponse = zod
             ),
         }),
       )
-      .describe('Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.'),
+      .describe(
+        'Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se\nnikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle\nposledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak\ndřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.\n',
+      ),
     analysisBasis: zod
       .enum(['first-attempt'])
       .optional()

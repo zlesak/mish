@@ -124,6 +124,13 @@
   font-weight: 600;
 }
 
+/* ASM-080: a wording the quiz no longer has, said under the words of the question. */
+.earlier {
+  display: block;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+}
+
 .bar {
   inline-size: 40%;
 }
