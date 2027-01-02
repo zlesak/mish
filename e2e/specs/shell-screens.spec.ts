@@ -164,6 +164,18 @@ test('the header has one row from 320 px up, for a visitor and for a signed-in u
   await page.setViewportSize({ width: 1280, height: 800 });
   await expectSignedIn(page, 'alice');
   await oneRow('teacher');
+  // #1060: with Skupiny a teacher's row needs 62rem; a student, with one item less, has it from 40rem.
+  const button = phoneMenuButton(page);
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect(button).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(button).toBeHidden();
+  await context.clearCookies();
+  await useSession(context, 'bart');
+  await page.goto('/info');
+  await expectSignedIn(page, 'bart');
+  await page.setViewportSize({ width: 800, height: 800 });
+  await expect(button).toBeHidden();
 });
 
 /** Scrolls down past `to` and back up to it, as a reader does: the header of a narrow window is in sight again. */
