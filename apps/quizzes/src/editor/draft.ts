@@ -133,7 +133,7 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
     ...base,
     type: q.type,
     options: q.options.map(fromItem),
-    correct: q.key.correctItemId,
+    correct: q.key.correctItemId || null,
   }),
   MULTIPLE_CHOICE: (q, base) => ({
     ...base,
@@ -145,7 +145,8 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
     ...base,
     type: q.type,
     placeholder: q.placeholder ?? '',
-    answers: q.key.acceptableAnswers.map((text) => ({ id: newId(), text })),
+    // A draft stored without an answer gets a row to type into, as a new question has.
+    answers: q.key.acceptableAnswers.length ? q.key.acceptableAnswers.map((text) => ({ id: newId(), text })) : [item()],
     exactMatch: q.key.exactMatch,
   }),
   MATCHING: (q, base) => {
@@ -235,7 +236,8 @@ const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) =
     ...base,
     type: q.type,
     options: q.options.map(wire),
-    key: { type: 'SINGLE_CHOICE', correctItemId: q.correct as string },
+    // None chosen yet is sent empty: a draft may be stored so (QZ-070).
+    key: { type: 'SINGLE_CHOICE', correctItemId: q.correct ?? '' },
   }),
   MULTIPLE_CHOICE: (q, base) => ({
     ...base,

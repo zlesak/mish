@@ -61,7 +61,7 @@ describe("the editor check is quiz-core's validateQuiz and checkQuizForPublish",
     const found = run({ ...valid(), name: ' ', description: '' }).findings;
     expect(found.map((f) => [f.pointer, f.code, f.blocks])).toEqual([
       ['/name', 'QUIZ_NAME_EMPTY', 'save'],
-      ['/description', 'QUIZ_DESCRIPTION_EMPTY', 'save'],
+      ['/description', 'QUIZ_DESCRIPTION_EMPTY', 'publish'],
     ]);
   });
 
@@ -70,8 +70,35 @@ describe("the editor check is quiz-core's validateQuiz and checkQuizForPublish",
     const [q] = draft.questions;
     const found = run({ ...draft, questions: [{ ...q!, correct: null } as DraftQuestion] }).findings;
     expect(found).toEqual([
-      { pointer: '/questions/0/key/correctItemId', code: 'KEY_ITEM_MISSING', params: { question: 1 }, blocks: 'save' },
+      {
+        pointer: '/questions/0/key/correctItemId',
+        code: 'KEY_ITEM_MISSING',
+        params: { question: 1 },
+        blocks: 'publish',
+      },
     ]);
+  });
+
+  it('QZ-070: an unfinished question stops publishing and a published quiz, never saving a draft', () => {
+    const half = createQuestion('TEXTURE_CLICK');
+    if (half.type !== 'TEXTURE_CLICK') throw new Error('type');
+    const chosen = { ...half, modelId: 'm1' };
+    const draft: Draft = { ...valid(), questions: [...valid().questions, createQuestion('OPEN_TEXT'), half, chosen] };
+    const found = run(draft, [['m1', ready(false)]]).findings;
+    expect(found.filter((f) => f.blocks === 'save')).toEqual([]);
+    expect(blocking(found, 'save', false)).toEqual([]);
+    const codes = found.map((f) => `${f.pointer} ${f.code}`);
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        '/questions/1/questionText QUESTION_TEXT_EMPTY',
+        '/questions/1/key/acceptableAnswers OPEN_ANSWERS_EMPTY',
+        '/questions/2/modelId TEXTURE_REF_MISSING',
+        '/questions/3/modelId MODEL_NOT_PUBLISHED',
+      ]),
+    );
+    expect(codes).not.toContain('/questions/3/key/areaId AREA_NOT_FOUND');
+    expect(blocking(found, 'publish', false)).toEqual(found);
+    expect(blocking(found, 'save', true)).toEqual(found);
   });
 
   it('QZ-007, R42: points that are not a whole number from 1 to 100', () => {

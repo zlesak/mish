@@ -256,9 +256,8 @@ export const StartQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(startQuizAttemptResponseTwoQuestionsItemOneTwoOptionsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -302,9 +301,8 @@ export const StartQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(startQuizAttemptResponseTwoQuestionsItemTwoTwoOptionsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -381,9 +379,8 @@ export const StartQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(startQuizAttemptResponseTwoQuestionsItemFourTwoLeftItemsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -400,9 +397,8 @@ export const StartQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(startQuizAttemptResponseTwoQuestionsItemFourTwoRightItemsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -446,9 +442,8 @@ export const StartQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(startQuizAttemptResponseTwoQuestionsItemFiveTwoItemsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -1126,9 +1121,8 @@ export const GetQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(getQuizAttemptResponseTwoQuestionsItemOneTwoOptionsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -1172,9 +1166,8 @@ export const GetQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(getQuizAttemptResponseTwoQuestionsItemTwoTwoOptionsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -1251,9 +1244,8 @@ export const GetQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(getQuizAttemptResponseTwoQuestionsItemFourTwoLeftItemsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -1270,9 +1262,8 @@ export const GetQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(getQuizAttemptResponseTwoQuestionsItemFourTwoRightItemsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -1316,9 +1307,8 @@ export const GetQuizAttemptResponse = zod
                               ),
                             text: zod
                               .string()
-                              .min(1)
                               .max(getQuizAttemptResponseTwoQuestionsItemFiveTwoItemsItemTextMax)
-                              .describe('Text položky, prostý text (R42).'),
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                           })
                           .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                       )
@@ -2183,9 +2173,10 @@ export const SubmitQuizAttemptResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(submitQuizAttemptResponseTwoItemsItemQuestionOneTwoOptionsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -2229,9 +2220,10 @@ export const SubmitQuizAttemptResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(submitQuizAttemptResponseTwoItemsItemQuestionTwoTwoOptionsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -2308,9 +2300,10 @@ export const SubmitQuizAttemptResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(submitQuizAttemptResponseTwoItemsItemQuestionFourTwoLeftItemsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -2327,9 +2320,10 @@ export const SubmitQuizAttemptResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(submitQuizAttemptResponseTwoItemsItemQuestionFourTwoRightItemsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -2373,9 +2367,10 @@ export const SubmitQuizAttemptResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(submitQuizAttemptResponseTwoItemsItemQuestionFiveTwoItemsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -2607,7 +2602,6 @@ export const SubmitQuizAttemptResponse = zod
                           .min(1)
                           .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax),
                       )
-                      .min(1)
                       .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
                         'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
@@ -3800,9 +3794,10 @@ export const GetQuizResultResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(getQuizResultResponseTwoItemsItemQuestionOneTwoOptionsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -3846,9 +3841,10 @@ export const GetQuizResultResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(getQuizResultResponseTwoItemsItemQuestionTwoTwoOptionsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -3925,9 +3921,10 @@ export const GetQuizResultResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(getQuizResultResponseTwoItemsItemQuestionFourTwoLeftItemsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -3944,9 +3941,10 @@ export const GetQuizResultResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(getQuizResultResponseTwoItemsItemQuestionFourTwoRightItemsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -3990,9 +3988,10 @@ export const GetQuizResultResponse = zod
                                 ),
                               text: zod
                                 .string()
-                                .min(1)
                                 .max(getQuizResultResponseTwoItemsItemQuestionFiveTwoItemsItemTextMax)
-                                .describe('Text položky, prostý text (R42).'),
+                                .describe(
+                                  'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
+                                ),
                             })
                             .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                         )
@@ -4220,7 +4219,6 @@ export const GetQuizResultResponse = zod
                           .min(1)
                           .max(getQuizResultResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax),
                       )
-                      .min(1)
                       .max(getQuizResultResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
                         'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',

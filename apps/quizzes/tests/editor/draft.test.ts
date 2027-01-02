@@ -183,3 +183,39 @@ describe('sameQuiz (#583)', () => {
     expect(sameQuiz(hinted, body)).toBe(false);
   });
 });
+
+describe('an unfinished draft (QZ-070)', () => {
+  it('goes to the API with an empty key and comes back as the form left it', () => {
+    const single = createQuestion('SINGLE_CHOICE');
+    const [sent] = toInput({ ...emptyDraft(), questions: [single] }).questions;
+    expect(sent).toMatchObject({ key: { type: 'SINGLE_CHOICE', correctItemId: '' } });
+    const [first, open] = fromQuiz(
+      stored([
+        {
+          ...base(1),
+          type: 'SINGLE_CHOICE',
+          options: [item('a', ''), item('b', '')],
+          key: { type: 'SINGLE_CHOICE', correctItemId: '' },
+        },
+        { ...base(2), type: 'OPEN_TEXT', key: { type: 'OPEN_TEXT', acceptableAnswers: [], exactMatch: false } },
+      ]),
+    ).questions;
+    expect(first).toMatchObject({ correct: null });
+    // A row to type into, as a new question has.
+    expect(open).toMatchObject({ answers: [{ text: '' }] });
+  });
+});
+
+describe('a stored matching draft without a pair (QZ-070)', () => {
+  it('keeps every item over reopening and saving', () => {
+    const question: QuestionWithKey = {
+      ...base(1),
+      type: 'MATCHING',
+      leftItems: [],
+      rightItems: [item('r1', 'R1'), item('r2', 'R2')],
+      key: { type: 'MATCHING', correctMatches: {} },
+    };
+    const [sent] = toInput(fromQuiz(stored([question]))).questions;
+    expect(sent).toMatchObject({ leftItems: [], rightItems: [{ itemId: 'r1' }, { itemId: 'r2' }] });
+  });
+});

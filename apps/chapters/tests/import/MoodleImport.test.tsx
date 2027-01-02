@@ -167,6 +167,15 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('the Moodle import from the chapter listing', () => {
+  it('CH-075: the model picker of a new chapter offers the teacher’s own drafts too', async () => {
+    await chooseModelAndFile(await openDialog());
+    const drafts = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => new URL(String(input instanceof Request ? input.url : input), 'https://app'))
+      .filter((url) => url.pathname === '/api/models' && url.searchParams.get('state') === 'draft');
+    expect(drafts.map((url) => url.searchParams.get('ownerId'))).toContain('alice-sub');
+  });
+
   it('flag off: no Importovat z Moodle, the empty state keeps its editor-only text', async () => {
     flags.on = false;
     render(remote(i18n, '/chapters'));

@@ -2051,3 +2051,87 @@ describe('the pass limit of a quiz (#1021, ASM-075)', () => {
     }
   });
 });
+
+// ------------------------------------------------------------------------------------------------- unfinished drafts
+
+describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {
+  const put = async (id: string, over: Record<string, unknown>) =>
+    http()
+      .put(`/api/quizzes/${id}`)
+      .set(await alice())
+      .send(input(over));
+  const withAnswers = (id: string) => get(`/api/quizzes/${id}/with-answers`, alice);
+  const unfinished = () => ({
+    description: '',
+    questions: [
+      {
+        ...single(),
+        questionText: '',
+        options: [item('a', ''), item('b', '')],
+        key: { type: 'SINGLE_CHOICE', correctItemId: '' },
+      },
+      { ...multiple(), options: [], key: { type: 'MULTIPLE_CHOICE', correctItemIds: [] } },
+      open([]),
+      { ...texture(), modelId: '', textureId: '', key: { type: 'TEXTURE_CLICK', areaId: '' } },
+      { ...texture('m-draft'), key: { type: 'TEXTURE_CLICK', areaId: '' } },
+    ],
+  });
+
+  it('is stored, read back in the contract shapes, listed, and is nothing to repair', async () => {
+    const res = await create(unfinished());
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.questions[0]).toMatchObject({ questionText: '', key: { correctItemId: '' } });
+    expect(res.body.questions[3]).toMatchObject({ modelId: '', textureId: '' });
+    expectShape(S('QuizWithAnswers'), res.body);
+    const detail = await get(`/api/quizzes/${res.body.id}`, alice);
+    expectShape(S('Quiz'), detail.body);
+    // Only the chosen, unpublished model is a finding of the detail; what is not chosen yet is not.
+    expect(detail.body.issues.map((i: { code: string }) => i.code)).toEqual(['MODEL_NOT_PUBLISHED']);
+    const list = await get('/api/quizzes', alice);
+    expect(list.body.elements).toMatchObject([{ questionCount: 5 }]);
+    expect((await quizzes().findOne({ _id: res.body.id }))!.modelIds).toEqual(['m-draft']);
+    expect((await put(res.body.id, { ...unfinished(), questions: [], version: 1 })).status).toBe(200);
+  });
+
+  it('is not published: 422 names every missing place, and it stays a draft no student sees', async () => {
+    const q = await createQuiz(unfinished());
+    const res = await publish(q.id, 1);
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors.map((e: { pointer: string }) => e.pointer)).toEqual(
+      expect.arrayContaining(['/description', '/questions/0/questionText', '/questions/3/modelId']),
+    );
+    expect((await quizzes().findOne({ _id: q.id }))!.state).toBe('draft');
+    expect((await get(`/api/quizzes/${q.id}/summary`, bart)).status).toBe(404);
+    expect((await get('/api/quizzes', bart)).body.total).toBe(0);
+  });
+
+  it('keeps the shape, the limits and the name', async () => {
+    for (const over of [{ name: '' }, { questions: [{ ...single(), questionText: 'x'.repeat(2001) }] }])
+      expect((await create({ ...unfinished(), ...over })).status).toBe(422);
+    const { key: _key, ...noKey } = single();
+    expect((await create({ questions: [noKey] })).status).toBe(400);
+    expect(await quizzes().countDocuments()).toBe(0);
+  });
+
+  it('a published quiz is not saved into an unfinished state', async () => {
+    const q = await createQuiz();
+    expect((await publish(q.id, 1)).status).toBe(200);
+    const res = await put(q.id, { questions: [{ ...single(), questionText: '' }], version: 2 });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([
+      { pointer: '/questions/0/questionText', code: 'QUESTION_TEXT_EMPTY', params: { question: 1 } },
+    ]);
+    expect((await quizzes().findOne({ _id: q.id }))!.version).toBe(2);
+  });
+
+  it('a publish decided on the finished version does not publish what a save has since made unfinished', async () => {
+    const q = await createQuiz();
+    const finished = (await quizzes().findOne({ _id: q.id }))!;
+    expect((await put(q.id, { ...unfinished(), version: 1 })).status).toBe(200);
+    const result = await app.get(QuizzesService).publish(finished, 1);
+    expect(result).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
+    expect((await quizzes().findOne({ _id: q.id }))!.state).toBe('draft');
+    expect((await withAnswers(q.id)).body.state).toBe('draft');
+  });
+});

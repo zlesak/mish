@@ -871,6 +871,7 @@ function ChapterEditorForm(props: FormProps) {
 
       <ModelPicker
         target={picker}
+        ownDraftsOf={published ? undefined : viewer.user?.id}
         onClose={() => setPicker(null)}
         onSelect={(model) => {
           rememberName(model);

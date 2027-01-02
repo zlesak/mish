@@ -354,6 +354,86 @@ describe('creating a quiz (#90)', () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe(t('basics.chapterNone')));
   });
 
+  it('QZ-071: opened from a refused publish, one question at a time: its question is shown and focused', async () => {
+    window.localStorage.setItem('mish.quizzes.editorWhole', '0');
+    stored = storedQuiz([single, { ...single, questionId: 'k2', questionText: '' }]);
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/questions/1/questionText' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    await waitFor(() => expect(document.activeElement?.closest('[data-question]')).toBeTruthy());
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    expect((document.activeElement as HTMLTextAreaElement).value).toBe('');
+  });
+
+  const openForArea = async (modelId: string) => {
+    stored = storedQuiz([
+      {
+        questionId: 'k9',
+        type: 'TEXTURE_CLICK',
+        questionText: 'Kde?',
+        points: 1,
+        modelId,
+        textureId: 't1',
+        key: { type: 'TEXTURE_CLICK', areaId: '' },
+      },
+    ]);
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/questions/0/key/areaId' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    return screen.findByRole<HTMLInputElement>('combobox', { name: t('texture.area') });
+  };
+  const holdModel = () => {
+    let answer!: () => void;
+    modelGate = new Promise<void>((resolve) => (answer = resolve));
+    return () => act(async () => answer());
+  };
+  /** Past the task in which the arrival moves the keyboard. */
+  const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+  it('QZ-071: opened for a missing area, the keyboard is on the list of areas once the model has come', async () => {
+    const answer = holdModel();
+    const areas = await openForArea('m1');
+    await settled();
+    expect(areas.disabled).toBe(true);
+    expect(document.activeElement).not.toBe(areas);
+    await answer();
+    await waitFor(() => expect(document.activeElement).toBe(areas));
+  });
+
+  it('QZ-071: a model that comes late leaves the keyboard where the author types', async () => {
+    const answer = holdModel();
+    const areas = await openForArea('m1');
+    const name = field(t('basics.name'));
+    act(() => name.focus());
+    await answer();
+    await waitFor(() => expect(areas.disabled).toBe(false));
+    await settled();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('QZ-071: the arrival happens once: another model chosen later does not bring the keyboard back', async () => {
+    const areas = await openForArea('m2');
+    await waitFor(() => expect(document.activeElement).toBe(areas));
+    const u = user();
+    const answer = holdModel();
+    await u.click(screen.getByRole('button', { name: t('texture.changeOf', { name: 'Koncept koule', n: 1 }) }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }, { timeout: PICKER_WAIT }));
+    await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const name = field(t('basics.name'));
+    act(() => name.focus());
+    await answer();
+    await settled();
+    expect(document.activeElement).toBe(name);
+  });
+
   it('a published quiz whose chapter is taken away says who will see it once saved', async () => {
     await openStored(storedQuiz([single], { state: 'published' }));
     const save = screen.getByRole('button', { name: t('bar.savePublished') });
@@ -3624,15 +3704,15 @@ describe('the quiet check (#867, #994)', () => {
     expect(document.activeElement).toBe(field(t('basics.description')));
   });
 
-  it('#994: after a refused save what is missing is counted and marked, and the list stays closed', async () => {
+  it('#994: after a refused publish what is missing is counted and marked, and the list stays closed', async () => {
     await openStored(storedQuiz(blank(6)));
     expect(screen.queryByRole('img', { name: t('outline.fault') })).toBeNull();
     enter(field(t('basics.name')), ' II');
-    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    const notice = await screen.findByText(t('blocked.titleSave'));
+    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+    const notice = await screen.findByText(t('blocked.titlePublish'));
     await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
     expect(screen.getAllByRole('img', { name: t('outline.fault') })).toHaveLength(6);
-    expect(panel().getByRole('status').textContent).toBe(t('check.summary', { errors: 6, warnings: 0 }));
+    expect(panel().getByRole('status').textContent).toBe(t('check.summary', { errors: 0, warnings: 6 }));
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await user().click(toggle());
     await user().click(panel().getByRole('button', { name: /chybějící text otázky 6×/ }));
@@ -3658,15 +3738,15 @@ describe('the quiet check (#867, #994)', () => {
     expect(t('check.summary', { errors: 1, warnings: 1 })).toBe('1 chyba brání uložení · 1 věc brání publikování');
   });
 
-  it('the summary of a refused save says each sentence once and leads to the rest in the whole list', async () => {
+  it('the summary of a refused publish says each sentence once and leads to the rest in the whole list', async () => {
     const options = [
       { itemId: 'a', text: '' },
       { itemId: 'b', text: '' },
     ];
     await openStored(storedQuiz(blank(6).map((q) => ({ ...q, options: options.map((o) => ({ ...o })) }))));
     enter(field(t('basics.name')), ' II');
-    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    const notice = noticeBox(await screen.findByText(t('blocked.titleSave')));
+    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+    const notice = noticeBox(await screen.findByText(t('blocked.titlePublish')));
     const said = within(notice)
       .getAllByRole('listitem')
       .map((li) => li.textContent);
@@ -3878,8 +3958,8 @@ describe('the outline (QZ-052)', () => {
     expect(texts()).toHaveLength(1);
     expect(document.activeElement).toBe(texts()[0]);
     expect(row(2).getAttribute('aria-current')).toBe('true');
-    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    await screen.findByText(t('blocked.titleSave'));
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    await screen.findByText(t('blocked.titlePublish'));
     expect(within(row(2)).getByRole('img', { name: t('outline.fault') })).toBeTruthy();
     expect(within(row(1)).queryByRole('img')).toBeNull();
   });

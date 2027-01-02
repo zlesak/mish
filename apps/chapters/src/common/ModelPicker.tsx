@@ -24,23 +24,31 @@ export interface ModelPickerProps {
   target: PickerTarget | null;
   onSelect: (model: { id: string; name: string }) => void;
   onClose: () => void;
+  /** For a chapter not published: the signed-in teacher, whose own draft models are offered too (CH-075). */
+  ownDraftsOf?: string | undefined;
 }
 
 /**
- * Choosing a model for the chapter or a subchapter (#50, board KStavy "Výběr modelu"): only published models (a draft
- * cannot go into a chapter, MODEL_NOT_PUBLISHED at publishing), searched on the server by name, with the way to upload
- * one when there is none.
+ * Choosing a model for the chapter or a subchapter (#50, board KStavy "Výběr modelu"): published models and, for a
+ * chapter not published, the teacher's own drafts (only publishing needs them published, MODEL_NOT_PUBLISHED),
+ * searched on the server by name, with the way to upload one when there is none.
  */
-export function ModelPicker({ target, onSelect, onClose }: ModelPickerProps) {
+export function ModelPicker({ target, ...props }: ModelPickerProps) {
   if (!target) return null;
   return (
-    <LazySection onClose={onClose} fallback={null}>
-      <PickerDialog target={target} onSelect={onSelect} onClose={onClose} />
+    <LazySection onClose={props.onClose} fallback={null}>
+      <PickerDialog target={target} {...props} />
     </LazySection>
   );
 }
 
-function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target: PickerTarget }) {
+/** The hint under the list, of the sentences that apply. */
+const hintOf = (...sentences: (string | undefined)[]) => {
+  const hint = sentences.filter(Boolean).join(' ');
+  return hint ? { hint } : {};
+};
+
+function PickerDialog({ target, onSelect, onClose, ownDraftsOf: me }: ModelPickerProps & { target: PickerTarget }) {
   const partialNote = usePartialNote();
   const format = useFormat();
   const { t } = useTranslation('chapters');
@@ -51,17 +59,25 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
     const timer = setTimeout(() => setSearch(shortenQuery(query, MAX_SEARCH_TEXT).text), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [query]);
-  const models = useListModels(
-    { state: 'published', sortBy: 'name', sortDir: 'asc', size: 50, ...(search ? { name: search } : {}) },
-    { query: { placeholderData: keepPreviousData } },
+  const asked = { sortBy: 'name', sortDir: 'asc', size: 50, ...(search ? { name: search } : {}) } as const;
+  const models = useListModels({ state: 'published', ...asked }, { query: { placeholderData: keepPreviousData } });
+  const mine = me !== undefined;
+  const drafts = useListModels(
+    { state: 'draft', ownerId: me!, ...asked },
+    { query: { enabled: mine, placeholderData: keepPreviousData } },
   );
-  const listed = models.data?.elements ?? [];
+  const failed = models.isError || (mine && drafts.isError);
+  const pending = models.isPending || (mine && drafts.isPending);
+  // The own drafts first: the model just uploaded is among them. One published between the two reads is in both.
+  const own = mine ? (drafts.data?.elements ?? []) : [];
+  const listed = [...own, ...(models.data?.elements ?? []).filter((m) => !own.some((o) => o.id === m.id))];
   // The chosen model outside the part shown stays in the list while nothing is searched, so it is seen as chosen.
   const chosenId = target.selectedId;
-  const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
+  const outside = chosenId && !search && !pending && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
   const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
-  // A draft chosen earlier is no choice (none can be published with it): it is only said.
-  const draft = outside.length > 0 ? chosen.data?.find((m) => m.state === 'draft') : undefined;
+  // A draft chosen earlier that is not offered is only said.
+  const draft =
+    outside.length > 0 ? chosen.data?.find((m) => m.state === 'draft' && !(mine && m.ownerId === me)) : undefined;
   const before = outside.length > 0 ? (chosen.data ?? []).filter((m) => m !== draft) : [];
   const items = [...before, ...listed].flatMap((m) =>
     m.id
@@ -70,8 +86,14 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
             id: m.id,
             label: m.name?.trim() || t('common.unnamed'),
             picture: <ModelThumb modelId={m.id} pictureId={m.pictureId} />,
-            // Who uploaded it and when. The listing names no count of areas.
-            meta: [m.ownerName, m.created ? format.date(m.created) : ''].filter(Boolean).join(' · '),
+            // Whose it is and when it was uploaded. The listing names no count of areas.
+            meta: [
+              m.state === 'draft' ? t('list.state.draft') : '',
+              m.ownerName,
+              m.created ? format.date(m.created) : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
           },
         ]
       : [],
@@ -98,23 +120,24 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
       confirmLabel={t('editor.picker.confirm')}
       listLabel={t('editor.picker.list')}
       resultCount={(count) =>
-        models.isError
-          ? t('editor.picker.error')
-          : models.isPending
-            ? t('editor.picker.loading')
-            : t('editor.picker.count', { count })
+        failed ? t('editor.picker.error') : pending ? t('editor.picker.loading') : t('editor.picker.count', { count })
       }
-      note={partialNote('models', models.data, items.length)}
+      note={partialNote(
+        'models',
+        models.data && { ...models.data, total: models.data.total! + ((mine && drafts.data?.total) || 0) },
+        items.length,
+      )}
       empty={
-        models.isError
+        failed
           ? { title: t('editor.picker.error') }
-          : models.isPending
+          : pending
             ? { title: t('editor.picker.loading') }
             : search
               ? { title: t('editor.picker.noMatch.title'), description: t('editor.picker.noMatch.text') }
               : {
-                  title: t('editor.picker.empty.title'),
-                  description: t('editor.picker.empty.text'),
+                  ...(mine
+                    ? { title: t('editor.picker.count', { count: 0 }) }
+                    : { title: t('editor.picker.empty.title'), description: t('editor.picker.empty.text') }),
                   action: (
                     <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
                       {t('editor.picker.empty.upload')}
@@ -122,11 +145,10 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
                   ),
                 }
       }
-      hint={
-        draft
-          ? `${t('editor.picker.draftChosen', { name: draft.name?.trim() || t('common.unnamed') })} ${t('editor.picker.hint')}`
-          : t('editor.picker.hint')
-      }
+      {...hintOf(
+        draft && t('editor.picker.draftChosen', { name: draft.name?.trim() || t('common.unnamed') }),
+        mine ? '' : t('editor.picker.hint'),
+      )}
       onSearchChange={setQuery}
     />
   );

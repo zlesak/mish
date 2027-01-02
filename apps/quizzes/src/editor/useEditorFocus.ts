@@ -81,14 +81,29 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole
     if (publishFailed) publishFailedRef.current?.focus();
   }, [publishFailed]);
 
+  // Once, and not after the author has focused or pressed something here: `arriveAt` may come late (a model is read).
+  const arrivedRef = useRef(false);
+  useEffect(() => {
+    const root = rootRef.current;
+    const acted = () => void (arrivedRef.current = true);
+    const events = ['focusin', 'pointerdown', 'keydown'];
+    events.forEach((type) => root?.addEventListener(type, acted));
+    return () => events.forEach((type) => root?.removeEventListener(type, acted));
+  }, []);
+
   // Only as the page opens, not for a form started again. In a task of its own, so it comes after the focus that the
   // shell gives a new page.
   useEffect(() => {
-    if (!arriveAt || reloaded || restored) return undefined;
-    const timer = setTimeout(() => setFocus({ kind: 'field', candidates: [arriveAt] }));
+    if (!arriveAt || reloaded || restored || arrivedRef.current) return undefined;
+    // As a finding of the Kontrola leads: its question is shown, one question at a time too.
+    const timer = setTimeout(() => {
+      if (arrivedRef.current) return;
+      arrivedRef.current = true;
+      showFinding(arriveAt);
+    });
     return () => clearTimeout(timer);
     // eslint-disable-next-line @eslint-react/exhaustive-deps, react-hooks/exhaustive-deps
-  }, []);
+  }, [arriveAt]);
 
   // #432: "Načíst aktuální verzi" restarts the editor; the notice that the current version is loaded takes the focus
   // the dialog's button had.
