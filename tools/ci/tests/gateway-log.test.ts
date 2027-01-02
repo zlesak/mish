@@ -118,6 +118,15 @@ describe.runIf(runnable)('AUD-016: what the running gateway writes', () => {
         https('/api/models?q=zz-query', `${referer} -A probe-agent`),
         https('/api/models/a%20b?q=zz-encoded'),
         https('/?code=zz-code'),
+        https('/API/users?q=zz-upper'),
+        https('/api/Users?q=zz-mixed&fail=1'),
+        // A body too large is an error line of its own, also where the answer would not read it.
+        raw(
+          'POST /big?q=zz-body HTTP/1.1\\r\\nHost: a\\r\\nContent-Length: 99999999\\r\\nConnection: close\\r\\n\\r\\n',
+        ),
+        raw(
+          'POST /healthz?q=zz-health HTTP/1.1\\r\\nHost: a\\r\\nContent-Length: 99999999\\r\\nConnection: close\\r\\n\\r\\n',
+        ),
         https('/static/missing.js?v=zz-static'),
         https('/auth/realms/mish/login-actions/authenticate?session_code=zz-session', referer),
         https('/auth/realms/mish/protocol/openid-connect/logout?id_token_hint=zz-hint', referer),
@@ -186,8 +195,16 @@ describe.runIf(runnable)('AUD-016: what the running gateway writes', () => {
 
   it('error lines name no query of the people search, the sign-in pages or a refused request', () => {
     expect(lines('GET /api/models/m1/impact').join()).toContain('" 429 ');
-    expect(errors).not.toMatch(/zz-(query|encoded|code|session|hint|person|student|limited|plain|host|broken|garbage)/);
+    expect(errors).not.toMatch(
+      /zz-(query|encoded|code|session|hint|person|student|limited|plain|host|broken|garbage|mixed|body|health)/,
+    );
     expect(errors).not.toMatch(/\/api\/users|\/api\/results|\/auth\/realms/);
+  });
+
+  it('only the lowercase /api prefix reaches the app, as for every other route', () => {
+    // The release's index.html (static), not the app.
+    expect(lines('GET /API/users')[0]).toMatch(/" 200 (?!2 )\d+ /);
+    expect(lines('GET /api/Users')[0]).toContain('" 502 ');
   });
 
   it('a failed upstream is still in the error log elsewhere, and everywhere in the status', () => {

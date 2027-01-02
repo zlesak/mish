@@ -241,8 +241,9 @@ Brána (AUD-016):
   nebo uživatele. Řádek, který nginx nepřečetl, má místo metody a cesty `-`.
 - Chybové řádky nginx nejdou přeformátovat: nesou celý řádek požadavku i `Referer`. Veřejný server proto píše jen
   úroveň `error` (selhání upstreamu, příliš velké tělo; ne odmítnutí limitem, to je stav `429` v přístupovém řádku) a
-  `/api/users`, `/api/results`, přihlašovací cesty `/auth/` a `/api/rum` nepíšou žádné: selhání je u nich jen stav
-  (`502`, `504`) v přístupovém řádku. U ostatních cest může chybový řádek dotaz obsahovat, například hledaný text, i z
+  `/api/users`, `/api/results`, přihlašovací cesty `/auth/`, `/api/rum` a server pro prosté HTTP píšou jen kritická
+  selhání brány samé (disk, oprávnění; úroveň `crit`), která celý řádek požadavku nesou také. Ostatní selhání, například
+  upstreamu, je u nich jen stav (`502`, `504`) v přístupovém řádku. U ostatních cest může chybový řádek dotaz obsahovat, například hledaný text, i z
   adresy stránky, ze které požadavek přišel.
 
 ## Hledání chyby podle kódu

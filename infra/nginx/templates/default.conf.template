@@ -159,7 +159,9 @@ log_format mish '$remote_addr - $remote_user [$time_local] "$request_method $log
 
 # Error lines cannot be reformatted: nginx puts the request line and the referrer in them as they came (AUD-016). So
 # the public server writes errors only (no limit refusals, no buffering warnings; 429 is in the access line), and the
-# locations whose queries name a person or a sign-in write none: their failures show as the status in the access line.
+# locations whose queries name a person or a sign-in, and the plain HTTP server, write only critical failures of the
+# gateway itself (disk, permissions; crit), which still carry the whole line. Their other failures show as the status
+# in the access line.
 
 # POST /api/rum keeps nothing about who sent it: only a report that was not taken is written, without the address,
 # the page and the browser.
@@ -181,6 +183,7 @@ server {
 
     # nginx.conf's own access_log would write the whole request line.
     access_log /var/log/nginx/access.log mish;
+    error_log /var/log/nginx/error.log crit;
 
     location = /healthz {
         access_log off;
@@ -342,8 +345,8 @@ server {
         return 404;
     }
 
-    # The people search and the results by student: their queries name a person, so no error lines (above).
-    location ~* ^/api/(users|results)(/|$) {
+    # The people search and the results by student: their queries name a person, so crit only (above).
+    location ~ ^/api/(?i:users|results)(/|$) {
         error_log /var/log/nginx/error.log crit;
         limit_req zone=api burst=500 nodelay;
         proxy_pass $app_upstream;
@@ -627,7 +630,7 @@ server {
     # trailing slash, so no other spelling of the same endpoint reaches Keycloak around the zone (W15; smoke.sh probes
     # the variants against the live limits).
     location ~* ^/auth/realms/[^/]+/(login-actions/|protocol/openid-connect/token/?$) {
-        # Queries of sign-in and sign-out carry codes and tokens: no error lines (above), here and in /auth/.
+        # Queries of sign-in and sign-out carry codes and tokens: crit only (above), here and in /auth/.
         error_log /var/log/nginx/error.log crit;
         limit_req zone=login burst=300 nodelay;
         proxy_pass $keycloak_upstream;
