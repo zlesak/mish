@@ -19,6 +19,7 @@ import { UploadReservations } from './upload-reservations';
 import { UploadsService } from './uploads.service';
 import { UsersModule, UsersPublicApi } from '../users';
 import { UsageConsumer } from './usage.consumer';
+import { ModelUseSource, ModelUseSourceImpl } from './use-source';
 
 /**
  * The `models` module (ADR 0001, ADR 0005 R27/R30/R31): models, their files and the usage projection. Other modules use
@@ -29,6 +30,7 @@ import { UsageConsumer } from './usage.consumer';
   imports: [OperationsModule, UsersModule],
   controllers: [ModelsController],
   providers: [
+    { provide: ModelUseSource, useClass: ModelUseSourceImpl },
     { provide: MODELS_OPTIONS, useFactory: (): ModelsOptions => modelsOptionsSchema.parse(process.env) },
     {
       provide: VIRUS_SCANNER,
@@ -58,6 +60,6 @@ import { UsageConsumer } from './usage.consumer';
     { provide: ModelAreaNames, useClass: ModelAreaNamesImpl },
     { provide: ModelOwnerSource, useClass: ModelOwnerSourceImpl },
   ],
-  exports: [ModelsPublicApi, ModelAreaNames, ModelOwnerSource],
+  exports: [ModelsPublicApi, ModelAreaNames, ModelOwnerSource, ModelUseSource],
 })
 export class ModelsModule {}

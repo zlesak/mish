@@ -21,6 +21,7 @@ import { ResultStudentsService } from './result-students';
 import { ResultsService } from './results.service';
 import { AttemptSnapshotFilesModule } from './snapshot-files';
 import { ASSESSMENT_CLOCK, type Clock } from './time';
+import { ResultUseSource, ResultUseSourceImpl } from './use-source';
 
 // The `assessment` module (#27, ADR 0006 R44–R50, R52): attempts with server time, per-question saves, submission and
 // close, results and the per-quiz overview. Other modules use it only through index.ts (AR-03).
@@ -34,6 +35,7 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
   imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule, CoursesModule],
   controllers: [TrialsController, AttemptsController, ResultsController],
   providers: [
+    { provide: ResultUseSource, useClass: ResultUseSourceImpl },
     AttemptsService,
     ResultsService,
     ResultScope,
@@ -49,6 +51,6 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
     { provide: QuizzesForAssessment, useExisting: QuizzesPublicApi },
     { provide: AssessmentPublicApi, useClass: AssessmentPublicApiImpl },
   ],
-  exports: [AssessmentPublicApi],
+  exports: [AssessmentPublicApi, ResultUseSource],
 })
 export class AssessmentModule {}

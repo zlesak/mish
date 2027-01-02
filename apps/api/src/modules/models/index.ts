@@ -18,3 +18,4 @@ export {
  * the name, the student description and the file tree, with room to spare: 800 KiB. nginx allows 1 MiB on this path.
  */
 export const MODELS_JSON_BODY_LIMIT = '800kb';
+export { ModelUseSource } from './use-source';

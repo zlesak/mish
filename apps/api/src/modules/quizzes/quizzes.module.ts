@@ -12,6 +12,7 @@ import { QuizzesPublicApi, QuizzesPublicApiImpl } from './public-api';
 import { QuizLoader } from './quiz.loader';
 import { QuizzesController } from './quizzes.controller';
 import { QuizzesService } from './quizzes.service';
+import { QuizUseSource, QuizUseSourceImpl } from './use-source';
 
 // The `quizzes` module (#26, #58, ADR 0006): quizzes with their answer key, state, owner and events. Other modules use
 // it only through index.ts (AR-03): QuizzesPublicApi (assessment, M3-5).
@@ -23,6 +24,7 @@ import { QuizzesService } from './quizzes.service';
   imports: [ModelsModule, ChaptersModule, UsersModule, ModelQuizQuestionsModule],
   controllers: [QuizzesController],
   providers: [
+    { provide: QuizUseSource, useClass: QuizUseSourceImpl },
     QuizzesService,
     IssuesListing,
     QuizLoader,
@@ -37,6 +39,6 @@ import { QuizzesService } from './quizzes.service';
       useFactory: (users: UsersPublicApi): QuizOwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
   ],
-  exports: [QuizzesPublicApi],
+  exports: [QuizzesPublicApi, QuizUseSource],
 })
 export class QuizzesModule {}
