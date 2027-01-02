@@ -23,6 +23,10 @@
       "types": "./dist/links.d.ts",
       "default": "./dist/links.js"
     },
+    "./compare": {
+      "types": "./dist/compare/index.d.ts",
+      "default": "./dist/compare/index.js"
+    },
     "./credit": {
       "types": "./dist/credit.d.ts",
       "default": "./dist/credit.js"
