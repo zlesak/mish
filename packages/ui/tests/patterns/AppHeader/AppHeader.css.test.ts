@@ -59,8 +59,26 @@ it('a compact phone menu leaves in the row only what is marked to stay', () => {
   );
 });
 
-it('#1060: six or more items keep the menu up to 62rem', () => {
+describe('#1060: six or more items keep the menu up to 62rem', () => {
   const block = css.split('@container (40rem <= width < 62rem) {')[1]?.split('@container')[0] ?? '';
-  expect(block).toMatch(/\.crowded \.phoneMenu \{ display: flex; \}/);
-  expect(block).toMatch(/\.crowded \.panel \{ display: none; \}/);
+
+  it.each([
+    ['the row wraps', /\.collapsible\.crowded \{ flex-wrap: wrap;/],
+    ['the button shows', /\.crowded \.phoneMenu \{ display: flex; \}/],
+    ['the panel is closed', /\.crowded \.panel \{ display: none; \}/],
+    [
+      'the opened panel shows under the row',
+      /\.crowded \.panel\[data-open='true'\] \{ display: flex; flex-direction: column;/,
+    ],
+    ['its navigation is a list', /\.crowded \.nav ul \{ flex-direction: column; \}/],
+    ['its actions come after', /\.crowded \.panel\[data-open='true'\] \.actions \{ order: 1; flex-wrap: wrap;/],
+  ])('%s', (_, rule) => {
+    expect(block).toMatch(rule);
+  });
+
+  it('an opened panel under a header that stays at the top scrolls by itself', () => {
+    expect(css).toMatch(
+      /@media \(width < 64rem\) and \(height >= 30rem\) \{.*?\.header:has\(\[data-open='true'\]\) \{ max-block-size: 100dvh; overflow-y: auto; \}/,
+    );
+  });
 });

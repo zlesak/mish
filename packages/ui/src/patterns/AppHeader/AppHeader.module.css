@@ -391,6 +391,12 @@
     z-index: var(--mish-z-overlay);
   }
 
+  /* The panel opened under the row may be taller than the window: a header that stays then scrolls by itself. */
+  .header:has([data-open='true']) {
+    max-block-size: 100dvh;
+    overflow-y: auto;
+  }
+
   /* Anchors and focused controls of the page land below the header … */
   :root:not(:has(.header [data-open='true'])) {
     scroll-padding-block-start: calc(var(--header-row) + var(--mish-sticky-tools-height, 0rem));
