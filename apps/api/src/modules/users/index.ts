@@ -2,4 +2,5 @@
 export { OwnerNamesInterceptor } from './owner-names.interceptor';
 export { UsersModule } from './users.module';
 export { UsersPublicApi } from './public-api';
+export { UsersUseSource } from './use-source';
 export type { UserProfile } from './users.service';

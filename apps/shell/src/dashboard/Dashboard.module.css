@@ -416,3 +416,10 @@
     display: none;
   }
 }
+
+/* The administrator's ways to a person and to the summary of use (#1061). */
+.adminLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+}

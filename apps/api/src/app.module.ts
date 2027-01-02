@@ -8,6 +8,7 @@ import {
   AnalyticsTeacherModule,
   LearningExportModule,
   LearningIngestModule,
+  UseSummaryModule,
 } from './modules/analytics';
 import { AssessmentModule } from './modules/assessment';
 import { ChaptersModule, ModelChapterAreaLinksModule } from './modules/chapters';
@@ -54,6 +55,7 @@ export class AppModule {
         AnalyticsTeacherModule,
         AnalyticsMeModule,
         LearningExportModule,
+        UseSummaryModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: RELEASE_COMMIT, useValue: release.commit }],

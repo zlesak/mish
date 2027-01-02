@@ -1385,6 +1385,16 @@ objects:
           R80, odchylka od textu plánu „cizí iniciátor 404“). Implementuje AN-9.
         change: Nové ve fázi 3 (ADR 0008).
 
+      read-use-summary:
+        operations: [getUseSummary]
+        basis: ['#1061', AN-071, AN-072, AN-073, 'ADR 0008 R77']
+        cells:
+          admin: { effect: allow }
+        note: >-
+          Souhrn užívání za 12 měsíců pro správce: jen anonymní počty, počty lidí a pokusů zaokrouhlené na desítky
+          a od 10. Učitel a student nic (ROLE_REQUIRED).
+        change: Nové.
+
   personal-data:
     contract: null
     actions:

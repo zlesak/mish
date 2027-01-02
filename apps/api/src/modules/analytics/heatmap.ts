@@ -41,7 +41,7 @@ const pragueWall = new Intl.DateTimeFormat('en-CA', {
   second: '2-digit',
 });
 /** Prague's offset from UTC at `t`, ms (wall clock read as UTC minus the instant). */
-function pragueOffset(t: number): number {
+export function pragueOffset(t: number): number {
   const p = Object.fromEntries(pragueWall.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return Date.UTC(+p['year']!, +p['month']! - 1, +p['day']!, +p['hour']!, +p['minute']!, +p['second']!) - t;
 }
