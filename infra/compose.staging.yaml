@@ -13,6 +13,13 @@
 # 9080/9443) and the old system (80/443, 8080/8443), and its volumes never mix with theirs.
 name: mishv1-staging
 
+# The same limit as x-logging in compose.yaml (an anchor does not reach across files).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-100m}
+    max-file: "${LOG_MAX_FILE:-10}"
+
 services:
   # apps/api, replacing the stand-in of compose.yaml. Image tag = release version (`<date>-<sha7>`), never `latest`.
   app:
@@ -79,6 +86,7 @@ services:
   release:
     image: ${MISH_REGISTRY:-}mish-web:${MISH_VERSION:?MISH_VERSION is set by infra/deploy/compose.sh (deploy first)}
     profiles: ["tools"]
+    logging: *logging
     volumes:
       - releases:/srv/releases
     depends_on:
