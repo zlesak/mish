@@ -49,6 +49,12 @@ describe('ASM-094: the scoring table', () => {
     ['Musculus soleus', 'Mūsculus sóleus', false, 3, 0],
     // a mark that is not an accent of a letter is another character
     ['a = b', 'a ≠ b', false, 0, 0],
+    // only Latin and Greek letters have accents to forgive: й is not и, ё is not е
+    ['мои', 'мой', false, 0, 0],
+    ['все', 'всё', false, 0, 0],
+    ['αρτηρια', 'αρτηρία', false, 3, 0],
+    // a letter of its own is not an accented one
+    ['lokiec', 'łokieć', false, 0, 0],
   ])('%j against %j (exact %s): %i off, %i required', (given, accepted, exact, off, on) => {
     expect(graded(given, [accepted], exact).totalScore).toBe(off);
     expect(graded(given, [accepted], exact, false).totalScore).toBe(off);

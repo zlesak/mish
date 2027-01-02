@@ -4602,7 +4602,7 @@ export const GetQuizResultsOverviewResponse = zod
               'Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U\nsmazaného kvízu pořadí v tomto seznamu.\n',
             ),
           changed: zod
-            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER']))
+            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER', 'DIACRITICS']))
             .optional()
             .describe(
               'Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se\nliší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.\n',
@@ -4611,8 +4611,12 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .max(getQuizResultsOverviewResponseQuestionsItemWordingIdMax)
             .describe(
-              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.\n',
+              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.\n',
             ),
+          requireDiacritics: zod
+            .boolean()
+            .optional()
+            .describe('Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094).'),
           earlierWording: zod
             .boolean()
             .describe(

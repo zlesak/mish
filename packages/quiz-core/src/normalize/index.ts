@@ -45,13 +45,14 @@ export const foldAnswer = (s: string, exact: boolean): string => {
 };
 
 /**
- * A text without the accents of its letters (the combining diacritical marks U+0300–U+036F of the decomposed form);
- * marks of other characters (≠ is not =) and other kinds of marks stay.
+ * A text without the accents of its Latin and Greek letters (the combining diacritical marks U+0300–U+036F of the
+ * decomposed form). Elsewhere a mark makes another letter or sign (й is not и, ≠ is not =); so does a letter with no
+ * decomposed form (ł, ø, đ, ß), which therefore stays.
  */
 export const withoutDiacritics = (s: string): string =>
   s
     .normalize('NFD')
-    .replace(/(\p{L})[\u0300-\u036f]+/gu, '$1')
+    .replace(/([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '$1')
     .normalize('NFC');
 
 /** How an open answer meets the accepted ones. `spellings`: those it differs from only in diacritics. */

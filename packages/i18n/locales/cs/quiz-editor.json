@@ -413,6 +413,6 @@
   },
   "handedIn": {
     "title": "{count, plural, one {Studenti už odevzdali # pokus} few {Studenti už odevzdali # pokusy} other {Studenti už odevzdali # pokusů}}",
-    "text": "Změníte-li znění, možnosti nebo správnou odpověď otázky, přehled výsledků ukáže dřívější a nové znění zvlášť. Odevzdané pokusy zůstanou, jak jsou, a znovu se nehodnotí."
+    "text": "Změníte-li znění, možnosti, správnou odpověď nebo vyžadování diakritiky, přehled výsledků ukáže dřívější a nové znění zvlášť. Odevzdané pokusy zůstanou, jak jsou, a znovu se nehodnotí."
   }
 }

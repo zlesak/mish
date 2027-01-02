@@ -886,6 +886,7 @@ export const QuizResultsOverviewQuestionsItemChangedItem = {
   OPTIONS: 'OPTIONS',
   MODEL: 'MODEL',
   CORRECT_ANSWER: 'CORRECT_ANSWER',
+  DIACRITICS: 'DIACRITICS',
 } as const;
 
 export type QuizResultsOverviewQuestionsItemOptionsItem = {
@@ -949,10 +950,12 @@ export type QuizResultsOverviewQuestionsItem = {
   changed?: QuizResultsOverviewQuestionsItemChangedItem[];
   /**
    * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
-   * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * i jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.
    * @maxLength 64
    */
   wordingId: string;
+  /** Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094). */
+  requireDiacritics?: boolean;
   /**
    * `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
    * současným zněním to naposledy viděné.

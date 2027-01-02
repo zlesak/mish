@@ -283,6 +283,23 @@ describe('"Kvalita otázek"', () => {
     expect(screen.getByRole('button', { name: t('overview.quality.expand', { number: 3 }) })).toBeTruthy();
   });
 
+  it('ASM-094: a wording that required diacritics says so, and the change is named', async () => {
+    const first = { ...questions[0], type: 'OPEN_TEXT', options: undefined };
+    setup({}, [
+      { ...first, wordingId: 'w2', earlierWording: false },
+      { ...first, wordingId: 'w1', earlierWording: true, requireDiacritics: true, changed: ['DIACRITICS'] },
+    ]);
+    render(remote(i18n, '/quizzes/q1/results'));
+    await screen.findByRole('table', { name: t('overview.quality.caption') });
+    expect(
+      screen.getAllByText(t('overview.questions.changedParts', { parts: t('overview.questions.part.DIACRITICS') }), {
+        exact: false,
+      }).length,
+    ).toBeGreaterThan(0);
+    // once in the table of success and once in the table of quality, for the strict wording only
+    expect(screen.getAllByText(t('overview.questions.strict'), { exact: false })).toHaveLength(2);
+  });
+
   it('without a changed question nothing is said about wordings', async () => {
     setup();
     render(remote(i18n, '/quizzes/q1/results'));

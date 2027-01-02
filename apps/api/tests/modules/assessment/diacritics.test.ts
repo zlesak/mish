@@ -4,7 +4,9 @@ import { createAttemptPlan, seededRng, snapshotForAttempt } from '@mish/quiz-cor
 import { grade } from '@mish/quiz-core/grading';
 import { describe, expect, it } from 'vitest';
 import { toResult, type ResultDocument } from '../../../src/modules/assessment/attempt';
-import { wordingOfQuestion, wordingOfResult } from '../../../src/modules/assessment/wording';
+import { analyseQuestions, FirstAttemptCollector } from '../../../src/modules/assessment/item-analysis';
+import { OverviewAccumulator } from '../../../src/modules/assessment/overview';
+import { differences, wordingOfQuestion, wordingOfResult } from '../../../src/modules/assessment/wording';
 
 const question = (requireDiacritics: boolean): Question => ({
   questionId: 'o',
@@ -58,6 +60,43 @@ describe('diacritics in a result', () => {
     expect(of(false).id).toBe(wordingOfQuestion(question(false)).id);
     expect(of(true).id).toBe(wordingOfQuestion(question(true)).id);
     expect(of(true).id).not.toBe(of(false).id);
+    expect(differences(of(true), of(false))).toEqual(['DIACRITICS']);
     expect(of(false).parts.CORRECT_ANSWER).toBe(JSON.stringify([false, ['kanarek-pánev']]));
+  });
+
+  it('ASM-080: each row of the overview says whether it required diacritics', () => {
+    const row = (required: boolean) => {
+      const acc = new OverviewAccumulator('q');
+      acc.add({ ...graded(required), userId: 'u', name: 'K', created: new Date(0) });
+      return acc.result().questions[0]!;
+    };
+    expect(row(true).requireDiacritics).toBe(true);
+    expect(row(false)).not.toHaveProperty('requireDiacritics');
+  });
+
+  it.each([
+    [true, 'pánév'],
+    [false, 'panev'],
+  ])('AN-022: a frequent wrong answer, diacritics required %s, is shown as %j', (required, shown) => {
+    const first = new FirstAttemptCollector();
+    for (let i = 0; i < 5; i += 1) {
+      first.add({
+        userId: `u${i}`,
+        percentage: 0,
+        created: new Date(i),
+        attemptNumber: 1,
+        completion: 'submitted',
+        items: [
+          {
+            questionId: 'o',
+            outcome: 'incorrect',
+            question: { type: 'OPEN_TEXT', ...(required ? { requireDiacritics: true } : {}) },
+            answer: { type: 'OPEN_TEXT', text: ' Pánév ' },
+            correctAnswer: { type: 'OPEN_TEXT', exactMatch: false },
+          },
+        ],
+      });
+    }
+    expect(analyseQuestions(first).get('o')!.wrongAnswers).toEqual([{ kind: 'text', text: shown, count: 5 }]);
   });
 });
