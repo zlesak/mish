@@ -60,15 +60,24 @@ infra/deploy/compose.sh logs app | grep -E 'models-previous-trees|analytics-roll
 
 Certifikát je ve svazku `gateway-certs` jako `fullchain.pem` (celý řetězec) a `privkey.pem`; nginx ho má jen ke čtení,
 proto se kopíruje jednorázovým kontejnerem služby `cert-init`. V `certs/` mějte oba nové soubory (mimo repozitář,
-cestu upravte) a po nahrání je smažte. **Na stacku zatím nevyzkoušeno.**
+cestu upravte) a po nahrání je smažte. Nejdřív si uložte starý pár (do `stare/`, je v něm soukromý klíč). **Na stacku
+zatím nevyzkoušeno.**
 
 ```bash
+# uložit starý pár
+infra/deploy/compose.sh run --rm -T --no-deps -v /cesta/k/stare:/out --entrypoint sh cert-init -c \
+  'cp /certs/fullchain.pem /certs/privkey.pem /out/'
+# patří nový klíč k novému certifikátu? Dál jen při „SEDÍ“: s jiným klíčem nginx nenaběhne
+crt="$(openssl x509 -in /cesta/k/certs/fullchain.pem -noout -pubkey)" &&
+  key="$(openssl pkey -in /cesta/k/certs/privkey.pem -pubout)" && [ "$crt" = "$key" ] && echo SEDÍ || echo NESEDÍ
+# nahrát a restartovat
 infra/deploy/compose.sh run --rm -T --no-deps -v /cesta/k/certs:/in:ro --entrypoint sh cert-init -c \
   'cp /in/fullchain.pem /in/privkey.pem /certs/ && chown 101:101 /certs/*.pem && chmod 400 /certs/privkey.pem'
 infra/deploy/compose.sh up -d --force-recreate nginx
 ```
 
-Pak zkontrolujte datum platnosti (příkaz výše) a `infra/deploy/verify.sh <verze>`.
+Pak zkontrolujte datum platnosti (příkaz výše) a `infra/deploy/verify.sh <verze>`. Když nginx nenaběhne, nahrajte stejným
+příkazem zpět pár ze `stare/`.
 
 ## Čtvrtletně
 
@@ -88,28 +97,49 @@ digest). Vždy: **nejdřív záloha**, jeden image na PR se štítkem `full-ci`,
 
 | Image | Při upgradu | Dá se vrátit? |
 |---|---|---|
-| Keycloak | tag i digest; přečíst poznámky k upgradu; při startu sám převede databázi | **Ne.** Starší verze převedenou databázi nepodporuje; zpět jen ze zálohy udělané před upgradem ([pozor](#návrat-ze-zálohy)) |
-| PostgreSQL | oprava (17.x): jen tag. Nová hlavní verze nepřečte staré datové soubory: dump, prázdný svazek `keycloak-db-data` a ruční `pg_restore` ([níže](#návrat-ze-zálohy), nevyzkoušeno) | po hlavní verzi jen ze zálohy |
+| Keycloak | tag i digest; přečíst poznámky k upgradu; při startu sám převede databázi | **Ne.** Starší verze převedenou databázi nepodporuje; zpět jen ze zálohy udělané před upgradem ([pozor](#návrat-po-upgradu-keycloaku)) |
+| PostgreSQL | oprava (17.x): jen tag. Nová hlavní verze nepřečte staré datové soubory; **postup pro hlavní verzi PostgreSQL zatím není sepsaný** | po hlavní verzi jen ze zálohy |
 | MongoDB | oprava: jen tag. Hlavní verze po jedné, s `featureCompatibilityVersion` podle dokumentace MongoDB | po zvýšení `featureCompatibilityVersion` počítejte jen se zálohou |
 | clamav-debian | tag; zkontrolovat [`supervise.sh`](../../infra/clamd/supervise.sh) (`tools/ci/tests/clamd-recovery.test.ts`) | ano |
 | nginx | tag; `smoke.sh` ověří hlavičky a limity | ano |
 
-#### Návrat ze zálohy
+#### Návrat po upgradu Keycloaku
 
 [`restore.sh`](backup-restore.md#obnova-celého-stacku) obnovuje **obě databáze najednou do prázdných svazků**. Kvůli
 Keycloaku tím přijdete i o všechno, co od zálohy přibylo v MongoDB (kapitoly, modely, výsledky). **Svazek `mongo-data`
 nikdy nemažte bez ověřené zálohy.** Vrátit jen databázi Keycloaku jde jen ručně; **tento postup nikdo nevyzkoušel**.
-Účty a hesla vzniklé po záloze se ztratí. Nejdřív vraťte starý tag image v `infra/compose.yaml`, pak:
+Účty a hesla vzniklé po záloze se ztratí. `<záloha>` je ta udělaná **před upgradem**.
 
-```bash
-infra/deploy/compose.sh stop keycloak
-infra/deploy/compose.sh up -d --wait keycloak-db
-infra/deploy/compose.sh exec -T keycloak-db psql -U keycloak -d postgres \
-  -c 'DROP DATABASE keycloak' -c 'CREATE DATABASE keycloak'
-age -d -i <soukromý klíč> <záloha>/keycloak-db.pgdump.age |
-  infra/deploy/compose.sh exec -T keycloak-db pg_restore -U keycloak -d keycloak --no-owner --single-transaction
-infra/deploy/deploy.sh <verze>
-```
+1. Čerstvá záloha současného stavu a ověření zálohy, ke které se vracíte. **Pokračujte jen bez chyby.** Neběží-li
+   Keycloak, `backup.sh` odmítne začít; pak místo něj uložte aspoň `pg_dump` jeho databáze
+   ([co záloha obsahuje](backup-restore.md#co-se-zálohuje)).
+
+   ```bash
+   (
+     set -euo pipefail
+     MISH_COMPOSE=infra/deploy/compose.sh AGE_RECIPIENTS_FILE=/etc/mish/backup-recipients.txt \
+       infra/backup/backup.sh /var/backups/mish
+     (cd <záloha> && shasum -a 256 -c SHA256SUMS)
+     age -d -i <soukromý klíč> <záloha>/keycloak-db.pgdump.age |
+       infra/deploy/compose.sh exec -T keycloak-db sh -c 'pg_restore -l >/dev/null && cat >/dev/null'
+     echo OVĚŘENO
+   )
+   ```
+
+2. Až po „OVĚŘENO“: vraťte starý tag image v `infra/compose.yaml` a pak:
+
+   ```bash
+   (
+     set -euo pipefail
+     infra/deploy/compose.sh stop keycloak
+     infra/deploy/compose.sh up -d --wait keycloak-db
+     infra/deploy/compose.sh exec -T keycloak-db psql -U keycloak -d postgres \
+       -c 'DROP DATABASE keycloak' -c 'CREATE DATABASE keycloak'
+     age -d -i <soukromý klíč> <záloha>/keycloak-db.pgdump.age |
+       infra/deploy/compose.sh exec -T keycloak-db pg_restore -U keycloak -d keycloak --no-owner --single-transaction
+     infra/deploy/deploy.sh <verze>
+   )
+   ```
 
 Po upgradu Keycloaku, Monga a Postgresu musí projít `infra/backup/test/backup-restore-test.sh` (CI **Backup and
 restore**). `rollback.sh` vrací jen app a frontend, **ne** tyto image ani migrace.

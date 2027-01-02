@@ -3,8 +3,8 @@
 Účty žijí v Keycloaku (realm `mish`). Samoobslužná registrace zapnutá není, univerzitní přihlášení zatím napojené není
 (#100) a produkční realm ještě neexistuje, takže jediný způsob je dnes **`kcadm.sh` v kontejneru**. Administrátorská
 konzole je na bráně zavřená ([local-stack.md](local-stack.md#administrace-keycloaku)). Příkazy vycházejí z
-konfigurace realmu a dokumentace Keycloaku; **na stacku je zatím nikdo nevyzkoušel** (kromě odemčení účtu, které
-dělá `infra/scripts/smoke.sh`).
+konfigurace realmu a dokumentace Keycloaku; **na stacku je zatím nikdo nevyzkoušel** (kromě odemčení jednoho
+účtu, které dělá `infra/scripts/smoke.sh`).
 
 Role se dávají skupinou: `MISH-ucitele` = učitel, `MISH-spravci` = správce; `student` má každý. Správce nemá práva
 učitele, kdo potřebuje obojí, je v obou skupinách.
@@ -12,12 +12,12 @@ učitele, kdo potřebuje obojí, je v obou skupinách.
 ## Přihlášení k nástroji
 
 Staging-like stack a VM; na vývojovém stacku místo `infra/deploy/compose.sh` pište
-`docker compose -f infra/compose.yaml`. `--user` je váš správcovský účet (napoprvé `KEYCLOAK_ADMIN_USER`), na heslo se
-nástroj zeptá.
+`docker compose -f infra/compose.yaml`. `<váš účet>` je váš správcovský účet (napoprvé `KEYCLOAK_ADMIN_USER`), na heslo se
+nástroj zeptá. Přihlášení nechá v kontejneru soubor s tokenem, na konci ho [smažte](#na-konci).
 
 ```bash
 kc() { infra/deploy/compose.sh exec keycloak /opt/keycloak/bin/kcadm.sh "$@" --config /tmp/kcadm.config; }
-kc config credentials --server http://localhost:8080/auth --realm master --user admin
+kc config credentials --server http://localhost:8080/auth --realm master --user <váš účet>
 ```
 
 ## Přidat člověka
@@ -46,5 +46,12 @@ Změna se projeví po novém přihlášení nebo obnovení tokenu.
 
 ```bash
 kc update users/<id uživatele> -r mish -s enabled=false
-kc delete attack-detection/brute-force/users -r mish          # odemkne všechny zamčené
+kc delete attack-detection/brute-force/users/<id uživatele> -r mish   # odemkne jeden účet
+kc delete attack-detection/brute-force/users -r mish                  # odemkne všechny zamčené
+```
+
+## Na konci
+
+```bash
+infra/deploy/compose.sh exec keycloak rm -f /tmp/kcadm.config
 ```
