@@ -5,7 +5,7 @@
 // names the student only on somebody else's result (ASM-070); the name stays out of the page's title.
 import { useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
@@ -60,6 +60,7 @@ const RESULTS_PATH = hrefs.results('/quizzes');
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { resultId = '' } = useParams();
   const { t } = useTranslation('quiz-player');
+  const format = useFormat();
   const problemText = useProblemText();
   // Nothing of a result stays in the client after the page is left (ASM-071): it may hold the key with the names of
   // areas, the next visit must show only what the server says then, and an attempt started from here sees none of it.
@@ -141,6 +142,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
       notes={
         <>
           {result.completion === 'expired' ? <p className={styles.text}>{t('result.expiredNote')}</p> : null}
+          {result.missedDueAt ? (
+            <p className={styles.text}>{t('result.lateNote', { date: format.dateTime(result.missedDueAt) })}</p>
+          ) : null}
           {/* What the quiz's teacher sees, and that no attempt replaces another: said to the student only. */}
           {ownByStudent ? <p className={styles.hint}>{t('result.teacherSees')}</p> : null}
         </>

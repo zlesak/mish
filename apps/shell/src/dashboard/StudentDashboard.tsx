@@ -126,11 +126,17 @@ function AttemptItem({ attempt, askedAt }: { attempt: MyAttempt; askedAt: number
 
 function QuizItem({ quiz }: { quiz: QuickQuiz }) {
   const { t } = useTranslation('dashboard');
+  const format = useFormat();
   const name = quiz.name ?? '';
   const meta = [
     quiz.chapterName ? t('todo.chapter', { name: quiz.chapterName }) : null,
     t('todo.meta', { questions: quiz.questionCount }),
     quiz.timeLimit > 0 ? t('todo.metaTime', { minutes: quiz.timeLimit }) : t('todo.noLimit'),
+    quiz.dueAt
+      ? quiz.pastDue
+        ? t('todo.pastDue', { date: format.dateTime(quiz.dueAt) })
+        : t('todo.due', { date: format.dateTime(quiz.dueAt) })
+      : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -198,7 +204,10 @@ export function StudentDashboard() {
     const running = q.attempts.data ?? [];
     const taken = new Set([...(q.results.data?.elements ?? []).map((r) => r.quizId), ...running.map((a) => a.quizId)]);
     const loaded = q.quizzes.data?.elements ?? [];
-    const open = loaded.filter((quiz) => quiz.id !== undefined && !taken.has(quiz.id));
+    // QZ-093: one closed by its date cannot be started any more.
+    const open = loaded.filter(
+      (quiz) => quiz.id !== undefined && !taken.has(quiz.id) && !(quiz.pastDue && quiz.closeAfterDue),
+    );
     const total = q.quizzes.data?.total ?? loaded.length;
     return {
       running,

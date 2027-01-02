@@ -8,6 +8,7 @@ import { StatusBadge } from '@mish/ui/status-badge';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import type { ProblemFieldError, QuickQuiz } from '@mish/api-client/quizzes';
 import { passPercentOf } from '@mish/quiz-core';
+import { closedByDate, DueNote } from '../common/DueNote';
 import styles from './Player.module.css';
 
 export function StartView({
@@ -32,7 +33,7 @@ export function StartView({
   const published = quiz.state === 'published';
   // R43: the server refuses a start of a quiz with findings.
   const needsRepair = published && (quiz.issues?.length ?? 0) > 0;
-  const startable = published && !needsRepair && !limitReached;
+  const startable = published && !needsRepair && !limitReached && !closedByDate(quiz);
   return (
     <Page title={quiz.name?.trim() || t('common.unnamed')}>
       <section className={styles.card} aria-labelledby="start-title">
@@ -69,6 +70,7 @@ export function StartView({
             </dd>
           </div>
         </dl>
+        <DueNote quiz={quiz} className={styles.text} />
         {limitReached ? <p className={styles.text}>{t('detail.start.limitReached')}</p> : null}
         {needsRepair ? <p className={styles.text}>{t('detail.teacher.repair.titlePublished')}</p> : null}
         {startable && quiz.timeLimit > 0 ? (

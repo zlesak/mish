@@ -66,6 +66,7 @@ interface Attempt {
   percentage: number;
   passPercent?: number;
   created: Date;
+  missedDueAt?: Date | null;
 }
 
 interface Row {
@@ -85,6 +86,7 @@ const attemptOf = (id: string, a: Omit<Attempt, '_id'>) => ({
   percentage: a.percentage,
   created: a.created.toISOString(),
   passPercent: passPercentOf(a.passPercent),
+  missedDueAt: a.missedDueAt?.toISOString() ?? null,
 });
 
 @Injectable()
@@ -139,6 +141,7 @@ export class ResultStudentsService {
                 totalScore: '$totalScore',
                 maxScore: '$maxScore',
                 passPercent: '$passPercent',
+                missedDueAt: '$missedDueAt',
               },
             },
           },

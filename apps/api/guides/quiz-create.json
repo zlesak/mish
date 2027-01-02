@@ -61,7 +61,7 @@
         },
         "items": [
           {
-            "content": "Vlevo je <b>Osnova</b> s položkou <b>Název a nastavení</b> a s otázkami (na úzkém displeji ji otevřete tlačítkem nad obsahem). V části <b>Název a nastavení</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
+            "content": "Vlevo je <b>Osnova</b> s položkou <b>Název a nastavení</b> a s otázkami (na úzkém displeji ji otevřete tlačítkem nad obsahem). V části <b>Název a nastavení</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text). Nepovinný <b>termín</b> popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
             "meta": {},
             "items": []
           },

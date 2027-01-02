@@ -121,6 +121,14 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   {quiz.timeLimit > 0
                     ? t('reader.quizzes.limit', { minutes: quiz.timeLimit })
                     : t('reader.quizzes.noLimit')}
+                  {quiz.dueAt ? (
+                    <>
+                      {' · '}
+                      {quiz.pastDue
+                        ? t('reader.quizzes.pastDue', { date: format.dateTime(quiz.dueAt) })
+                        : t('reader.quizzes.due', { date: format.dateTime(quiz.dueAt) })}
+                    </>
+                  ) : null}
                 </span>
               </div>
               {!read ? (

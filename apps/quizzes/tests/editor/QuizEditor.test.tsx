@@ -571,6 +571,32 @@ describe('creating a quiz (#90)', () => {
     expect(sent('PUT', '/api/quizzes/q1')[0]!.body).toMatchObject({ passPercent: 90 });
   });
 
+  it('#1058: a date is off until ticked, needs a day, and is sent as the instant with the choice to close', async () => {
+    stored = storedQuiz([single]);
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    const u = user();
+    expect(screen.queryByLabelText(new RegExp(`^${t('basics.due.day')}\\*?$`))).toBeNull();
+    await u.click(screen.getByRole('checkbox', { name: t('basics.due.label') }));
+    const day = screen.getByLabelText(new RegExp(`^${t('basics.due.day')}\\*?$`));
+    expect((screen.getByLabelText(new RegExp(`^${t('basics.due.time')}\\*?$`)) as HTMLInputElement).value).toBe(
+      '23:59',
+    );
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    expect(await screen.findAllByText(t('findings.QUIZ_DUE_INVALID'))).not.toHaveLength(0);
+    expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(0);
+    fireEvent.change(day, { target: { value: '2020-01-15' } });
+    expect(screen.getByText(t('basics.due.past'))).toBeTruthy();
+    await u.click(screen.getByRole('checkbox', { name: t('basics.due.close') }));
+    expect(screen.getByText(t('basics.due.pastClosing'))).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(sent('PUT', '/api/quizzes/q1')[0]!.body).toMatchObject({
+      dueAt: new Date('2020-01-15T23:59').toISOString(),
+      closeAfterDue: true,
+    });
+  });
+
   it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
     await openNew();
     const u = user();

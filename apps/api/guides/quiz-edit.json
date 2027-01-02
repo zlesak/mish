@@ -83,6 +83,21 @@
       }
     },
     {
+      "id": "hdue",
+      "type": "header",
+      "data": {
+        "text": "Termín kvízu",
+        "level": 2
+      }
+    },
+    {
+      "id": "pdue",
+      "type": "paragraph",
+      "data": {
+        "text": "V části <b>Název a nastavení</b> zaškrtněte <b>Kvíz má termín</b> a vyberte <b>Den</b> a <b>Čas</b> (podle času vašeho zařízení). Termín je nepovinný. Sám o sobě jen informuje: studenti ho vidí u kvízu, po něm kvíz vyplnit můžou a u takového výsledku uvidíte <i>po termínu</i>. Když zaškrtnete <b>Po termínu kvíz uzavřít</b>, po termínu už nejde zahájit nový pokus; dříve zahájený pokus student dokončí a odevzdá jako obvykle a výsledky zůstanou. Zkoušky nanečisto se termín netýká. Termín jde kdykoli změnit nebo zrušit; <i>po termínu</i> se posuzuje podle termínu, který platil při odevzdání, takže změna už odevzdané pokusy nepřeznačí."
+      }
+    },
+    {
       "id": "htrial",
       "type": "header",
       "data": {

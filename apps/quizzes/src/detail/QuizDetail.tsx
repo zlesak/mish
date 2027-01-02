@@ -11,6 +11,7 @@ import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
+import { closedByDate, DueNote } from '../common/DueNote';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
@@ -160,6 +161,7 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
             <h2 id="quiz-about">{t('detail.about')}</h2>
             {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
             <Facts quiz={quiz} attempts={attempts} />
+            <DueNote quiz={quiz} />
             {/* Right after the description, so that a phone shows it without scrolling past the parameters.
                 quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
             {waiting ? (
@@ -442,7 +444,8 @@ function Start({
   const max = quiz.maxAttempts ?? null;
   if (max !== null && attempts.data.attemptsUsed >= max)
     return <p className={styles.hint}>{t('detail.start.limitReached')}</p>;
-  if (needsRepair) return null;
+  // QZ-093: the note above says why there is no way to start.
+  if (needsRepair || closedByDate(quiz)) return null;
   return (
     <div className={styles.start}>
       <Link

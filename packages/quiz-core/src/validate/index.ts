@@ -5,7 +5,7 @@
 // (MAX_FINDINGS) and the work is linear in the body.
 import { isValidId, MAX_FINDINGS, QUIZ_LIMITS as L } from '../limits/index.js';
 import { foldAnswer, normalizeQuiz, withoutDiacritics, type NormalizeOptions } from '../normalize/index.js';
-import { codePointsOver, isInt, isRecord, isString } from '../shared/text.js';
+import { codePointsOver, isInstant, isInt, isRecord, isString } from '../shared/text.js';
 import { isQuestionType, type Finding, type QuestionType, type Quiz, type QuizInput } from '../types/index.js';
 
 type Rec = Record<string, unknown>;
@@ -193,6 +193,8 @@ export function validateQuiz(quiz: unknown, { draft = false }: ValidateOptions =
   const pass = quiz['passPercent'];
   if (pass !== undefined && !isInt(pass, L.passPercentMin, L.passPercentMax))
     push('/passPercent', 'QUIZ_PASS_PERCENT_INVALID', { min: L.passPercentMin, max: L.passPercentMax });
+  const due = quiz['dueAt'];
+  if (due !== undefined && due !== null && !isInstant(due)) push('/dueAt', 'QUIZ_DUE_INVALID');
   const ch = quiz['chapterId'];
   if (ch !== null && (!isString(ch) || ch === '' || codePointsOver(ch, 64))) push('/chapterId', 'QUIZ_CHAPTER_INVALID');
   const qs = quiz['questions'];

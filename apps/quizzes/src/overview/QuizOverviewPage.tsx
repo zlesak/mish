@@ -220,6 +220,12 @@ function Overview({
           <dt>{t('overview.summary.students')}</dt>
           <dd>{format.number(overview.studentCount)}</dd>
         </div>
+        {overview.lateCount ? (
+          <div className={styles.stat}>
+            <dt>{t('overview.summary.late')}</dt>
+            <dd>{format.number(overview.lateCount)}</dd>
+          </div>
+        ) : null}
         <div className={styles.stat}>
           <dt>{t('overview.summary.average')}</dt>
           <dd>

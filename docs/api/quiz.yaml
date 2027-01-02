@@ -544,6 +544,21 @@ components:
               maximum: 100
               description: |
                 Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.
+            dueAt:
+              type: [string, 'null']
+              format: date-time
+              example: '2027-01-15T22:59:00.000Z'
+              description: Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.
+            closeAfterDue:
+              type: boolean
+              example: false
+              description: |
+                `true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.
+            pastDue:
+              type: boolean
+              readOnly: true
+              example: false
+              description: Termín už podle hodin serveru uplynul (v okamžiku odpovědi).
             questionCount:
               type: integer
               minimum: 0
@@ -661,6 +676,17 @@ components:
           description: |
             Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,
             `pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+          example: '2027-01-15T22:59:00.000Z'
+          description: |
+            Termín kvízu (QZ-093), smí být i v minulosti. `null` termín zruší; bez hodnoty si upravovaný kvíz nechá
+            svůj.
+        closeAfterDue:
+          type: boolean
+          example: false
+          description: Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny.
         questions:
           type: array
           maxItems: 100

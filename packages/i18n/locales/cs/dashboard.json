@@ -33,7 +33,9 @@
     "finish": "Dokončit",
     "open": "Otevřít",
     "all": "Zobrazit všechny kvízy ({count})",
-    "more": "Mezi {count, plural, one {# nejnovějším kvízem} few {# nejnovějšími kvízy} other {# nejnovějšími kvízy}} nemáte nic k vyplnění. Další kvízy najdete ve výpisu."
+    "more": "Mezi {count, plural, one {# nejnovějším kvízem} few {# nejnovějšími kvízy} other {# nejnovějšími kvízy}} nemáte nic k vyplnění. Další kvízy najdete ve výpisu.",
+    "due": "termín {date}",
+    "pastDue": "termín uplynul {date}"
   },
   "results": {
     "title": "Poslední výsledky",

@@ -204,6 +204,15 @@ export type QuickQuiz = EntityBase & {
    */
   passPercent?: number;
   /**
+   * Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** `true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje. */
+  closeAfterDue?: boolean;
+  /** Termín už podle hodin serveru uplynul (v okamžiku odpovědi). */
+  readonly pastDue?: boolean;
+  /**
    * Počet otázek.
    * @minimum 0
    */
@@ -598,6 +607,14 @@ export interface QuizInput {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín kvízu (QZ-093), smí být i v minulosti. `null` termín zruší; bez hodnoty si upravovaný kvíz nechá
+   * svůj.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny. */
+  closeAfterDue?: boolean;
   /** @maxItems 100 */
   questions: QuestionWithKey[];
 }
@@ -963,6 +980,7 @@ export const ProblemCode = {
   ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
   ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
   QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  QUIZ_PAST_DUE: 'QUIZ_PAST_DUE',
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
@@ -1017,7 +1035,7 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`, `/problems/quiz-past-due`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
    * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,

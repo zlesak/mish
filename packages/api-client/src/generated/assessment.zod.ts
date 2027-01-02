@@ -20,6 +20,10 @@ import * as zod from 'zod';
  * (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
  * Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
  * (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+ * Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+ * rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+ * odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+ * "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -3358,6 +3362,12 @@ export const SubmitQuizAttemptResponse = zod
         .describe(
           'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
         ),
+      missedDueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe(
+          'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
+        ),
     }),
   )
   .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).')
@@ -4232,6 +4242,12 @@ export const ListQuizResultsResponse = zod
                 .describe(
                   'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
                 ),
+              missedDueAt: zod.iso
+                .datetime({ offset: true })
+                .nullish()
+                .describe(
+                  'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
+                ),
             }),
           )
           .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).'),
@@ -4390,6 +4406,7 @@ export const ListQuizResultStudentsResponse = zod
                 .max(listQuizResultStudentsResponseTwoElementsItemLastPassPercentMax)
                 .optional()
                 .describe('Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.'),
+              missedDueAt: zod.iso.datetime({ offset: true }).nullish().describe('Jako u `QuickQuizResult` (ASM-095).'),
             })
             .describe('Skóre jednoho pokusu v řádku studenta.'),
           best: zod
@@ -4421,6 +4438,7 @@ export const ListQuizResultStudentsResponse = zod
                 .max(listQuizResultStudentsResponseTwoElementsItemBestPassPercentMax)
                 .optional()
                 .describe('Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.'),
+              missedDueAt: zod.iso.datetime({ offset: true }).nullish().describe('Jako u `QuickQuizResult` (ASM-095).'),
             })
             .describe('Skóre jednoho pokusu v řádku studenta.'),
         }),
@@ -4495,6 +4513,8 @@ export const getQuizResultsOverviewResponseAttemptCountMin = 0;
 
 export const getQuizResultsOverviewResponseStudentCountMin = 0;
 
+export const getQuizResultsOverviewResponseLateCountMin = 0;
+
 export const getQuizResultsOverviewResponseAveragePercentageMin = 0;
 export const getQuizResultsOverviewResponseAveragePercentageMax = 100;
 
@@ -4566,6 +4586,11 @@ export const GetQuizResultsOverviewResponse = zod
       .min(getQuizResultsOverviewResponseAttemptCountMin)
       .describe('Počet výsledků (uzavřených pokusů) studentů; zkušební pokusy učitelů a správců ne (#383).'),
     studentCount: zod.int().min(getQuizResultsOverviewResponseStudentCountMin),
+    lateCount: zod
+      .int()
+      .min(getQuizResultsOverviewResponseLateCountMin)
+      .optional()
+      .describe('Kolik z těchto výsledků bylo odevzdáno po termínu (ASM-095).'),
     averagePercentage: zod
       .number()
       .min(getQuizResultsOverviewResponseAveragePercentageMin)
@@ -4989,6 +5014,12 @@ export const GetQuizResultResponse = zod
         .optional()
         .describe(
           'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
+      missedDueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe(
+          'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
         ),
     }),
   )
@@ -5675,6 +5706,12 @@ export const GetQuizResultSummaryResponse = zod
         .optional()
         .describe(
           'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
+      missedDueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe(
+          'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
         ),
     }),
   )

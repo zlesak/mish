@@ -180,7 +180,9 @@
       "ahead": "{count, plural, one {Po kapitole následuje kvíz.} few {Po kapitole následují # kvízy.} other {Po kapitole následuje # kvízů.}}",
       "running": "Kvíz máte rozepsaný.",
       "resume": "Pokračovat v kvízu",
-      "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný."
+      "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný.",
+      "due": "termín {date}",
+      "pastDue": "termín uplynul {date}"
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {

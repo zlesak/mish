@@ -207,6 +207,7 @@
     "correctCountValue": "{correct} of {total} questions",
     "submittedAt": "Submitted",
     "expiredNote": "Submitted when the time ran out",
+    "lateNote": "Handed in late; it was due by {date}.",
     "chapter": "Chapter",
     "attempt": "Attempt",
     "hiddenTitle": "The teacher has not published the correct answers",

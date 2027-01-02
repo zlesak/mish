@@ -2059,6 +2059,36 @@ describe('the pass limit of a quiz (#1021, ASM-075)', () => {
 
 // ------------------------------------------------------------------------------------------------- unfinished drafts
 
+describe('the date of a quiz (#1058, QZ-093)', () => {
+  const put = async (id: string, over: Record<string, unknown>) =>
+    http()
+      .put(`/api/quizzes/${id}`)
+      .set(await alice())
+      .send(input(over));
+
+  it('is kept as a UTC instant, kept by an update that does not say it, and taken away by null', async () => {
+    const created = await create();
+    expect(created.body).toMatchObject({ dueAt: null, closeAfterDue: false, pastDue: false });
+    const id = created.body.id;
+    const set = await put(id, { dueAt: '2099-01-15T23:59:00+01:00', closeAfterDue: true, version: 1 });
+    expect(set.body, JSON.stringify(set.body)).toMatchObject({
+      dueAt: '2099-01-15T22:59:00.000Z',
+      closeAfterDue: true,
+      pastDue: false,
+    });
+    const kept = await put(id, { version: 2 });
+    expect(kept.body).toMatchObject({ dueAt: '2099-01-15T22:59:00.000Z', closeAfterDue: true });
+    const past = await put(id, { dueAt: '2020-01-01T00:00:00.000Z', version: 3 });
+    expect(past.body).toMatchObject({ dueAt: '2020-01-01T00:00:00.000Z', pastDue: true });
+    const none = await put(id, { dueAt: null, version: 4 });
+    expect(none.body).toMatchObject({ dueAt: null, closeAfterDue: false, pastDue: false });
+  });
+
+  it('refuses a date without its zone', async () => {
+    expect((await create({ dueAt: '2099-01-15T23:59:00' })).status).toBe(400);
+  });
+});
+
 describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {
   const put = async (id: string, over: Record<string, unknown>) =>
     http()

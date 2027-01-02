@@ -25,6 +25,8 @@ export function findingText(t: TFunction<'quiz-editor'>, finding: Pick<EditorFin
       return t('quiz-editor:findings.QUIZ_MAX_ATTEMPTS_INVALID', p);
     case 'QUIZ_PASS_PERCENT_INVALID':
       return t('quiz-editor:findings.QUIZ_PASS_PERCENT_INVALID', p);
+    case 'QUIZ_DUE_INVALID':
+      return t('quiz-editor:findings.QUIZ_DUE_INVALID', p);
     case 'QUIZ_SETTING_INVALID':
       return t('quiz-editor:findings.QUIZ_SETTING_INVALID', p);
     case 'QUIZ_CHAPTER_INVALID':
@@ -148,6 +150,7 @@ export const FINDING_CODES: readonly string[] = [
   'QUIZ_TIME_LIMIT_INVALID',
   'QUIZ_MAX_ATTEMPTS_INVALID',
   'QUIZ_PASS_PERCENT_INVALID',
+  'QUIZ_DUE_INVALID',
   'QUIZ_SETTING_INVALID',
   'QUIZ_CHAPTER_INVALID',
   'CHAPTER_NOT_FOUND',

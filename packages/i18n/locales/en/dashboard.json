@@ -33,7 +33,9 @@
     "finish": "Finish",
     "open": "Open",
     "all": "Show all quizzes ({count})",
-    "more": "Nothing to complete among the {count, plural, one {# newest quiz} other {# newest quizzes}}. More quizzes are in the list."
+    "more": "Nothing to complete among the {count, plural, one {# newest quiz} other {# newest quizzes}}. More quizzes are in the list.",
+    "due": "due {date}",
+    "pastDue": "was due {date}"
   },
   "results": {
     "title": "Latest results",
