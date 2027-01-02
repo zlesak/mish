@@ -60,7 +60,7 @@ import {
 const EVENT_VERSION = 1;
 
 /**
- * R41 / PLAN-M3 §8 (DEVCR-M3-2 MAJOR-3): itemIds and questionIds are minted in author order, so they MUST be random
+ * R41 / PLAN-M3 §8: itemIds and questionIds are minted in author order, so they MUST be random
  * and non-monotonic – a time-ordered id (ObjectId, ULID, UUIDv7) or a counter would let anyone who sees the shuffled
  * items sort them by id and recover the author order, i.e. the ordering key (QZ-017). UUID v4 from the CSPRNG.
  */
@@ -376,7 +376,7 @@ export class QuizzesService {
   /**
    * ChapterDeleted (QZ-031, QZ-046, CH-009, docs/events.md): marks the chapter's guard deleted with the tombstone
    * version and detaches every quiz of the chapter (chapterId and chapterName null, QZ-004: a quiz without a chapter
-   * is valid). Fail closed (QZ-046, main 30. 11.): a published quiz is unpublished in the same write, because a
+   * is valid). Fail closed (QZ-046): a published quiz is unpublished in the same write, because a
    * published quiz without a chapter is visible to everyone (Q11 A) – deleting a hidden chapter must not widen access.
    * Each quiz gets version + 1 and QuizChanged; an unpublished one also QuizUnpublished and QuizModelsChanged (state).
    * Running attempts finish from their snapshot (R44, ASM-058). Runs in the consumer's transaction; a repeated or older

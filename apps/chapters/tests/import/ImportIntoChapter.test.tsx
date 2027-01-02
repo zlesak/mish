@@ -217,7 +217,7 @@ async function importWithDraft(
   return { user, dialog, emit };
 }
 
-/** MINOR-1 (DEVCR-PV-12): however the import ends, the editor starts from the new version and the old draft is gone. */
+/** However the import ends, the editor starts from the new version and the old draft is gone. */
 async function expectReloaded(emit: ReturnType<typeof vi.spyOn>) {
   await waitFor(() => expect(editor.props!.initial).toEqual(stored['content']));
   expect(c1Draft()).toEqual([]);
@@ -532,7 +532,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     await expectReloaded(emit);
   });
 
-  it('the summary closed with its X: the same reload (MINOR-1)', async () => {
+  it('the summary closed with its X: the same reload', async () => {
     const { user, emit } = await importWithDraft();
     const done = await screen.findByRole('dialog', { name: t('import.done.title') });
     await user.click(within(done).getByRole('button', { name: t('import.close') }));
@@ -565,7 +565,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     expect(screen.queryByText(t('editor.reloaded.title'))).toBeNull();
   });
 
-  it('the summary closed with Escape: the same reload (MINOR-1)', async () => {
+  it('the summary closed with Escape: the same reload', async () => {
     const { user, emit } = await importWithDraft('replace');
     await screen.findByRole('dialog', { name: t('import.done.title') });
     await user.keyboard('{Escape}');
@@ -573,7 +573,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     await expectReloaded(emit);
   });
 
-  it('sent to the background: when the import finishes later, the editor reloads too (MINOR-1)', async () => {
+  it('sent to the background: when the import finishes later, the editor reloads too', async () => {
     let finish!: () => void;
     stream.gate = new Promise<void>((resolve) => (finish = resolve));
     const { user, emit } = await importWithDraft();

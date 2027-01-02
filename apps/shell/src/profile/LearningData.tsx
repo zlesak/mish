@@ -86,7 +86,7 @@ const selector = (category: string): string =>
 
 /**
  * Which collection state the text names (`other` = server and browser). A standing objection wins over the flags: the
- * browser of an objector sends nothing whatever `analytics.client` says (AN-050, DEVCR-AN-8 #2).
+ * browser of an objector sends nothing whatever `analytics.client` says (AN-050).
  */
 function collectionState(data: LearningDataBody): 'off' | 'objection' | 'server' | 'all' | 'noReadingTime' {
   if (!data.collection.collect) return 'off';

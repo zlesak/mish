@@ -146,7 +146,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', api().api);
   await warmUp(i18n, PATH);
 });
-// The page's savers outlive the page on purpose (DEVCR-V11-3 R2-MAJOR-1: no stop on unmount), so a save of one test
+// The page's savers outlive the page on purpose (no stop on unmount), so a save of one test
 // still waiting for its retry (1, 2, 4… s, real timers) would go to the fetch of a later test and be counted there.
 // Every saver a page set up is stopped after its test: retries cancelled, late responses ignored.
 const savers = new Set<AnswerSaver>();
@@ -507,7 +507,7 @@ describe('time and ordering (#250, #1000)', () => {
 });
 
 describe('ordering and a submission on its way (#250)', () => {
-  it('NIT-3: leaving an ordering step while a submission is on its way saves nothing', async () => {
+  it('leaving an ordering step while a submission is on its way saves nothing', async () => {
     let release: (r: Response) => void = () => undefined;
     const fake = api({
       'PUT /api/attempts/a1/answers/q5': saving(),
@@ -1321,7 +1321,7 @@ describe('#616: a submission that ends after the student left', () => {
   });
 });
 
-describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
+describe('time: submission and expiry', () => {
   it('ASM-013: a manual submission on its way blocks the automatic one (one POST, the guard in submit)', async () => {
     let now = 1_000_000;
     vi.spyOn(playerClock, 'now').mockImplementation(() => now);
@@ -1344,7 +1344,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(submitCalls(fake)).toHaveLength(1);
   }, 20_000);
 
-  it('NIT-3: a failed automatic submission is retried with the same Idempotency-Key until the server answers', async () => {
+  it('a failed automatic submission is retried with the same Idempotency-Key until the server answers', async () => {
     let now = 1_000_000;
     vi.spyOn(playerClock, 'now').mockImplementation(() => now);
     let failures = 1;
@@ -1364,7 +1364,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(keys[1]).toBe(keys[0]);
   }, 20_000);
 
-  it('R2-1: a failed automatic submission that is not transient (422) is sent once; "Odeslat znovu" comes back', async () => {
+  it('a failed automatic submission that is not transient (422) is sent once; "Odeslat znovu" comes back', async () => {
     let now = 1_000_000;
     vi.spyOn(playerClock, 'now').mockImplementation(() => now);
     let ticks = 0;
@@ -1388,7 +1388,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(screen.queryByText(t('player.submit.retrying'))).toBeNull();
   }, 20_000);
 
-  it('R2-3: focus coming back during a submission on its way asks nothing and shows no "closed" dialog', async () => {
+  it('focus coming back during a submission on its way asks nothing and shows no "closed" dialog', async () => {
     // Past the resync's 5 s spacing whatever ran before (the page clock only).
     vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
     let release: (r: Response) => void = () => undefined;
@@ -1505,7 +1505,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(await screen.findByRole('alertdialog', { name: t('player.closed.title') })).toBeTruthy();
   });
 
-  it('NIT-1: back in the tab the page asks the server how much is left and counts from the smaller value', async () => {
+  it('back in the tab the page asks the server how much is left and counts from the smaller value', async () => {
     // The page clock (performance.now) 1 s after the page loaded: the first check is never held back by the 5 s
     // spacing of checks, however young the page is. Set by the test, so it does not depend on when the file started;
     // it moves 1 ms per read, so every new time re-renders (a repeated value would leave the timer text as it was).
@@ -1659,7 +1659,7 @@ describe('answering and saving (R48)', () => {
     expect(box.checked).toBe(true);
   });
 
-  it('R2-2: an answer the server refused counts as not answered in the progress, the numbers and the summary', async () => {
+  it('an answer the server refused counts as not answered in the progress, the numbers and the summary', async () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q1': () => problem(422, 'ANSWER_INVALID') });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
@@ -1899,7 +1899,7 @@ describe('answering and saving (R48)', () => {
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
     expect(within(q1).getByText(t('player.save.retrying'))).toBeTruthy();
-    // A polite status, not an alert that interrupts at every retry (DEVCR-M3-9 NIT-5).
+    // A polite status, not an alert that interrupts at every retry.
     expect(screen.getByText(t('player.offline.title')).closest('[aria-live]')?.getAttribute('aria-live')).toBe(
       'polite',
     );
@@ -2098,7 +2098,7 @@ describe('the attempt never shows a key', () => {
 
 describe('offline queue (R65, #137)', () => {
   // `delay: null`: user-event leaves no idle window between its steps in which a network retry of these tests (real
-  // timers) would update the page outside act (DEVCR NIT-8).
+  // timers) would update the page outside act.
   // The page under test is the tab `tab-2`; records of an earlier load or another tab are seeded as `tab-1` (#234).
   const KEY = queueKey('bart-sub', 'a1', 'tab-2');
   beforeEach(() => void vi.spyOn(queueBackend, 'tabId').mockReturnValue('tab-2'));
@@ -2362,7 +2362,7 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.getByRole('button', { name: t('player.resume.continue') })).toBeTruthy();
   });
 
-  it('#384 (DEVCR MAJOR-1): a later `online` with the server unreachable does not claim a delivered answer waits again', async () => {
+  it('#384: a later `online` with the server unreachable does not claim a delivered answer waits again', async () => {
     const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     let up = true;
@@ -2388,7 +2388,7 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.getByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
   });
 
-  it('#384 (DEVCR MINOR-2): `online` twice during a delivery – passes never overlap, one PUT, counted once', async () => {
+  it('#384: `online` twice during a delivery – passes never overlap, one PUT, counted once', async () => {
     const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     const srv = server();
@@ -2424,7 +2424,7 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.getByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
   });
 
-  it('#384 (DEVCR MINOR-1): a replay the server ignores (it holds a newer answer) is not reported as sent, nor as waiting', async () => {
+  it('#384: a replay the server ignores (it holds a newer answer) is not reported as sent, nor as waiting', async () => {
     const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     const fake = api({
@@ -2530,7 +2530,7 @@ describe('offline queue (R65, #137)', () => {
     return { fake, close: () => void (closed = true) };
   };
 
-  it('#385 (DEVCR MINOR-7): the resume screen closing by itself does not take the focus from where the student has it', async () => {
+  it('#385: the resume screen closing by itself does not take the focus from where the student has it', async () => {
     const { fake, close } = closesOnline();
     const outside = document.body.appendChild(document.createElement('button'));
     try {
@@ -2547,7 +2547,7 @@ describe('offline queue (R65, #137)', () => {
     }
   });
 
-  it('#385 (DEVCR MINOR-7): the resume screen closing by itself with the focus gone with it moves the focus to the lost card', async () => {
+  it('#385: the resume screen closing by itself with the focus gone with it moves the focus to the lost card', async () => {
     const { fake, close } = closesOnline();
     render(started(i18n, PATH));
     await screen.findByRole('button', { name: t('player.resume.continue') });
@@ -2800,7 +2800,7 @@ describe('offline queue (R65, #137)', () => {
     await within(q2).findByText(t('player.save.retrying'));
   };
 
-  it('DEVCR MAJOR-2: after a 409 the dialog lists only answers the closed attempt does not hold (time is the reason)', async () => {
+  it('after a 409 the dialog lists only answers the closed attempt does not hold (time is the reason)', async () => {
     const store = memoryStore();
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     let closed = false;
@@ -2836,7 +2836,7 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(store.records.size).toBe(0));
   });
 
-  it('DEVCR MAJOR-2: after a 409 with everything held, the plain closing text and no list', async () => {
+  it('after a 409 with everything held, the plain closing text and no list', async () => {
     const store = memoryStore();
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     const fake = api({
@@ -2862,7 +2862,7 @@ describe('offline queue (R65, #137)', () => {
     expect(within(dialog).queryByTestId('uncounted')).toBeNull();
   });
 
-  it('DEVCR MAJOR-2, NIT-3: a resync that finds the attempt submitted elsewhere lists what it lacks, without blaming time', async () => {
+  it('a resync that finds the attempt submitted elsewhere lists what it lacks, without blaming time', async () => {
     const store = memoryStore();
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     let submittedElsewhere = false;
@@ -2893,7 +2893,7 @@ describe('offline queue (R65, #137)', () => {
     await waitFor(() => expect(store.records.size).toBe(0));
   });
 
-  it('DEVCR MAJOR-2: when the closed attempt cannot be read, nothing is claimed and the record stays for the next visit', async () => {
+  it('when the closed attempt cannot be read, nothing is claimed and the record stays for the next visit', async () => {
     const store = memoryStore();
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     let reads = 0;
@@ -2916,7 +2916,7 @@ describe('offline queue (R65, #137)', () => {
     expect(store.records.get(KEY)?.entries).toEqual({ q1: { answer: femur, seq: 1 } });
   });
 
-  it('DEVCR NIT-2: without a local queue the offline banner keeps "do not close the page"; with one it says the browser keeps them', async () => {
+  it('without a local queue the offline banner keeps "do not close the page"; with one it says the browser keeps them', async () => {
     const offline = () => Promise.reject(new TypeError('Failed to fetch'));
     vi.spyOn(queueBackend, 'open').mockReturnValue(null);
     vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q1': offline }).api);
@@ -2935,7 +2935,7 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.queryByText(new RegExp(t('player.offline.text')))).toBeNull();
   });
 
-  it('DEVCR R2-MAJOR-1: leaving the player inside the app keeps retrying – the answer reaches the server once online', async () => {
+  it('leaving the player inside the app keeps retrying – the answer reaches the server once online', async () => {
     // Fake timers that also advance on their own (Testing Library keeps working); the backoff is then driven exactly.
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     try {
@@ -2965,7 +2965,7 @@ describe('offline queue (R65, #137)', () => {
     }
   });
 
-  it('DEVCR R3-MAJOR-1: an answer given as soon as the question is on the screen is shown as given', () => {
+  it('an answer given as soon as the question is on the screen is shown as given', () => {
     // The save does not answer: only the page's own handlers can bring the answer to the screen.
     vi.stubGlobal(
       'fetch',

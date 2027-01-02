@@ -21,7 +21,7 @@ import { IMPORT_LIMITS, type ImportLimits } from './limits';
 // @mish/content (b, i, u, s, code, br, a[href] absolute) and then passed through `sanitizeInline`. `parseContent` runs
 // on the whole document afterwards (the same check as a save).
 //
-// Differences from the old converter (orchestrator decisions on M2-11):
+// Differences from the old converter (M2-11):
 // - headings: v1 has levels 1–4, and level 1 starts a subchapter (CH-015), so `headingOffset` shifts page headings
 //   (the import passes 1: h1 → 2, h2 → 3, h3–h6 → 4); without it h5/h6 become 4;
 // - <hr> (old `delimiter`) is dropped: there is no such block in v1;
@@ -268,7 +268,7 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
         if (isElement(node) && node.tagName === 'br') out += '<br>';
         continue;
       }
-      // An image inside inline content (list item, cell, quote, heading) has no place in v1: reported (NIT-5).
+      // An image inside inline content (list item, cell, quote, heading) has no place in v1: reported.
       if (node.tagName === 'img') {
         // A paragraph's refused image is reported already, by why it was refused.
         if (!refused.has(node))
@@ -289,7 +289,7 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
           out += children;
         } else {
           // A relative link to a JPG, PNG or GIF (the archive's figures): the text stays and the image follows the
-          // block as an image block, alt = the link text (user decision, M2-11 round 4). Any other link into the
+          // block as an image block, alt = the link text (user decision, M2-11). Any other link into the
           // archive or a page anchor: the text stays and the summary counts it. Other schemes (javascript:, data:,
           // vbscript:) are dropped without a word.
           const relative = href !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(href);

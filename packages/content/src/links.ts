@@ -23,7 +23,7 @@ function parseUrl(value: string): URL | null {
 
 /**
  * Whether a kept href leaves the application's origin. Resolved like a browser does, so `//host`, `\\host`, `/\host`
- * and `http:host` all count as external (DEVCR NIT-1).
+ * and `http:host` all count as external.
  */
 export function isExternalHref(href: string): boolean {
   const url = parseUrl(href);
@@ -38,7 +38,7 @@ export function isExternalHref(href: string): boolean {
 export function safeHref(decoded: string): string | null {
   const value = decoded.trim();
   if (value === '' || value.length > MAX_HREF_LENGTH || CONTROL.test(value)) return null;
-  // A value a URL parser cannot read (`//`, `//<x`) navigates nowhere: dropped rather than kept (DEVCR NIT-2).
+  // A value a URL parser cannot read (`//`, `//<x`) navigates nowhere: dropped rather than kept.
   const url = parseUrl(value);
   if (!url) return null;
   const scheme = SCHEME.exec(value);

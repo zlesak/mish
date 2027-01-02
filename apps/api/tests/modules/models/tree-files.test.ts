@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { InputFileDesc } from '@mish/model-files';
 import { MAX_PREVIEW_CSV_FILES, distinctCsvIds, readCsvs } from '../../../src/modules/models/tree-files';
 
-// DEVCR-V11-9 MAJOR-1: the same CSV upload may appear under many textures (FILE-002), and a node may have 64 children,
+// The same CSV upload may appear under many textures (FILE-002), and a node may have 64 children,
 // so a 64 × 64 tree names one CSV 4096 times. Each distinct upload is read and parsed once, so the cost of the preview
 // (and of model-processing) is O(distinct files), not O(nodes).
 

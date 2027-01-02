@@ -1,4 +1,4 @@
-// The route list the sweeps are driven by (W14, DEVCR-V5 M2): the shell's own paths (apps/shell/src/paths.ts) and
+// The route list the sweeps are driven by (W14): the shell's own paths (apps/shell/src/paths.ts) and
 // every remote's routes (apps/<remote>/src/routes.ts) under the base path the shell mounts it at. The apps own the
 // lists and render from them; a new remote must be added to `remoteRoutes` below or the suite refuses to load.
 import { pathRoles, paths } from '../../apps/shell/src/paths';

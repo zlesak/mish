@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ViewerController, type ViewerModel } from '../../src/scene/ViewerController';
 
-// Regression tests from the DEVCR review of M2-6. F2: a new version under the same id (A → A′ → A″) frees every
+// Regression tests for M2-6. A new version under the same id (A → A′ → A″) frees every
 // texture of the replaced version – main and other textures (area masks) – not only the one on the material. The real
 // scene, model manager and texture manager; only the WebGL renderer, fetch and image decoding are replaced.
 
@@ -67,7 +67,7 @@ type Internals = {
   };
 };
 
-describe('DEVCR-M2-6 F2: versions A → A′ → A″ free the textures of the replaced versions', () => {
+describe('versions A → A′ → A″ free the textures of the replaced versions', () => {
   it('main and other textures (masks) of every replaced version are disposed; the current ones are not', async () => {
     const { disposed } = trackTextures();
     const onError = vi.fn();

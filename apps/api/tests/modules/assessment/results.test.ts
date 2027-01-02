@@ -452,7 +452,7 @@ describe('the names of areas in a result (#671, #877, ASM-071, ASM-053)', () => 
 
 // ------------------------------------------------------------------------------------------------- admin audit (Q4)
 
-describe('the admin reads results with an audit record (Q4, R49, main 30. 11. decision 2)', () => {
+describe('the admin reads results with an audit record (Q4, R49)', () => {
   it('carol: one record per detail/summary read and one per list call with foreign results; none for the student or the owner', async () => {
     await ownerEvent('quiz-1', 'alice', 1);
     const id = await takeQuiz();
@@ -488,7 +488,7 @@ describe('the admin reads results with an audit record (Q4, R49, main 30. 11. de
   });
 });
 
-describe('the admin who owns the quiz as a teacher (Q4, DEVCR-M3-5 NIT-2)', () => {
+describe('the admin who owns the quiz as a teacher (Q4)', () => {
   it('Q4: admin + teacher reading results of a quiz they own is not audited; of a foreign quiz it is', async () => {
     const ada = () => h.auth('ada', ['admin', 'teacher']);
     await ownerEvent('quiz-1', 'ada', 1);
@@ -514,7 +514,7 @@ describe('the admin who owns the quiz as a teacher (Q4, DEVCR-M3-5 NIT-2)', () =
   });
 });
 
-describe('the erasure port (#110, R49, DEVCR-M3-5 NIT-3)', () => {
+describe('the erasure port (#110, R49)', () => {
   it('R49: AssessmentPublicApi.erase is exported for the erasure operation and refuses loudly until #110 (M4)', async () => {
     const api = h.app.get(AssessmentPublicApi, { strict: false });
     expect(api).toBeInstanceOf(AssessmentPublicApi);
@@ -1087,7 +1087,7 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     expect(q(o, 'qc')).toMatchObject({ timedOutShare: 0.25, discrimination: null });
   });
 
-  it('AN-022/AN-023 (main 2. 12.): with fewer than 5 first attempts no wrong-answer or matrix detail, from 5 on there is', async () => {
+  it('AN-022/AN-023: with fewer than 5 first attempts no wrong-answer or matrix detail, from 5 on there is', async () => {
     const seedMany = async (count: number) => {
       await results().deleteMany({});
       for (let i = 0; i < count; i++)
@@ -1485,7 +1485,7 @@ describe('assessment: every matrix cell over HTTP (generated)', () => {
       return;
     }
     const facts = c.resource(`${c.role}-sub`).conditions ?? {};
-    // Documented exception (main 30. 11. decision 1, D7): a quiz a student may not see does not exist for them – the
+    // Documented exception (D7): a quiz a student may not see does not exist for them – the
     // port answers null and the loader 404s before the matrix would say 403.
     const invisible =
       c.operationId === 'startQuizAttempt' &&

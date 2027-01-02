@@ -28,7 +28,7 @@ export function isClientNavigation(event: MouseEvent, anchor: HTMLAnchorElement,
   if (editable !== null && editable.getAttribute('contenteditable') !== 'false') return false;
   const url = new URL(anchor.href, origin);
   if (url.origin !== origin) return false;
-  // DEVCR-V5 MAJOR 2: Keycloak's account console, the API, release files: the server answers, not the router.
+  // Keycloak's account console, the API, release files: the server answers, not the router.
   if (isServerPath(url.pathname)) return false;
   // Same page with only a fragment (skip link): leave it to the browser.
   return !(url.hash && url.pathname === window.location.pathname && url.search === window.location.search);

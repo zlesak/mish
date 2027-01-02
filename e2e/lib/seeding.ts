@@ -109,7 +109,7 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   const areaId = areaIdIn(main.otherTextures[0], SEED_AREA.color);
   const second = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.second, publish: true });
   const draft = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.draft, publish: true });
-  // The picture is uploaded first: a chapter save refuses a data URL (CH-033, #234 T4).
+  // The picture is uploaded first: a chapter save refuses a data URL (CH-033, #234).
   const { imageId } = await ok<{ imageId: string }>(
     await api.post('/api/chapters/images', {
       headers: { 'Idempotency-Key': randomUUID() },
@@ -169,7 +169,7 @@ export const FIND_MAX_PAGES = 20;
 /**
  * The id of the item named exactly `name` in a listing, or null (as scripts/seed does for its idempotent re-run). The
  * `name` filter matches a substring, so on a polluted stack the exact name can sit past the first page: pages are read
- * until it or the end (DEVCR-M3-3 NIT-5), at most FIND_MAX_PAGES, then it fails instead of creating a duplicate.
+ * until it or the end, at most FIND_MAX_PAGES, then it fails instead of creating a duplicate.
  */
 export async function findByName(
   api: APIRequestContext,

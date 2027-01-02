@@ -33,7 +33,7 @@ export class ChapterListing {
 
   /**
    * listChapters: the access filter from the matrix (CRS-001/002, R35, D7) is part of the query, so inaccessible
-   * chapters are left out of the elements *and* of `total` (#91 F34); no 403.
+   * chapters are left out of the elements *and* of `total` (#91); no 403.
    */
   async list(
     query: ListQuery,

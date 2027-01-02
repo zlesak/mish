@@ -9,7 +9,7 @@ export interface GrantResponse {
 /**
  * Asks for a token and retries only Keycloak's 400 of simultaneous grants of one user (parallel workers), at most
  * `attempts` times with a short back-off. Any other answer – 401 wrong credentials, a brute-force lockout – fails at
- * once with Keycloak's body, so a bad credential never piles up failed logins (DEVCR-M2-8 MINOR 4).
+ * once with Keycloak's body, so a bad credential never piles up failed logins.
  */
 export async function grantWithRetry(
   user: string,

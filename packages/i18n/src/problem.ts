@@ -22,7 +22,7 @@ export const problemKey = (code: ProblemCode) => `errors:${code}` as const;
  * ICU values from `params`: the params themselves, `<name>Count` for every list (`chapters` → `chaptersCount`) and
  * `hasParams` (`yes` / `no`). A problem can arrive without params (nginx's 413, a gateway, an older server), so every
  * text that uses params selects on `hasParams` and has a complete generic sentence for `no` instead of showing
- * `{fileName}` to the user (DEVCR-M2-1 MINOR 2).
+ * `{fileName}` to the user.
  */
 export function problemValues(params: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   const values: Record<string, unknown> = { ...params, hasParams: Object.keys(params).length > 0 ? 'yes' : 'no' };
@@ -42,7 +42,7 @@ const hideBraces = (value: unknown): unknown => {
  * The user's text for a problem; an unknown code (contract newer than the UI) gets the INTERNAL_ERROR text. With only
  * some of the params a text uses (`FILE_TOO_LARGE` with `fileName` but no `maxMegabytes`), ICU cannot format the
  * message and i18next-icu hands back the raw template; then the generic sentence (`hasParams: no`) is used instead, so
- * no `{placeholder}` ever reaches the user (M2-1 re-review NIT C). No catalog text contains a brace (check in the test);
+ * no `{placeholder}` ever reaches the user. No catalog text contains a brace (check in the test);
  * braces of the params' own values (an area name) are set aside while looking for a template's.
  */
 export function problemMessage(instance: Pick<i18n, 't'>, problem: ProblemLike): string {

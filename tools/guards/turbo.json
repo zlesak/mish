@@ -8,7 +8,7 @@
     // One import leaves the package: the types of the Module Federation config, which no dependsOn covers here (#597).
     "typecheck": { "dependsOn": [], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/mf-config/index.d.ts"] },
     // Except the singleton packages served from dist/ (@mish/flags, @mish/content): resolving the shell's shared
-    // entries needs them built (DEVCR-V5 MAJOR 3; checked by tests/mf-singletons.test.ts).
+    // entries needs them built (checked by tests/mf-singletons.test.ts).
     // The guards read files of other workspaces, which are not part of this package's hash: without them as inputs a
     // change there (#489: a sticky bar's z-index removed from an app's CSS) was answered from the cache. What they read:
     // the apps' and packages' sources (tokens, sticky layers, tour targets, react-router surface, CSP of @mish/ui),
@@ -20,6 +20,8 @@
     // every test or spec file under any src/ folder of the repository (none may be there).
     // eslint-mutants.test.ts also lints scripts/ and perf/, which no package covers (#883).
     // function-limits.test.ts checks every workspace's function-limits.txt (#533).
+    // comment-labels.test.ts reads src/ and tests/ of every workspace, the e2e folders and config, scripts/,
+    // the migrations, the rsbuild configs, .storybook and the visual tests of @mish/ui (#535).
     // tests/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
@@ -45,7 +47,6 @@
         "$TURBO_ROOT$/tools/*/vitest.config.*",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
-        "$TURBO_ROOT$/apps/*/rsbuild.config.ts",
         "$TURBO_ROOT$/apps/*/tsconfig.json",
         "$TURBO_ROOT$/packages/*/tsconfig.json",
         "$TURBO_ROOT$/tools/*/tsconfig.json",
@@ -55,6 +56,13 @@
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/e2e/{features,lib,setup,specs,steps,scripts}/**",
+        "$TURBO_ROOT$/e2e/playwright.config.ts",
+        "$TURBO_ROOT$/apps/api/migrations/**",
+        "$TURBO_ROOT$/apps/*/rsbuild*.config.ts",
+        "$TURBO_ROOT$/packages/*/rsbuild*.config.ts",
+        "$TURBO_ROOT$/packages/*/.storybook/**",
+        "$TURBO_ROOT$/packages/ui/visual/**",
         "$TURBO_ROOT$/perf/**",
         // The test-file globs above would follow the workspace links in node_modules into every package again.
         "!$TURBO_ROOT$/**/node_modules/**"

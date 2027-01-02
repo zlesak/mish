@@ -27,7 +27,7 @@ vi.mock('@mish/api-client', async (original) => {
   let n = 0;
   return {
     ...actual,
-    // A new file (DEVCR-PV-14 MINOR-2, create): its file-check ends clean at once.
+    // A new file (create): its file-check ends clean at once.
     uploadFile: vi.fn(async () => ({ id: `chk${++n}`, kind: 'file-check', state: 'running', created: 'x' })),
     followOperation: vi.fn(async (id: string) => ({
       reason: 'finished',
@@ -225,7 +225,7 @@ describe('PV-14 the model detail hands the stored orientation to the viewer', ()
   });
 });
 
-describe('DEVCR-PV-14 MINOR-2 (d5): a new model sends its orientation', () => {
+describe('a new model sends its orientation', () => {
   it('"Nastavit orientaci" in the create form: createModel sends it with the files', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/new'));
@@ -247,7 +247,7 @@ describe('DEVCR-PV-14 MINOR-2 (d5): a new model sends its orientation', () => {
   });
 });
 
-describe('DEVCR-PV-14 MINOR-1: keyboard focus stays in the field (WCAG 2.4.3)', () => {
+describe('keyboard focus stays in the field (WCAG 2.4.3)', () => {
   it('Enter on "Nastavit orientaci" focuses the front select; Enter on "Smazat orientaci" focuses the set button', async () => {
     const user = await openEdit('m1');
     screen.getByRole('button', { name: t('form.orientation.set') }).focus();

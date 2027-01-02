@@ -107,7 +107,7 @@ class SampleController {
     return s;
   }
 
-  // Takes the body raw (no ZodBody): breaks KD-03, but a malformed body must still not reach it as {} (R2-1).
+  // Takes the body raw (no ZodBody): breaks KD-03, but a malformed body must still not reach it as {}.
   @Post(':id/raw')
   @Operation('updateSample', { load: SampleLoader })
   raw(@Body() body: unknown) {
@@ -282,7 +282,7 @@ describe('checkOrder (AUTH-021) through the guard', () => {
     expect(owner.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MALFORMED_JSON' }] });
   });
 
-  it('R2-1: malformed JSON never reaches a handler that takes the body raw: 401 / 403 first, then 400', async () => {
+  it('malformed JSON never reaches a handler that takes the body raw: 401 / 403 first, then 400', async () => {
     const send = (who?: string) => {
       const r = http().post('/samples/s-alice/raw').set('Content-Type', 'application/json');
       return (who === undefined ? r : r.set(as(who))).send('{"name": ');
@@ -296,7 +296,7 @@ describe('checkOrder (AUTH-021) through the guard', () => {
     expect((await http().post('/samples/s-alice/raw').set(as('alice')).send({ a: 1 })).body).toEqual({ got: { a: 1 } });
   });
 
-  it('R2-7: a body over the limit is refused before auth with a matching title', async () => {
+  it('a body over the limit is refused before auth with a matching title', async () => {
     const res = await http()
       .post('/samples/s-alice/raw')
       .set('Content-Type', 'application/json')
@@ -706,7 +706,7 @@ describe('startup route check (fail closed)', () => {
 
   @Controller('filtered-detail')
   class FilteredDetailController {
-    // filter: true on a detail route that never reads the conditions: they would be silently dropped (R2-4).
+    // filter: true on a detail route that never reads the conditions: they would be silently dropped.
     @Get(':id')
     @Operation('listSamples', { filter: true })
     get() {
@@ -774,7 +774,7 @@ describe('startup route check (fail closed)', () => {
   @Module({ controllers: [BothController] })
   class BothModule {}
 
-  // F1 (DEVCR-V4): a listed public operation binds exactly its contract route (POST samples/ingest), once.
+  // A listed public operation binds exactly its contract route (POST samples/ingest), once.
   @Controller('samples')
   class PublicWrongMethodController {
     @Get('ingest')
@@ -898,7 +898,7 @@ describe('startup route check (fail closed)', () => {
     await bad.close();
   });
 
-  it('R2-2: if the startup check is bypassed, the guard still refuses a conditional decision without load or filter', async () => {
+  it('if the startup check is bypassed, the guard still refuses a conditional decision without load or filter', async () => {
     const audit = captureLogger();
     const ref = await Test.createTestingModule({
       imports: [
@@ -948,7 +948,7 @@ describe('per-path body limit (public routes, T-B1-06)', () => {
   });
 });
 
-describe('gated body limit: a larger body only for a verified role (T-B7-04, DEVCR-M2-5 MAJOR-1)', () => {
+describe('gated body limit: a larger body only for a verified role (T-B7-04)', () => {
   it('a teacher may send 200 kB; anonymous and student 200 kB bodies are never read, the guard answers 401/403', async () => {
     const ref = await Test.createTestingModule({
       imports: [
@@ -983,7 +983,7 @@ describe('gated body limit: a larger body only for a verified role (T-B7-04, DEV
     expect((await post(as('bart'), '{bad')).status).toBe(403);
     expect((await post(as('alice'), '{bad')).status).toBe(400);
     // Chunked (no Content-Length) from an anonymous caller: still a body, so it is drained unread and the guard says
-    // 401 (counting it as no body would hand it to the default parser: 413 before 401; DEVCR-M2-5 NIT-A, mutant R3).
+    // 401 (counting it as no body would hand it to the default parser: 413 before 401).
     await gated.listen(0, '127.0.0.1');
     const { port } = gated.getHttpServer().address() as AddressInfo;
     const chunked = await new Promise<number>((resolve, reject) => {
@@ -1049,7 +1049,7 @@ describe('gated body limit with its own problem for a body over the limit (CH-03
   });
 });
 
-describe('deferredJsonParser skips a body a gated path left unread (DEVCR-M2-5 NIT-B)', () => {
+describe('deferredJsonParser skips a body a gated path left unread', () => {
   /** A request whose stream is not finished, so only the explicit UNREAD_BODY check keeps the parser off it. */
   const unfinished = (body: unknown) =>
     Object.assign(Readable.from([Buffer.from('{"read":true}')]), {
@@ -1071,7 +1071,7 @@ describe('deferredJsonParser skips a body a gated path left unread (DEVCR-M2-5 N
   });
 });
 
-describe('JWKS outage (W4-7)', () => {
+describe('JWKS outage', () => {
   it('a token that cannot be checked because Keycloak is unreachable → 503 with Retry-After, not 401', async () => {
     const ref = await Test.createTestingModule({
       imports: [

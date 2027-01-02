@@ -1,7 +1,7 @@
 // Files of a proposed tree as model-processing and the impact preview read them (MOD-002, FILE-010, MOD-019).
 // FILE-002 lets one upload appear in many branches and a node may have 64 children, so a tree can name the same CSV
-// thousands of times (DEVCR-V11-9 MAJOR-1). Everything here works per DISTINCT upload: each CSV is read and parsed once,
-// and the preview refuses more than MAX_PREVIEW_CSV_FILES distinct CSVs before reading any (≤ 64 × 1 MiB, K2).
+// thousands of times. Everything here works per DISTINCT upload: each CSV is read and parsed once,
+// and the preview refuses more than MAX_PREVIEW_CSV_FILES distinct CSVs before reading any (≤ 64 × 1 MiB).
 import { err, ok, type AppError, type Result } from '@mish/service-kit';
 import {
   decodeText,

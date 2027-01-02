@@ -50,11 +50,11 @@ describe('M3 shapes', () => {
     expect(Object.keys(SaveAttemptAnswerBody.shape)).toEqual(['clientSeq', 'answer']);
   });
 
-  it('R48 (DEVCR MAJOR-2): saved answers carry savedSeq, the client continues from it', () => {
+  it('R48: saved answers carry savedSeq, the client continues from it', () => {
     expectTypeOf<SavedAnswer['savedSeq']>().toEqualTypeOf<number>();
   });
 
-  it('MAJOR-4: no null answer (no selection = no answer), the correct answer in the student terms', () => {
+  it('no null answer (no selection = no answer), the correct answer in the student terms', () => {
     expectTypeOf<SingleChoiceAnswer['itemId']>().toEqualTypeOf<string>();
     expectTypeOf<TextureClickAnswer['letter']>().toEqualTypeOf<string>();
     expectTypeOf<Extract<CorrectAnswer, { type: 'TEXTURE_CLICK' }>>().toHaveProperty('letter');

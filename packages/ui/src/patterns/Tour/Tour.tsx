@@ -143,7 +143,7 @@ function scrolledToEnd(): boolean {
 /**
  * The bubble follows its target: placed below or above it (docked to the bottom of the screen on a narrow one), and
  * placed again on every scroll – of the page or of any scroll container, the 3D stage included – and resize. Never
- * closed by a scroll (a React Aria popover would be, #452 review).
+ * closed by a scroll (a React Aria popover would be, #452).
  */
 function useFollow(bubbleRef: React.RefObject<HTMLDivElement | null>, target: HTMLElement | null, dockBelow?: number) {
   useLayoutEffect(() => {

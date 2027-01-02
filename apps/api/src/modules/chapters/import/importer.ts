@@ -110,7 +110,7 @@ export async function importMoodleArchive(
   const unsurePages = new Set<string>();
   /** Data URLs already built in this import, by archive entry (an image used twice is read once). */
   const built = new Map<string, string>();
-  /** Images refused after reading, by archive entry: a repeat is the same skip without another read (F4). */
+  /** Images refused after reading, by archive entry: a repeat is the same skip without another read. */
   const refused = new Map<string, SkippedItem>();
 
   const resolverFor =
@@ -158,7 +158,7 @@ export async function importMoodleArchive(
         } else {
           url = `data:${mime};base64,${bytes.toString('base64')}`;
         }
-        // The server's full check: for SVG the whitelist's canonical form as well (F7).
+        // The server's full check: for SVG the whitelist's canonical form as well.
         const problem = checkImageDataUrl(url) ?? (mime === 'image/svg+xml' ? checkSvgDataUrl(url) : null);
         if (problem !== null) return refuse({ code: 'IMAGE_INVALID', source: source_, params: { problem } });
         if (options.storeImage) {

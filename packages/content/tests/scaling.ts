@@ -9,7 +9,7 @@
 /**
  * Linear growth from n to 4n stays below this; quadratic growth (16×) does not. Measured (CPU time, fastest of 3–5):
  * 3.9–4.7× idle, 3.9–5.2× with 24 busy loops on 12 cores (where wall-clock showed false 10–16×); the quadratic tree
- * builder of round 1 gave ~15–16×. 7 keeps a margin on both sides.
+ * first builder gave ~15–16×. 7 keeps a margin on both sides.
  */
 export const MAX_GROWTH_4N = 7;
 

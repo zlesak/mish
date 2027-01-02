@@ -79,7 +79,7 @@ export default defineConfig({
   },
   projects: [
     ...browsers.flatMap(({ name, use, grep }) => [
-      // In the job's own engine (DEVCR-V5 M1): a Firefox or WebKit job installs only that engine.
+      // In the job's own engine: a Firefox or WebKit job installs only that engine.
       // Its teardown (#463) runs once every project that used the warm-up is done: the seeded chapter must be unchanged.
       ...(stack
         ? [

@@ -146,7 +146,7 @@ export class ModelConversion {
   /**
    * Results of interrupted attempts: derived uploads of the model that its current tree does not name. A stale attempt
    * that stores its GLB after this ran is refused by the fenced switch; its file (never in `fileIds`, so never
-   * downloadable) stays until the model's next processing or deleteModel removes it (DEVCR-M2-12 NIT-3).
+   * downloadable) stays until the model's next processing or deleteModel removes it.
    */
   private async removeStale(db: Db, modelId: string): Promise<void> {
     const uploads = db.collection<UploadDocument>(UPLOADS_COLLECTION);

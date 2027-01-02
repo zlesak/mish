@@ -1,6 +1,6 @@
 // The reader's defence against documents that never passed `parseContent` (stored before M2-5 wired the schema,
 // written by a newer editor, damaged): every block is reshaped into the v1 types with safe defaults, and a block it
-// cannot read is skipped instead of throwing in render (DEVCR-M2-2 NIT-5). This is about robustness, not safety:
+// cannot read is skipped instead of throwing in render. This is about robustness, not safety:
 // inline HTML still goes through the whitelist and image sources through the URL check.
 import { tidyCredit } from '@mish/content';
 import type { ChapterContent, ContentBlock, ListCounterType, ListItem } from '@mish/content';

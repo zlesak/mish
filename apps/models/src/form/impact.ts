@@ -6,7 +6,7 @@ import type { StoredFileNode } from './files';
 
 type Relinked = ModelImpact['relinked'][number];
 
-/** An area relinked only because its texture got a new file (NIT-3): every file replacement lists every kept area. */
+/** An area relinked only because its texture got a new file: every file replacement lists every kept area. */
 const textureOnly = (r: Relinked) => r.changes.every((c) => c === 'texture');
 
 /**
@@ -20,7 +20,7 @@ export const needsDialog = (impact: ModelImpact) =>
   impact.removed.length > 0 ||
   impact.relinked.some((r) => !textureOnly(r));
 
-/** The relinked areas worth a row (a colour or name change) and how many changed their texture file only (NIT-3). */
+/** The relinked areas worth a row (a colour or name change) and how many changed their texture file only. */
 export function splitRelinked(relinked: ModelImpact['relinked']): { shown: Relinked[]; textureOnly: number } {
   const shown = relinked.filter((r) => !textureOnly(r));
   return { shown, textureOnly: relinked.length - shown.length };
@@ -54,9 +54,9 @@ const mainNode = <T extends { fileSenseType?: string; senseType?: string }>(node
   nodes?.find((n) => (n.fileSenseType ?? n.senseType) === 'MAIN_TEXTURE');
 
 /**
- * DEVCR-PV-6 MINOR-3: the main texture pairs with the main one whatever the file, so a stored other texture the teacher
+ * The main texture pairs with the main one whatever the file, so a stored other texture the teacher
  * makes the main one loses its id and its areas' questions and links break. True when the proposed main texture is such
- * a stored file. Compared by the stored file id only (DEVCR-PV-7 NIT-1): a fresh file that is merely labelled like
+ * a stored file. Compared by the stored file id only: a fresh file that is merely labelled like
  * another texture takes nothing from it.
  */
 export function promotesOtherTexture(tree: InputFileDesc | null, stored: StoredFileNode | null | undefined): boolean {

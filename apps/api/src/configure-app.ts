@@ -37,10 +37,10 @@ export const TRUSTED_PROXY_HOPS = 1;
  * The Express instance under Nest. Settings that shape the router must be set before Nest touches it (Express creates
  * its router lazily, with the options of that moment), so they live here and not in configureApp.
  * - case-sensitive routing: Express matches paths case-insensitively by default, nginx case-sensitively, so
- *   /api/Health/ready would slip past the gateway's /api/health/* block to the probe (DEVCR-V4 M1). One spelling per
+ *   /api/Health/ready would slip past the gateway's /api/health/* block to the probe. One spelling per
  *   route, as in docs/api.
  * - strict routing: likewise /api/rum/ is not /api/rum, so a trailing slash cannot step around a gateway location
- *   that names the exact path (DEVCR-V4 r2-m3). No path in docs/api ends with a slash.
+ *   that names the exact path. No path in docs/api ends with a slash.
  */
 export function createExpress(): Express {
   const instance = express();
@@ -56,7 +56,7 @@ export function configureApp<T extends INestApplication>(app: T): T {
   app.use(limitRequests(app.getHttpServer() as Server));
   // The public RUM intake reads at most 8 kB from anyone (T-B1-06). Two paths take more, but only from a verified
   // caller whose roles pass the matrix role gate of the operations that need it; anyone else keeps the default 100 kB
-  // and a larger body of theirs is never read or parsed (gated `bodyLimits`, DEVCR-M2-5 MAJOR-1, DEVCR-M2-4 MINOR-1):
+  // and a larger body of theirs is never read or parsed (gated `bodyLimits`):
   // - chapter writes carry a whole document of up to 2 MiB (T-B7-04, CONTENT_LIMITS.requestBytes = the stored
   //   document, R58: the editor uploads pictures itself since V11-6; the nginx chapter location has the same limit and
   //   the same answer above it, 413 CHAPTER_TOO_LARGE, #234);

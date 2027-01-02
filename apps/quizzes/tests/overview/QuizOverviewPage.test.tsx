@@ -218,7 +218,7 @@ describe('overview of a quiz', () => {
       expect(currentLocation()).not.toContain('group=');
     });
 
-    it('MINOR-5: a teacher with 150 groups can pick the 150th – the second page is asked only when there is one', async () => {
+    it('a teacher with 150 groups can pick the 150th – the second page is asked only when there is one', async () => {
       const user = userEvent.setup();
       const named = (i: number) => ({ id: `g${i}`, name: `Skupina ${String(i).padStart(3, '0')}` });
       groupsAnswer = (url) => {
@@ -238,7 +238,7 @@ describe('overview of a quiz', () => {
       expect(currentLocation()).toContain('group=g150');
     });
 
-    it('MINOR-5: with at most 100 groups only one page is asked', async () => {
+    it('with at most 100 groups only one page is asked', async () => {
       render(remote(i18n, '/quizzes/q1/results'));
       await screen.findByRole('table', { name: t('overview.distribution.caption') });
       await vi.waitFor(() => expect(requests('/api/groups').length).toBeGreaterThan(0));
@@ -272,7 +272,7 @@ describe('overview of a quiz', () => {
       expect(currentLocation()).not.toContain('group=');
     });
 
-    it('the quiz itself refused (403) or gone (404) with a filter: the normal error, not "cannot be used" (MINOR-4)', async () => {
+    it('the quiz itself refused (403) or gone (404) with a filter: the normal error, not "cannot be used"', async () => {
       for (const [status, code] of [
         [403, 'NOT_PERMITTED'],
         [404, 'NOT_FOUND'],

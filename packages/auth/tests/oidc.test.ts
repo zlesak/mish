@@ -62,7 +62,7 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
     expect(url.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/);
     expect(url.searchParams.get('redirect_uri')).toBe(`${origin}/sign-in`);
     expect(url.searchParams.has('prompt')).toBe(false);
-    // DEVCR-V4 NIT 1: the code comes back in the fragment, so it is never in nginx's access log or a Referer.
+    // The code comes back in the fragment, so it is never in nginx's access log or a Referer.
     expect(url.searchParams.get('response_mode')).toBe('fragment');
   });
 

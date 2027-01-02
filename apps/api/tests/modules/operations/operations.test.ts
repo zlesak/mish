@@ -412,7 +412,7 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     // The token lives 2 s; an open stream would hang until the test times out (#497: scaled for a loaded runner).
     expect(Date.now() - t0).toBeLessThan(ciMs(4_000));
     expect(states(stream.events.filter((e) => e.event === 'operation'))).toEqual(['running']);
-    // The last event says why (decision m6): the client reconnects with a fresh token.
+    // The last event says why: the client reconnects with a fresh token.
     expect(stream.events.at(-1)).toEqual({ event: 'closed', data: '{"reason":"expired"}' });
     expect(await stateOf(id)).toBe('running');
     g.open();
@@ -455,7 +455,7 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     const second = readSse(url, await auth('alice'));
     await expect.poll(() => events.openStreams('alice')).toBe(2);
     const third = readSse(url, await auth('alice'));
-    // Closed by the third, with a last event saying so: the client must not reconnect on its own (decision m6).
+    // Closed by the third, with a last event saying so: the client must not reconnect on its own.
     expect((await first).events.map((e) => e.event)).toEqual(['operation', 'closed']);
     expect((await first).events.at(-1)?.data).toBe('{"reason":"superseded"}');
     expect(events.openStreams('alice')).toBe(2);
@@ -694,7 +694,7 @@ describe('model-processing concurrency and terminal states', () => {
   });
 });
 
-describe('fencing (DEVCR M2)', () => {
+describe('fencing', () => {
   it('an attempt that lost its lease cannot write the operation’s outcome: the attempt that took over decides', async () => {
     let finished = false;
     kind.script = async () => {
@@ -805,7 +805,7 @@ describe('cancel (OPS-004, decision W7-B)', () => {
     expectShape(PROBLEM, res.body);
   });
 
-  it('race: cancels in flight while a signal-honouring job finishes, at staggered moments → one terminal state, invariants hold (DEVCR m3)', async () => {
+  it('race: cancels in flight while a signal-honouring job finishes, at staggered moments → one terminal state, invariants hold', async () => {
     const outcomes = new Map<string, number>();
     for (let i = 0; i < 40; i++) {
       const g = gate();
@@ -943,7 +943,7 @@ describe('operations: every matrix cell over HTTP (generated)', () => {
   });
 
   // Not observable on its own: another action of the operation allows the caller (e.g. admin reads a foreign operation
-  // through read-others). Assert that outcome instead of skipping the case (DEVCR NIT).
+  // through read-others). Assert that outcome instead of skipping the case.
   it.each(
     cases.filter((c) => c.shadowedBy !== undefined).map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
   )('%s', async (_, c) => {

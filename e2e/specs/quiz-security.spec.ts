@@ -62,7 +62,7 @@ async function seededTexture(
 }
 
 /**
- * A published quiz of alice with all six question types (DEVCR-M3-12 NIT-2: every key field name meets a question that
+ * A published quiz of alice with all six question types (every key field name meets a question that
  * has it): single and multiple choice, open text (canary as the only accepted answer), 8-item ordering, 8 × 8 matching
  * and a texture question over the seeded model.
  */
@@ -239,7 +239,7 @@ test.describe('answer key on the stack (M3-12, PLAN-M3 §4)', { tag: ['@quizzes'
     const carol = await apiAs('carol');
     try {
       const { resultId } = await studentRun(dana, quiz.id);
-      // result.read-others: a student is denied with 403 (no denyAs in the matrix, DEVCR-M3-12 NIT-3).
+      // result.read-others: a student is denied with 403 (no denyAs in the matrix).
       expect((await bart.get(`/api/results/${resultId}`)).status()).toBe(403);
       // The quiz's owner (R49) reads it once assessment's owner projection has the quiz (QuizChanged through the
       // outbox, "usually within a second", ADR 0006 R49 AS-05): polled, never a fixed wait.

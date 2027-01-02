@@ -89,7 +89,7 @@ describe('a guide for several roles (DOC-003: any of its roles is enough)', () =
   });
 });
 
-describe('DEVCR M2-14a MINOR 8: a token without a MISH role learns nothing about existence', () => {
+describe('a token without a MISH role learns nothing about existence', () => {
   it('an existing guide and image give the same 404 as unknown ones', async () => {
     const answers = await Promise.all(
       [
@@ -187,7 +187,7 @@ describe('getDocsImage: only images of guides the caller may read, by exact name
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('image/webp');
     expect(res.headers['x-content-type-options']).toBe('nosniff');
-    // Not kept in the browser cache: after a sign-out the next user of the browser must not get it (DEVCR MINOR 4).
+    // Not kept in the browser cache: after a sign-out the next user of the browser must not get it.
     expect(res.headers['cache-control']).toBe('private, no-cache');
     expect(Buffer.compare(res.body as Buffer, readFileSync(path.join(fixtures, 'img/for-teacher-pic.webp')))).toBe(0);
   });

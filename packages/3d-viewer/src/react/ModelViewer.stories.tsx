@@ -593,7 +593,7 @@ export const ControlHelpAboveCallouts: Story = {
   },
 };
 
-/** #452 on a phone with the camera panel open (DEVCR m1): the help opens above the whole panel and covers none of it. */
+/** #452 on a phone with the camera panel open: the help opens above the whole panel and covers none of it. */
 export const ControlHelpPhonePanelOpen: Story = {
   tags: ['webgl-render', 'viewport-393'],
   beforeEach: forgetCallouts,
@@ -625,7 +625,7 @@ export const ControlHelpPhonePanelOpen: Story = {
 };
 
 /**
- * #452 QA D1: the open help stays open while the page scrolls (WCAG 1.4.13) and stays by "?" – React Aria's popover
+ * #452: the open help stays open while the page scrolls (WCAG 1.4.13) and stays by "?" – React Aria's popover
  * used to close on any scroll, even the one that brings a focused "?" into view.
  */
 export const ControlHelpStaysOnScroll: Story = {
@@ -672,7 +672,7 @@ export const ControlHelpStaysOnScroll: Story = {
 };
 
 /**
- * #452 QA D2: the folded camera bar (controls, fullscreen, "?") fits the stage on the narrowest phones: every button
+ * #452: the folded camera bar (controls, fullscreen, "?") fits the stage on the narrowest phones: every button
  * lies inside the stage, and focusing one never scrolls the stage (`overflow: hidden`) sideways – which also moved
  * the open help away from "?".
  */
@@ -708,7 +708,7 @@ async function expectBarInsideStage(canvasElement: HTMLElement) {
   (document.activeElement as HTMLElement | null)?.blur();
 }
 
-/** #452 QA D2 at 320 px (cs). */
+/** #452 at 320 px (cs). */
 export const ControlBarFits320: Story = {
   tags: ['viewport-320'],
   play: async ({ canvasElement }) => expectBarInsideStage(canvasElement),
@@ -727,13 +727,13 @@ export const ControlBarNarrowStage: Story = {
   },
 };
 
-/** #452 QA D2 at 360 px (cs). */
+/** #452 at 360 px (cs). */
 export const ControlBarFits360: Story = {
   tags: ['viewport-360'],
   play: async ({ canvasElement }) => expectBarInsideStage(canvasElement),
 };
 
-/** #452 QA D2 at 320 px in the pseudo-locale (longer texts, as a stand-in for any translation). */
+/** #452 at 320 px in the pseudo-locale (longer texts, as a stand-in for any translation). */
 export const ControlBarFits320Pseudo: Story = {
   tags: ['viewport-320'],
   globals: { locale: 'pseudo' },
@@ -1090,7 +1090,7 @@ export const PhoneCube320: Story = {
 };
 
 /**
- * Every control of the open "Vzhled" panel can be reached and is not covered (VUI R2, DEVCR M1/M2, WCAG 2.4.11):
+ * Every control of the open "Vzhled" panel can be reached and is not covered (WCAG 2.4.11):
  * scrolled into view inside its panel, the middle and the four corners of each hit the control itself.
  */
 async function expectAppearanceUnobscured(canvasElement: HTMLElement) {
@@ -1147,7 +1147,7 @@ async function expectWhole(element: HTMLElement) {
 
 /**
  * Narrow layout with "Vzhled" open: the panel starts below the view cube, and the caption of a focused face is shown
- * above the panel (DEVCR R2 m2) – the caption is the only visible name of a face turned away.
+ * above the panel – the caption is the only visible name of a face turned away.
  */
 async function expectCubeClear(canvasElement: HTMLElement) {
   const page = within(canvasElement);
@@ -1178,7 +1178,7 @@ async function openAppearance(canvasElement: HTMLElement) {
 
 /**
  * 640 px (1280 px at 200 % zoom), the desktop layout: the rail (the panel's button, "Vzhled") and the opened camera panel
- * share the stage's width. The rail ends above the panel and is painted above it (DEVCR M1).
+ * share the stage's width. The rail ends above the panel and is painted above it.
  */
 export const AppearanceBesideCameraPanel: Story = {
   tags: ['webgl-render', 'viewport-640'],
@@ -1203,7 +1203,7 @@ export const AppearanceBesideCameraPanel: Story = {
 };
 
 /**
- * #280 (DEVCR m1): fullscreen in a low window (800 × 320). The cube's block and the opened camera panel just fit one
+ * #280: fullscreen in a low window (800 × 320). The cube's block and the opened camera panel just fit one
  * above the other, so the cube's caption is shown beside the cube: it covers no button of the panel.
  */
 export const LowFullscreenCaption: Story = {
@@ -1250,7 +1250,7 @@ export const LowFullscreenCaption: Story = {
   },
 };
 
-/** 320 px: the open panel is as wide as the model; in fullscreen it ends above the bar below it (DEVCR M2, M1). */
+/** 320 px: the open panel is as wide as the model; in fullscreen it ends above the bar below it. */
 export const AppearancePhone320: Story = {
   tags: ['webgl-render', 'viewport-320'],
   render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
@@ -1268,7 +1268,7 @@ export const AppearancePhone320: Story = {
     window.scrollTo(0, 0);
     await expectCubeApart(canvasElement);
     // Fullscreen on the phone (here the refused request's fallback: the play's click is not a user gesture), with the
-    // camera panel opened too: "Vzhled" ends above the bar, whose buttons stay whole (DEVCR R2 m1).
+    // camera panel opened too: "Vzhled" ends above the bar, whose buttons stay whole.
     await userEvent.click(page.getByRole('button', { name: 'Celá obrazovka' }));
     await waitFor(() => expect(canvasElement.querySelector('[data-fullscreen-root][data-fullscreen]')).not.toBeNull());
     try {

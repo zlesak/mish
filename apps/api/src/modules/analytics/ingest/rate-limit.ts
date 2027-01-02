@@ -1,6 +1,6 @@
 /**
  * Limits of the learning ingest (AN-043, ADR 0008 R79, S5): at most `perUser` events per window for one user and
- * `perProcess` for the whole process, counted in events, not batches (a batch of 20 counts 20, as in RUM, DEVCR-V4 F6).
+ * `perProcess` for the whole process, counted in events, not batches (a batch of 20 counts 20, as in RUM).
  * A batch that does not fit into what is left is refused whole and counts nothing. Fixed windows in process memory:
  * one API process (ADR 0002), and a restart only forgets the counts. Per-IP limiting is nginx `limit_req
  * zone=learning`. The map is keyed by the token's subject only for the window and swept, never logged or stored.
@@ -32,7 +32,7 @@ export class LearningRateLimit {
   private readonly process: Window = { start: 0, count: 0 };
   private readonly users = new Map<string, Window>();
 
-  /** The process window a refusal was last logged in (one warning per window, NIT-3). */
+  /** The process window a refusal was last logged in (one warning per window). */
   private warnedWindow: number | null = null;
 
   constructor(private readonly limits: LearningLimits) {}

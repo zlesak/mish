@@ -317,7 +317,7 @@ describe('the shipped documentation', () => {
     for (const e of store) expect(existsSync(path.join(publicDir, `docs/${e.id}.json`)), e.id).toBe(false);
   });
 
-  it('DEVCR M2-14a MINOR 7: the public folder holds only index.json, public guides and the images they show', () => {
+  it('the public folder holds only index.json, public guides and the images they show', () => {
     // A file nobody lists (a role guide copied here, a role screenshot) would ship publicly unnoticed.
     const ready = manifest.filter((e) => e.status === 'ready' && e.roles.length === 0);
     const shown = new Set(

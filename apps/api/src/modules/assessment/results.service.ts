@@ -120,7 +120,7 @@ export class ResultsService {
   }
 
   /**
-   * Q4 (R49, main 30. 11.): the admin's read of a result that is neither theirs nor of a quiz they own as a teacher is
+   * Q4 (R49): the admin's read of a result that is neither theirs nor of a quiz they own as a teacher is
    * audited `result.read-others`, without content (AUD-003).
    */
   private readsAsAdmin(principal: Principal, userId: string, quizOwned: boolean): boolean {

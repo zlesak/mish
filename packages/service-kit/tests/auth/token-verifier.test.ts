@@ -105,7 +105,7 @@ describe('TokenVerifier (T-B5-02)', () => {
     expect(r.ok ? 'accepted' : r.error.rejection).toBe('algorithm');
   });
 
-  it('rejects a realm-signed token without exp (W4-6)', async () => {
+  it('rejects a realm-signed token without exp', async () => {
     const issuerKeys = issuer;
     const token = await issuerKeys.token({ claims: {}, expiresIn: 300, withoutExp: true });
     expect(await rejection(token)).toBe('claims');
@@ -160,7 +160,7 @@ describe('remoteKeys (JWKS over HTTP, AS-07)', () => {
     expect(hits - before).toBe(1);
   });
 
-  it('stale-if-error: once fetched, keys keep working past their max age while Keycloak is down (W4-7)', async () => {
+  it('stale-if-error: once fetched, keys keep working past their max age while Keycloak is down', async () => {
     let now = 1_000_000;
     const v = new TokenVerifier({
       issuer: TEST_ISSUER,
@@ -206,7 +206,7 @@ async function rejection2(v: TokenVerifier, token: string) {
   return r.ok ? 'accepted' : r.error.rejection;
 }
 
-describe('remoteKeys: unknown kid, rate limit, single-flight (R2-3)', () => {
+describe('remoteKeys: unknown kid, rate limit, single-flight', () => {
   let server: http.Server;
   let url: string;
   let hits = 0;

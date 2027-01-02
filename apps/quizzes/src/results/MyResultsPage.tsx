@@ -409,7 +409,7 @@ function gradeLabel(grade: Grade, t: (key: string) => string): string {
 }
 
 /**
- * The student of a row by who it is, not by whether a name came (DEVCR-M3-10 NIT-1): "vy" only for the viewer's own
+ * The student of a row by who it is, not by whether a name came: "vy" only for the viewer's own
  * result; another user without a name (erased, missing in users) is "neznámý student", never "vy".
  */
 function studentText(result: QuickQuizResult, viewer: Viewer, t: (key: string) => string): string {
@@ -420,7 +420,7 @@ function studentText(result: QuickQuizResult, viewer: Viewer, t: (key: string) =
 /**
  * The quiz overview opens for the quiz's owner and the admin (R49). A teacher's listing holds the results of the quizzes
  * they own (those link to the overview) and their own results of anyone's quiz – the owner of that quiz is not in the
- * row, so the link is left out there rather than leading to a 403 page (DEVCR-M3-10 NIT-4). The admin sees every one.
+ * row, so the link is left out there rather than leading to a 403 page. The admin sees every one.
  */
 function overviewReachable(result: QuickQuizResult, viewer: Viewer): boolean {
   if (viewer.isAdmin) return true;

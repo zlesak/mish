@@ -52,7 +52,7 @@ function OfflineNotice(state: Parameters<typeof offlineTexts>[1]) {
   const { t } = useTranslation('quiz-player');
   const texts = offlineTexts(t, state);
   return (
-    // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
+    // polite, not an alert: the banner comes back with every retry and must not interrupt reading
     <Notification tone="warning" live="polite" title={texts.title}>
       {texts.text} {texts.late}
       {texts.pending}

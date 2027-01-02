@@ -1,5 +1,5 @@
-// What the review follow-ups of v1.1 (zlesak/mish#234) changed behind nginx, checked through the real gateway:
-// a chapter image carries X-Content-Type-Options once (nginx drops the app's copy, DEVCR-V11-5), and a chapter save
+// What the follow-ups of v1.1 (zlesak/mish#234) changed behind nginx, checked through the real gateway:
+// a chapter image carries X-Content-Type-Options once (nginx drops the app's copy), and a chapter save
 // over 2 MiB is answered by nginx with the chapter's own problem, CHAPTER_TOO_LARGE, not the generic file text.
 import { expect, test } from '@playwright/test';
 import { apiAs } from '../lib/api';

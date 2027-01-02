@@ -90,7 +90,7 @@ describe('result summary', () => {
     expect(screen.queryByText((text) => text.startsWith(before!))).toBeNull();
   });
 
-  it('ASM-007: showing a result neither starts nor reads an attempt; 89.6 % reads "89 %" next to "good" (NIT-8)', async () => {
+  it('ASM-007: showing a result neither starts nor reads an attempt; 89.6 % reads "89 %" next to "good"', async () => {
     const fake = fakeApi({
       'GET /api/results/r1': () => json(result({ percentage: 89.6, totalScore: 448, maxScore: 500 })),
     });

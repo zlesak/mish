@@ -46,7 +46,7 @@ describe('size of @mish/content', () => {
         `/schema with zod: ${schema.js} B (gzip -9)`,
     );
     expect(core.js + react.js).toBeLessThanOrEqual(CONTENT_GZIP_BUDGET);
-    // DEVCR-M2-11 F7: the SVG whitelist is server-only; the reader's core carries only the size and prefix check.
+    // The SVG whitelist is server-only; the reader's core carries only the size and prefix check.
     expect(core.text).not.toMatch(/linearGradient|foreignObject|markup declaration/);
     expect(schema.text).toMatch(/linearGradient/);
   }, 30_000);

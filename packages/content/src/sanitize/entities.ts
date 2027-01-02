@@ -99,7 +99,7 @@ const NAMED: Readonly<Record<string, string>> = {
 /** References a browser decodes even without the final semicolon (the legacy ones that matter here). */
 const LEGACY_WITHOUT_SEMICOLON = new Set(['amp', 'lt', 'gt', 'quot']);
 
-// All digits of a numeric reference count, as in a browser (DEVCR NIT-4); a value beyond Unicode becomes U+FFFD.
+// All digits of a numeric reference count, as in a browser; a value beyond Unicode becomes U+FFFD.
 const REFERENCE = /&(#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]{1,31})(;?)/g;
 
 function fromCodePoint(code: number): string {

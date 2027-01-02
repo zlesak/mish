@@ -109,7 +109,7 @@ export class ZipArchive {
     const count = tail.readUInt16LE(at + 10);
     const cdSize = tail.readUInt32LE(at + 12);
     const cdOffset = tail.readUInt32LE(at + 16);
-    // 0xffff entries is the ZIP64 marker, but to a teacher it means "too many files" (NIT-4).
+    // 0xffff entries is the ZIP64 marker, but to a teacher it means "too many files".
     if (count === 0xffff) reject('tooManyFiles', 'ZIP64 entry count');
     if (cdSize === 0xffffffff || cdOffset === 0xffffffff) reject('invalidArchive', 'ZIP64');
     if (disk !== 0 || cdDisk !== 0 || onDisk !== count) reject('invalidArchive', 'multi-disk archive');
@@ -216,7 +216,7 @@ export class ZipArchive {
   async read(entry: ZipEntry, cap: number, signal?: AbortSignal): Promise<Buffer> {
     const size = entry.uncompressedSize;
     if (size > cap) reject('tooLarge', `entry ${entry.name} over its cap`);
-    // Charged before any byte is read, with the larger of what is streamed and what comes out (F3).
+    // Charged before any byte is read, with the larger of what is streamed and what comes out.
     const cost = Math.max(size, entry.compressedSize);
     if (this.readBytes + cost > this.limits.readTotalBytes) reject('tooLarge', 'read total');
     this.readBytes += cost;

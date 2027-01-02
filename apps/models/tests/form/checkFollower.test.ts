@@ -20,7 +20,7 @@ function controllableFollow() {
   return { follow, open };
 }
 
-describe('following file checks under the per-user stream limit (W7, MAJOR 1)', () => {
+describe('following file checks under the per-user stream limit (W7)', () => {
   it('follows at most 3 checks over SSE at once; the others start when a slot frees', async () => {
     const { follow, open } = controllableFollow();
     const follower = createCheckFollower({ follow, get: vi.fn(), sleep: noSleep });

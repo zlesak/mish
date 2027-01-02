@@ -126,13 +126,13 @@ describe('quizzes listing for a student', () => {
     fetchSpy.mockImplementation(answer);
   });
 
-  it('M3-12: the row names the author, the same names the Autor filter offers (DEVCR-M3-7b NIT 2)', async () => {
+  it('M3-12: the row names the author, the same names the Autor filter offers', async () => {
     render(remote(i18n, '/quizzes'));
     const row = (await screen.findByRole('link', { name: 'Kosti stehna' })).closest('li')!;
     expect(within(row).getByText('Alice Nováková')).toBeTruthy();
   });
 
-  it('M3-12 (DEVCR-M3-7b NIT 7): the "Filtry" panel of a student has no Stav; Autor offers the authors of the rows', async () => {
+  it('M3-12: the "Filtry" panel of a student has no Stav; Autor offers the authors of the rows', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/quizzes'));
     await screen.findByRole('link', { name: 'Kosti stehna' });

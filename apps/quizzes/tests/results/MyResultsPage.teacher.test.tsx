@@ -11,7 +11,7 @@ import { fakeApi, json, page, problem, result, type Handler } from './fakeResult
 // filter. Who may see which result is the API's decision (it returns only what alice may read); the page shows it.
 const bart = result({ userName: 'Bart Student' });
 const own = result({ id: 'r9', userId: 'alice-sub', userName: null, name: 'Pánev', quizId: 'q2' });
-// Another student whose name is gone (erased user, a gap in users): never "vy" (DEVCR-M3-10 NIT-1).
+// Another student whose name is gone (erased user, a gap in users): never "vy".
 const erased = result({ id: 'r8', userId: 'gone-sub', userName: null, name: 'Lebka', quizId: 'q3' });
 let answer: Handler = () => json(page([bart, own, erased]));
 const { spy, requests } = fakeApi({
@@ -57,7 +57,7 @@ describe('results listing for a teacher', () => {
     expect(within(gone).getByText(t('results.meta.unknownStudent'))).toBeTruthy();
     expect(within(gone).queryByText(t('results.meta.you'))).toBeNull();
     expect(within(gone).getByRole('link', { name: t('results.overviewLink') })).toBeTruthy();
-    // alice's own result of a quiz she may not own: the overview would be a 403 page (DEVCR-M3-10 NIT-4).
+    // alice's own result of a quiz she may not own: the overview would be a 403 page.
     const mine = screen.getByRole('link', { name: 'Pánev' }).closest('li')!;
     expect(within(mine).queryByRole('link', { name: t('results.overviewLink') })).toBeNull();
   });

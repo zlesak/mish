@@ -80,7 +80,7 @@ async function heatmapSeed(alice: APIRequestContext): Promise<Pv1Seed['heatmap']
   if (complete(await ok<Heatmap>(await alice.get(heatmapPath(seed)), 'heatmap'))) return seed;
   // A student who picks again stays one learner of the cell, so a broken earlier run is simply topped up.
   await seedAreaSelections(seed, PICKS);
-  // The daily cut-off (midnight Europe/Prague, PV-9 round 3): the picks are moved two days back, as in heatmapa.feature.
+  // The daily cut-off (midnight Europe/Prague, PV-9): the picks are moved two days back, as in heatmapa.feature.
   backdateAreaPicks(modelId);
   const heatmap = await ok<Heatmap>(await alice.get(heatmapPath(seed)), 'heatmap');
   if (!complete(heatmap)) throw new Error(`seed:pv1: unexpected heatmap ${JSON.stringify(heatmap)}`);

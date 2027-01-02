@@ -57,7 +57,7 @@ describe('api app', () => {
     expect(res.body).toEqual({ status: 'UP', version: 'dev' });
   });
 
-  // ADR 0008 R72, ASM-066, CH-036 (DEVCR-AN-3 MAJOR-1): the T1 producers take the publisher as @Optional() so module
+  // ADR 0008 R72, ASM-066, CH-036: the T1 producers take the publisher as @Optional() so module
   // tests without analytics need not provide it – which means a lost provider in the app would silently record nothing.
   // Here the app as main.ts builds it must hand both producers the one publisher the global `analytics` module provides.
   it('AN-3: AttemptsService and ReadingService get the app LearningEventPublisher (no silent loss of T1 events)', () => {
@@ -86,7 +86,7 @@ describe('api app', () => {
     expect(trust('203.0.113.7', 1)).toBe(false);
   });
 
-  // nginx hides /api/health/* from outside; a differently cased path must not reach the probes either (DEVCR-V4 M1).
+  // nginx hides /api/health/* from outside; a differently cased path must not reach the probes either.
   it.each([
     '/api/Health/ready',
     '/api/HEALTH/live',
@@ -95,7 +95,7 @@ describe('api app', () => {
     '/api/Ping',
     '/api/ping/',
     '/api/health/',
-  ])('routes case- and slash-sensitively (DEVCR-V4 M1, r2-m3): %s is 404', async (path) => {
+  ])('routes case- and slash-sensitively: %s is 404', async (path) => {
     expect((await request(app.getHttpServer()).get(path)).status).toBe(404);
   });
 
@@ -121,7 +121,7 @@ describe('api app', () => {
     expect((await http.post('/api/RUM').send({})).status).toBe(404);
   });
 
-  // ADR 0007 „Kontrakty dopředu“ (DEVCR-V11-1 M1): x-mish-status: planned means "no route yet". The module pins skip
+  // ADR 0007 „Kontrakty dopředu“: x-mish-status: planned means "no route yet". The module pins skip
   // planned operations, so a route that serves one would lose its generated matrix cases silently. The implementing
   // item must drop the marker together with adding the route.
   it('no route of the app serves an operation the contract marks x-mish-status: planned', () => {
@@ -252,7 +252,7 @@ describe('readiness GET /api/health/ready', () => {
     const app = await start([mongoCheck(client), up]);
     const res = await request(app.getHttpServer()).get('/api/health/ready');
     expect(res.status).toBe(503);
-    // Only UP/DOWN: the endpoint is anonymous, so no error class names or messages (W4-4).
+    // Only UP/DOWN: the endpoint is anonymous, so no error class names or messages.
     expect(res.body).toEqual({ status: 'DOWN', checks: { mongo: 'DOWN', keycloak: 'UP' } });
     await client.close();
     await app.close();
@@ -275,7 +275,7 @@ describe('readiness GET /api/health/ready', () => {
     await app.close();
   });
 
-  it('caches the result for ~2 s, so anonymous probes cannot drive a Mongo ping and JWKS fetch per request (W4-4)', async () => {
+  it('caches the result for ~2 s, so anonymous probes cannot drive a Mongo ping and JWKS fetch per request', async () => {
     let calls = 0;
     const counted: HealthCheck = { name: 'mongo', check: async () => void calls++ };
     const app = await start([counted, up]);
@@ -284,7 +284,7 @@ describe('readiness GET /api/health/ready', () => {
     await app.close();
   });
 
-  it('concurrent probes share one run of the checks (single-flight, R2-5)', async () => {
+  it('concurrent probes share one run of the checks (single-flight)', async () => {
     let calls = 0;
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { importOptionsSchema } from '../../../../src/modules/chapters/import/options';
 
-// DEVCR-M2-11 R2-NIT-1: a conversion deadline that is not below the job timeout would bring back the 10 long retries.
+// A conversion deadline that is not below the job timeout would bring back the 10 long retries.
 describe('importOptionsSchema: conversion deadline below the job timeout', () => {
   it('the defaults are valid', () => {
     expect(importOptionsSchema.safeParse({}).success).toBe(true);

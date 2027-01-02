@@ -14,7 +14,7 @@ const nothing = { quizzes: [], chapters: [], relinked: [], removed: [], added: [
 const rel = (areaId: string, ...changes: ('color' | 'name' | 'texture')[]) => ({ textureId: 't', areaId, changes });
 
 describe('needsDialog', () => {
-  it('nothing, or areas with a new texture file only (NIT-3): no dialog', () => {
+  it('nothing, or areas with a new texture file only: no dialog', () => {
     expect(needsDialog(nothing)).toBe(false);
     expect(needsDialog({ ...nothing, relinked: [rel('a', 'texture'), rel('b', 'texture')] })).toBe(false);
   });
@@ -34,7 +34,7 @@ describe('needsDialog', () => {
   });
 });
 
-describe('splitRelinked (NIT-3)', () => {
+describe('splitRelinked', () => {
   it('keeps the colour and name changes as rows and counts the texture-file-only ones', () => {
     const list = [rel('a', 'color', 'texture'), rel('b', 'texture'), rel('c', 'name'), rel('d', 'texture')];
     expect(splitRelinked(list)).toEqual({ shown: [list[0], list[2]], textureOnly: 2 });
@@ -70,7 +70,7 @@ describe('areaNames', () => {
   });
 });
 
-describe('promotesOtherTexture (DEVCR-PV-6 MINOR-3)', () => {
+describe('promotesOtherTexture', () => {
   const stored = {
     id: 'obj',
     senseType: 'MODEL' as const,
@@ -98,7 +98,7 @@ describe('promotesOtherTexture (DEVCR-PV-6 MINOR-3)', () => {
       promotesOtherTexture(tree({ uploadId: 's-b', name: 'Oblasti' }, { uploadId: 's-main', name: 'Povrch' }), stored),
     ).toBe(true);
   });
-  it('DEVCR-PV-7 NIT-1: a fresh main file only labelled like an other texture (which stays) does not warn', () => {
+  it('a fresh main file only labelled like an other texture (which stays) does not warn', () => {
     expect(
       promotesOtherTexture(tree({ uploadId: 'u-2', name: 'Oblasti' }, { uploadId: 's-b', name: 'Oblasti' }), stored),
     ).toBe(false);

@@ -130,7 +130,7 @@ function casesFor(
         const allowing = applicable.find((x) => x.cell.effect === 'allow' && x.action !== action.id);
         const status: 403 | 404 = applicable.some((x) => x.cell.denyAs === 404) ? 404 : 403;
         // The guard sees write-step conditions as true. A case goes to the write step (409) only if an allow cell of the
-        // role needs nothing but write-step conditions that do not hold here (DEVCR m5: the cell must itself contain
+        // role needs nothing but write-step conditions that do not hold here (the cell must itself contain
         // the missing condition, an unrelated write-step condition elsewhere does not count).
         const writeStep = new Set(options.writeStepConditions ?? []);
         let missingWriteStep: string | undefined;

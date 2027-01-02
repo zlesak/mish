@@ -17,9 +17,9 @@ import { InvalidModelError, type MemoryBudget, type ObjGeometry } from './obj-ge
 export const MESHOPT_EXTENSIONS: ReadonlySet<string> = new Set(['EXT_meshopt_compression', 'KHR_meshopt_compression']);
 
 /**
- * Extensions a re-coded GLB may use (DEVCR-M2-12 round 3b, B): each reads only accessors (charged by the pre-check) or
+ * Extensions a re-coded GLB may use: each reads only accessors (charged by the pre-check) or
  * plain JSON (heap). A GLB using any other one is not re-coded (`unchanged`, served as uploaded): some extensions copy
- * bufferViews on read and write (EXT_structural_metadata copies every property table, G2), others need decoders that
+ * bufferViews on read and write (EXT_structural_metadata copies every property table), others need decoders that
  * are not here (Draco) or component types the pre-check refuses (float16/64). Only these are registered for I/O, so an
  * extension the pre-check did not see is never read either.
  */
@@ -132,7 +132,7 @@ function turnV(uvs: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
 
 /**
  * Above this many triangles on one vertex the vertex cache optimisation is skipped (only the linear fetch order is
- * applied), because it costs about Σ valence² (DEVCR-M2-12 round 3b, C1: a 40 MB OBJ with valence ~770 everywhere took
+ * applied), because it costs about Σ valence² (a 40 MB OBJ with valence ~770 everywhere took
  * 102 s). Real meshes have ~6 on average; poles of a UV sphere or fans reach a few dozen to hundreds: they still
  * convert, a little less tightly compressed.
  */
@@ -163,14 +163,14 @@ export async function geometryToGlb(geometry: ObjGeometry, name: string, budget:
   // reorder() outputs, one array per attribute (int16 positions 6 B, float uv 8 B, int8 normals 3 B, ushort colours 8 B).
   const V = geometry.vertexCount;
   budget.take(V * (6 + (geometry.uvs ? 8 : 0) + (geometry.normals ? 3 : 0) + (geometry.colors ? 8 : 0)));
-  // The writer through Meshopt (DEVCR-M2-12 round 3b, G3/G5): per accessor its elements padded to 4 bytes (positions
+  // The writer through Meshopt: per accessor its elements padded to 4 bytes (positions
   // 6 → 8, normals 3 → 4), a padded copy, the group concat, the wasm encoder's input and output and the compressed copy
   // (× 5), then the core concat and writeBinary's pad and concat of the output (× 3, the output at most the padded size).
   const padded =
     V * (8 + (geometry.uvs ? 8 : 0) + (geometry.normals ? 4 : 0) + (geometry.colors ? 8 : 0)) + indices.byteLength;
   budget.take(writerBytes(padded, padded));
   // Vertex cache + fetch order; `indices` are rewritten in place, `remap[old] = new`. The cache optimisation is
-  // quadratic in the triangles around one vertex (DEVCR-M2-12 MINOR-3); above MAX_VALENCE only the linear fetch order
+  // quadratic in the triangles around one vertex; above MAX_VALENCE only the linear fetch order
   // is applied (the GLB is still Meshopt-compressed, a little less tightly).
   const cacheOptimise = maxValence(indices, geometry.vertexCount, budget) <= MAX_VALENCE;
   const [remap, unique] = MeshoptEncoder.reorderMesh(indices, cacheOptimise, true);

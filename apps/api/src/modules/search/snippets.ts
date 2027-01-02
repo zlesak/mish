@@ -29,7 +29,7 @@ type Range = { start: number; end: number };
 
 /**
  * Original ranges of the occurrences of `words` in a segment that start before `until` (original offset), sorted;
- * each word's occurrences do not overlap. Stops at `until`, so only what the window shows is computed (MINOR-3).
+ * each word's occurrences do not overlap. Stops at `until`, so only what the window shows is computed.
  */
 function occurrencesBefore(normalized: NormalizedText, words: readonly string[], until: number): Range[] {
   const { text, map } = normalized;
@@ -97,7 +97,7 @@ function windowAround(original: string, from: number, to: number): { start: numb
 }
 
 function snippetOf(part: SearchPart, words: readonly string[]): SearchSnippet | null {
-  // The offset map of this one segment (≤ SEGMENT_LENGTH), made now: it is never stored (DEVCR-PV-11 MAJOR-1).
+  // The offset map of this one segment (≤ SEGMENT_LENGTH), made now: it is never stored.
   const normalized = normalizeWithMap(part.original);
   const first = firstOccurrence(normalized, words);
   if (first === null) return null;

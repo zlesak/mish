@@ -1,4 +1,4 @@
-// The stack's API as a test user, for seeding and preparing content (M2-7 round 2): a token from the test realm's
+// The stack's API as a test user, for seeding and preparing content (M2-7): a token from the test realm's
 // `mish-e2e` client (password grant, test realm only, infra/keycloak/realm-mish.json) and a Playwright request
 // context that sends it. The UI flows themselves are tested through the UI (features/modely.feature); this is the
 // fast path for content a test needs to exist.

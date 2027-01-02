@@ -185,7 +185,7 @@ describe('virusScanStep', () => {
   });
 });
 
-/** A raw server that answers whatever `onData` writes (DEVCR probes). */
+/** A raw server that answers whatever `onData` writes. */
 async function rawClamd(onData: (socket: net.Socket, received: Buffer) => void): Promise<number> {
   const server = net.createServer((socket) => {
     let received = Buffer.alloc(0);
@@ -200,7 +200,7 @@ async function rawClamd(onData: (socket: net.Socket, received: Buffer) => void):
   return (server.address() as net.AddressInfo).port;
 }
 
-describe('replies without the NUL terminator (DEVCR M1)', () => {
+describe('replies without the NUL terminator', () => {
   it('P-AV1: "stream: OK" without NUL before the stream ends, then close → not clean', async () => {
     let answered = false;
     const port = await rawClamd((socket) => {

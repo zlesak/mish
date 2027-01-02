@@ -26,7 +26,7 @@ interface Entry {
   /** Sends the scheduled retry now (back online). */
   retryNow: (() => void) | null;
   failed: boolean;
-  /** The server refused this answer (422, not the save cap): it is not sent with the submission either (DEVCR NIT-2). */
+  /** The server refused this answer (422, not the save cap): it is not sent with the submission either. */
   refused: boolean;
   /** The server holds an answer of another window over the one sent from here. */
   lost?: boolean;
@@ -249,7 +249,7 @@ export class AnswerSaver {
 
   /**
    * The server refused the current answer (422, not the save cap): it will not go with the submission, so the page
-   * counts the question as not answered until the student changes it (DEVCR-M3-9 R2-2).
+   * counts the question as not answered until the student changes it.
    */
   isRefused(questionId: string): boolean {
     return this.entries.get(questionId)?.refused === true;

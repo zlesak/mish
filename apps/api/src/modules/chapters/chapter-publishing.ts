@@ -64,8 +64,7 @@ export class ChapterPublishing {
     access?: PublishAccess,
   ): Promise<Result<ChapterPublication, AppError>> {
     // The checks below run on `current` (the loader's read); the transaction publishes only that same version, so a
-    // chapter changed in between (even to the version the client sends) is never published unchecked (DEVCR-M2-5
-    // MINOR-1).
+    // chapter changed in between (even to the version the client sends) is never published unchecked.
     if (current.version !== version) {
       return err(versionProblem(current));
     }
@@ -83,7 +82,7 @@ export class ChapterPublishing {
     const warnings = toContentFindings(findings.filter((f) => f.severity === 'warning'));
     let chosen: AccessGrantDocument[] | null = null;
     const selected = access?.audience === 'selected';
-    // CRS-023 (DEVCR MAJOR-1): a choice of readers for an already published chapter is refused, never ignored (its
+    // CRS-023: a choice of readers for an already published chapter is refused, never ignored (its
     // readers change in the access panel). The loaded state is the one written: the write is conditional on this
     // version and every state change raises it.
     if (selected && current.state === 'published') return err(refusedChoice(current));

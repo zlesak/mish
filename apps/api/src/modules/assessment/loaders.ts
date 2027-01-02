@@ -26,7 +26,7 @@ function idOf(raw: unknown, where: { readonly parameter: string } | { readonly p
 /**
  * startQuizAttempt: the quiz from `quizzes` (QuizzesForAssessment) and the facts of `quiz.take` (published,
  * chapter-access). A quiz the caller may not see (a draft or a quiz of an ungranted chapter for a student) is "not
- * found" (404, D7; main 30. 11. decision 1): the port answers null for it. A teacher who can see a foreign draft
+ * found" (404, D7): the port answers null for it. A teacher who can see a foreign draft
  * (Q10 A) is then refused by the matrix (403). The quizId is the one body field read here; the body is validated after
  * the guard (ZodBody).
  */

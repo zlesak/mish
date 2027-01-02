@@ -95,7 +95,7 @@ describe('useLearningCollector (AN-046, R74, AN-012)', () => {
   });
 
   it('AN-012: a teacher, an admin, a user without the student role and an anonymous visitor get null and load nothing', async () => {
-    // MINOR-4: a signed-in user without the student role (none at all) gets nothing either: the matrix would 403.
+    // A signed-in user without the student role (none at all) gets nothing either: the matrix would 403.
     for (const roles of [['student', 'teacher'], ['student', 'admin'], [], null]) {
       state.roles = roles;
       seen = [];

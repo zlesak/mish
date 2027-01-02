@@ -57,7 +57,7 @@ const MY_ATTEMPTS_SCAN = 200;
 export const ATTEMPT_CLOSE_JOB = 'assessment.attempt-close';
 
 /**
- * R41 (main 30. 11., DEVCR-M3-2 MAJOR-4): the plan comes from a CSPRNG whose state nobody outside the server knows –
+ * R41: the plan comes from a CSPRNG whose state nobody outside the server knows –
  * never a generator seeded from attemptId or anything else a response carries. The plan is stored, so no seed is kept.
  */
 export const cryptoRng: Rng = () => randomInt(2 ** 32) / 2 ** 32;
@@ -470,7 +470,7 @@ export class AttemptsService implements OnModuleInit {
           answers[questionId] = { seq: prev?.seq ?? 0, answer, savedAt: now };
         }
       }
-      // NIT-9 of M3-2: unsaved questions stay out of SubmittedAnswer[], otherwise "unanswered" would become "incorrect".
+      // Unsaved questions stay out of SubmittedAnswer[], otherwise "unanswered" would become "incorrect".
       const given: SubmittedAnswer[] = doc.snapshot.questions.flatMap((q) =>
         Object.hasOwn(answers, q.questionId)
           ? [{ questionId: q.questionId, answer: answers[q.questionId]!.answer }]

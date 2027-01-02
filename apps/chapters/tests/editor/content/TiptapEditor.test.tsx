@@ -117,7 +117,7 @@ function mount(props: Partial<ContentEditorProps> = {}, strict = false) {
 }
 
 const ready = () => waitFor(() => expect(document.querySelector('[data-editor-ready="true"]')).not.toBeNull());
-/** A menu item's text without its shortcut "(Ctrl+…)" (M3-14 NIT 2: the area link shows it in its label). */
+/** A menu item's text without its shortcut "(Ctrl+…)" (the area link shows it in its label). */
 const menuItemName = (el: Element) => (el.textContent ?? '').replace(/ \(Ctrl\+[^)]*\)$/, '');
 const tiptap = () => (document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
 /** Selects `text` inside the document (first occurrence). */
@@ -297,7 +297,7 @@ describe('Tiptap adapter', () => {
       expect(tiptap().state.storedMarks ?? []).toEqual([]);
     });
 
-    it('pressed again while the hint is still shown, no second hint queues up (DEVCR MINOR 1)', async () => {
+    it('pressed again while the hint is still shown, no second hint queues up', async () => {
       const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
       try {
         const { ref, onAreaLinkRequest } = mount();
@@ -408,7 +408,7 @@ describe('Tiptap adapter', () => {
       ]);
     });
 
-    it('a valid link with the same text before the broken one in the block is not selected (DEVCR MAJOR 1)', async () => {
+    it('a valid link with the same text before the broken one in the block is not selected', async () => {
       const { ref, onAreaLinkRequest } = mount({
         initial: {
           blocks: [
@@ -427,7 +427,7 @@ describe('Tiptap adapter', () => {
       await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(ref_('a-gone')));
     });
 
-    it('a link with the same area id on another texture, first in the block, is not selected (DEVCR R2-1)', async () => {
+    it('a link with the same area id on another texture, first in the block, is not selected', async () => {
       const other = `<mark class="texture-link" data-model-id="femur" data-texture-id="bones" data-area-id="a-gone">chocholík</mark>`;
       const { ref, onAreaLinkRequest } = mount({
         initial: {
@@ -441,7 +441,7 @@ describe('Tiptap adapter', () => {
       await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(ref_('a-gone')));
     });
 
-    it('a link with bold inside, stored in parts after an edit: "Přejít" on either part selects the whole link (QA F1)', async () => {
+    it('a link with bold inside, stored in parts after an edit: "Přejít" on either part selects the whole link', async () => {
       const { ref, onAreaLinkRequest } = mount({
         initial: {
           blocks: [{ id: 'p1', type: 'paragraph', data: { text: `Viz ${link('a-gone', 'svalový <b>úpon</b>')}.` } }],
@@ -469,7 +469,7 @@ describe('Tiptap adapter', () => {
       expect(await texts(ref)).toEqual([split('a-choch')]);
     });
 
-    it('two broken links with the same text in one block: fixed one after the other (DEVCR MAJOR 1)', async () => {
+    it('two broken links with the same text in one block: fixed one after the other', async () => {
       const { ref } = mount({
         initial: {
           blocks: [
@@ -1019,7 +1019,7 @@ describe('Tiptap adapter', () => {
     expect(insertTable.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('a pasted image from anywhere but a data URL is left out; a data URL image is kept and uploaded (DEVCR MINOR 2)', async () => {
+  it('a pasted image from anywhere but a data URL is left out; a data URL image is kept and uploaded', async () => {
     const { ref } = mount();
     await ready();
     act(() => ref.current!.focusBlock('p1'));
@@ -1040,7 +1040,7 @@ describe('Tiptap adapter', () => {
     expect((await ref.current!.save()).blocks.filter((b) => b.type === 'image')).toHaveLength(1);
   });
 
-  it('a pasted area link with garbage attributes is not kept and the teacher is told (DEVCR MINOR 5)', async () => {
+  it('a pasted area link with garbage attributes is not kept and the teacher is told', async () => {
     const { ref } = mount();
     await ready();
     act(() => ref.current!.focusBlock('p1'));
@@ -1153,13 +1153,13 @@ describe('Tiptap adapter', () => {
     // A button without a shortcut has just its name.
     await u.hover(tool(t('editor.toolbar.link')));
     expect(screen.getByRole('tooltip').textContent).toBe(t('editor.toolbar.link'));
-    // The tooltip describes its button (M3-14 NIT 1), and only while it is shown.
+    // The tooltip describes its button, and only while it is shown.
     expect(tool(t('editor.toolbar.link')).getAttribute('aria-describedby')).toBe(screen.getByRole('tooltip').id);
     await u.unhover(tool(t('editor.toolbar.link')));
     expect(tool(t('editor.toolbar.link')).hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('M3-14 NIT 3: when the web fonts arrive the row is measured again (a wider font must not leave it overflowing)', async () => {
+  it('when the web fonts arrive the row is measured again (a wider font must not leave it overflowing)', async () => {
     let fontsLoaded: () => void = () => undefined;
     const fontsReady = new Promise<void>((resolve) => (fontsLoaded = resolve));
     Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: fontsReady } });
@@ -1206,7 +1206,7 @@ describe('Tiptap adapter', () => {
     expect(items).toEqual(
       ['table', 'image', 'codeBlock', 'quote', 'areaLinkNeedsText'].map((name) => t(`editor.toolbar.${name}`)),
     );
-    // The area link's shortcut (bound in extensions.ts) is part of its label and name (M3-14 NIT 2), so the visible
+    // The area link's shortcut (bound in extensions.ts) is part of its label and name, so the visible
     // text and the accessible name stay one text (axe label-content-name-mismatch).
     const areaLink = screen.getByRole('menuitem', {
       hidden: true,

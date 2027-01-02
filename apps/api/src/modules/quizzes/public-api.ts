@@ -66,7 +66,7 @@ export abstract class QuizzesPublicApi {
    * null = no such quiz, or the principal may not see it (getQuizSummary would answer 404). Seeing is not taking: a
    * teacher also gets a DRAFT (Q10 A) with its key. The caller MUST decide `quiz.take` (published + chapter-access,
    * permissions.yaml) over the facts of the same read (quizFacts / its loader) before using `quiz`; never start an
-   * attempt from the result alone (DEVCR-M3-4 NIT-2).
+   * attempt from the result alone.
    */
   abstract getQuizForAttempt(
     quizId: string,

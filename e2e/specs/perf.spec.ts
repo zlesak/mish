@@ -171,7 +171,7 @@ async function attemptAndResult(): Promise<{ attempt: string; result: string }> 
   try {
     const quiz = await createQuizViaApi(alice, { texture: false, timeLimit: 0 });
     const started = await bart.post('/api/attempts', { data: { quizId: quiz.id } });
-    // A failed start must say so here, not later as a submit to /attempts/undefined (DEVCR-M3-12 NIT-7).
+    // A failed start must say so here, not later as a submit to /attempts/undefined.
     if (!started.ok()) throw new Error(`start: ${started.status()} ${await started.text()}`);
     const { attemptId } = (await started.json()) as { attemptId: string };
     const submitted = await bart.post(`/api/attempts/${attemptId}/submit`, {

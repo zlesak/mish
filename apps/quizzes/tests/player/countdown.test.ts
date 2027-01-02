@@ -85,7 +85,7 @@ describe('countdown (R44)', () => {
     expect(c.left(at(70))).toBe(90);
   });
 
-  it('R44: a late response never extends the count (the time left only shrinks, DEVCR NIT-1)', () => {
+  it('R44: a late response never extends the count (the time left only shrinks)', () => {
     const c = new Countdown({ remainingSeconds: 100 }, at(0));
     // A save sent at 0 s, answered at 20 s: the server said 100 s when it handled it, 80 s are left by now.
     c.sync({ remainingSeconds: 99 }, at(20));

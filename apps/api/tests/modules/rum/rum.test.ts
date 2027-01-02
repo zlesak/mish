@@ -101,7 +101,7 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
     ['a query string in the route', batch({ route: '/chapters?owner=jan' })],
     ['an unknown metric', batch({ events: [{ type: 'vital', name: 'FID', value: 1, rating: 'good' }] })],
     ['a negative value', batch({ events: [{ type: 'vital', name: 'LCP', value: -1, rating: 'good' }] })],
-    // F5 (DEVCR-V4): every event is strict too, not only the batch.
+    // Every event is strict too, not only the batch.
     [
       'an unknown key on an error event',
       batch({ events: [{ type: 'error', source: 'error', name: 'TypeError', message: 'x', sub: 'alice-sub' }] }),
@@ -110,11 +110,11 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
       'an unknown key on a vital event',
       batch({ events: [{ type: 'vital', name: 'LCP', value: 1, rating: 'good', sub: 'alice-sub' }] }),
     ],
-    // F4 (DEVCR-V4): closed formats.
+    // Closed formats.
     ['a release with free text', batch({ release: '1.0.0-jan.novak' })],
     ['a slug with a digit in the route', batch({ route: '/users/jan-novak2' })],
     ['a double hyphen in the route', batch({ route: '/moje--studium' })],
-    // Round 3: the remote is a closed set (shell, the MF remotes, Other).
+    // The remote is a closed set (shell, the MF remotes, Other).
     ['an unknown remote', batch({ remote: 'jan-novak-1985' })],
     ['a short hex id in the route', batch({ route: '/chapters/6650f1a2b3c4d' })],
     ['no events', batch({ events: [] })],
@@ -132,7 +132,7 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
   });
 
   it.each(['shell', 'models', 'chapters', 'quizzes', 'courses', 'Other'])(
-    'round 3: the remote %s is accepted',
+    'the remote %s is accepted',
     async (remote) => {
       const { http, rumLines } = await start();
       expect((await http().post('/api/rum').send(batch({ remote }))).status).toBe(204);
@@ -140,7 +140,7 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
     },
   );
 
-  it('round 2b: a hyphenated Czech route template (/moje-studium) is accepted and logged', async () => {
+  it('a hyphenated Czech route template (/moje-studium) is accepted and logged', async () => {
     const { http, rumLines } = await start();
     expect(
       (
@@ -152,7 +152,7 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
     expect(rumLines()[0]?.['mish.rum.route']).toBe('/moje-studium');
   });
 
-  it('F4: an error class that is not a plain identifier is logged as Other, never as sent', async () => {
+  it('an error class that is not a plain identifier is logged as Other, never as sent', async () => {
     const { http, rumLines, log } = await start();
     const names = [
       'jan.novak.example.cz',
@@ -168,7 +168,7 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
     for (const name of names) expect(log.raw()).not.toContain(name);
   });
 
-  it('F4: non-ASCII and encoded e-mails, phone numbers, paths and bearer tokens are scrubbed from the text', async () => {
+  it('non-ASCII and encoded e-mails, phone numbers, paths and bearer tokens are scrubbed from the text', async () => {
     const { http, rumLines, log } = await start();
     const message =
       'jiří.novák@příklad.cz jan%40example.com +420 777 123 456 GET /users/jan-novak/results Bearer abc.def';

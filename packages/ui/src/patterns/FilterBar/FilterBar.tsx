@@ -332,7 +332,7 @@ export function FilterBar({
  * change (#253: one listing request per pause, not one per letter or per digit of a year typed into a date field).
  * `delayMs` 0 commits every change at once. The returned `flush` commits a waiting change now (Enter).
  *
- * The local copy also keeps the caret (DEVCR M2-3-1): react-router renders navigations in a transition, and a
+ * The local copy also keeps the caret: react-router renders navigations in a transition, and a
  * controlled input that gets its value from a transition loses the caret. `value` replaces the draft only when it is
  * not an echo of what was committed (Back, a removed chip, "Zrušit vše"); a waiting change is then dropped.
  */

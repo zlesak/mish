@@ -250,7 +250,7 @@ export type KnownUserPage = PageInfo & {
 /**
  * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
  * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
- * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
+ * registruje statické route před route s `{…Id}`.
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$

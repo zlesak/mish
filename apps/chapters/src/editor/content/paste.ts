@@ -220,7 +220,7 @@ export function isPictureOnlyHtml(html: string): boolean {
 /**
  * Deeper than this is not a document a person wrote (Word and the web stay below 20 levels): several steps of the
  * cleaning look at a block's whole subtree, so on `<blockquote>` × 5000 their cost grows with the square of the depth
- * (32 s measured, DEVCR-V11-6). Such a paste is kept as its text.
+ * (32 s measured). Such a paste is kept as its text.
  */
 export const MAX_PASTE_DEPTH = 64;
 

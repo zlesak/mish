@@ -367,7 +367,7 @@ export class ModelsService {
       if (current.version !== version) throw new TransactionAbort(versionProblem(current));
       if (current.state === target) return current; // idempotent, version unchanged (model.yaml publishModel)
       // Only a processed model with files can be published; one without files is "not processed yet" whatever its
-      // state says (DEVCR R2-MINOR-1).
+      // state says.
       if (target === 'published' && (current.processingState !== 'ready' || current.files === null))
         throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
       const after = await this.models().findOneAndUpdate(
@@ -464,7 +464,7 @@ export class ModelsService {
     const deleted = removed.value;
     const id = deleted._id.toHexString();
     this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'model', id, name: deleted.name } });
-    // The model's files and any upload reserved for it (a pending replacement, NIT 2).
+    // The model's files and any upload reserved for it (a pending replacement).
     const reserved = await this.uploads()
       .find({ modelId: id }, { projection: { _id: 1 } })
       .toArray();

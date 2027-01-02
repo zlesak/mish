@@ -1,5 +1,5 @@
 // Chapter images as files (#51, ADR 0007 R58, V11-5): indexes of `chapter_images`. The data-URL images of stored
-// chapters are not converted: the app never ran with data, so there is nothing to convert (D8, #234 T4).
+// chapters are not converted: the app never ran with data, so there is nothing to convert (D8, #234).
 
 module.exports = {
   async up(db) {

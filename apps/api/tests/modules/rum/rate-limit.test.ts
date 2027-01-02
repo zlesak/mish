@@ -15,7 +15,7 @@ const batchOf = (n: number) => ({
   events: Array.from({ length: n }, () => ({ type: 'vital', name: 'LCP', value: 1, rating: 'good' })),
 });
 
-describe('RUM global safety cap on log lines (T-B1-06, F6; per-IP limit_req zone=rum is nginx, W11)', () => {
+describe('RUM global safety cap on log lines (T-B1-06; per-IP limit_req zone=rum is nginx, W11)', () => {
   it('counts events, not batches: a batch that would pass the budget → 429, nothing written; a new window accepts again', async () => {
     let clock = 1_000_000;
     const log = captureLogger();

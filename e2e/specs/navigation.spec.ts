@@ -1,4 +1,4 @@
-// Round 2 (DEVCR-V3 W8): failures and navigation paths that must keep the shell usable and accessible.
+// Failures and navigation paths that must keep the shell usable and accessible.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
@@ -12,7 +12,7 @@ const menuFiles = Object.entries(shell.chunkMap)
   .map(([file]) => `/${file}`);
 
 test(
-  'MAJOR 1: a failed load of the account menu keeps the shell usable and tells the user',
+  'a failed load of the account menu keeps the shell usable and tells the user',
   { tag: ['@shell'] },
   async ({ page, context }) => {
     expect(menuFiles.length).toBeGreaterThan(0);
@@ -44,7 +44,7 @@ test(
 
 for (const name of remoteList) {
   test(
-    `MAJOR 2: an unknown path under /${name} is the shell's 404 page with header, footer, one h1 and title`,
+    `an unknown path under /${name} is the shell's 404 page with header, footer, one h1 and title`,
     { tag: ['@shell'] },
     async ({ page }) => {
       // Two segments: one would be a well-formed id of the remote's detail route (M2-7/M2-8).
@@ -62,31 +62,27 @@ for (const name of remoteList) {
   );
 }
 
-test(
-  'MINOR 6: a footer link to /info#contact lands on that section and focuses it',
-  { tag: ['@shell'] },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 400 });
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.home.title);
-    await page.getByRole('contentinfo').getByRole('link', { name: texts.shell.info.contact }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.info.title);
-    await expect(page.locator('#contact')).toBeFocused();
-    // At the top of the window, below the space a section keeps above itself (Contents.module.css).
-    const { top, gap } = await page.evaluate(() => {
-      const section = document.getElementById('contact')!;
-      return {
-        top: section.getBoundingClientRect().top,
-        gap: parseFloat(getComputedStyle(section).scrollMarginBlockStart),
-      };
-    });
-    expect(gap).toBeLessThanOrEqual(24);
-    expect(Math.abs(top - gap)).toBeLessThan(2);
-  },
-);
+test('a footer link to /info#contact lands on that section and focuses it', { tag: ['@shell'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 400 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.home.title);
+  await page.getByRole('contentinfo').getByRole('link', { name: texts.shell.info.contact }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.info.title);
+  await expect(page.locator('#contact')).toBeFocused();
+  // At the top of the window, below the space a section keeps above itself (Contents.module.css).
+  const { top, gap } = await page.evaluate(() => {
+    const section = document.getElementById('contact')!;
+    return {
+      top: section.getBoundingClientRect().top,
+      gap: parseFloat(getComputedStyle(section).scrollMarginBlockStart),
+    };
+  });
+  expect(gap).toBeLessThanOrEqual(24);
+  expect(Math.abs(top - gap)).toBeLessThan(2);
+});
 
 test(
-  'NIT 11: focus moves to the new main after a react-router Link navigation, not only after <a> clicks',
+  'focus moves to the new main after a react-router Link navigation, not only after <a> clicks',
   { tag: ['@shell'] },
   async ({ page }) => {
     await page.goto('/does-not-exist');

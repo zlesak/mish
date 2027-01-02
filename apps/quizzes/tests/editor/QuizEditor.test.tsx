@@ -630,7 +630,7 @@ describe('creating a quiz (#90)', () => {
     expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(0);
   });
 
-  it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
+  it('M3-12: a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
     await openNew();
     const u = user();
     const points = field(t('card.points')) as HTMLInputElement;
@@ -1628,7 +1628,7 @@ describe('editing a stored quiz', () => {
   });
 });
 
-describe('the form belongs to the author (DEVCR M3-8)', () => {
+describe('the form belongs to the author', () => {
   it('a refetch on window focus does not replace unsaved edits; a later save meets the 409 dialog', async () => {
     replies.update = () => problem(409, 'VERSION_CONFLICT');
     replies.reload = () => storedQuiz([single], { name: 'Jiné okno', version: 4 });
@@ -2653,7 +2653,7 @@ describe('what the editor says after a publish that did not end well', () => {
     'M2: unknown, then staying, where the publish did not happen: the next save goes through',
     async () => {
       await stayAfterUnknown({ version: 4 });
-      // m5: the editor's copy stayed, so another render of the page keeps the form.
+      // The editor's copy stayed, so another render of the page keeps the form.
       await act(async () => void (await goTo('/quizzes/q1/edit#main')));
       expect(name()).toBe('Kosti stehna moje');
       await saveDraft();

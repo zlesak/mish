@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Text from a query string that ends up in a Mongo `$regex` (DEVCR-M2-9 MINOR-1). One place for both halves, used by
+// Text from a query string that ends up in a Mongo `$regex`. One place for both halves, used by
 // every list and search of the API (chapters, models, search, users):
 // - `queryText` refuses control characters other than whitespace (NUL, ESC, DEL, C1) at the request edge: 400
 //   REQUEST_INVALID naming the parameter, issue code INVALID_FORMAT. Refused, not stripped: no text a user types holds

@@ -9,7 +9,7 @@ import {
 import { Model } from '../../src/scene/Model';
 import { ModelManager } from '../../src/scene/ModelManager';
 
-// DEVCR-M3-3 NIT-1, DEVCR-M3-12 MAJOR-1: a GLB the server served unconverted (hostile declared sizes) must not reach
+// A GLB the server served unconverted (hostile declared sizes) must not reach
 // GLTFLoader or the Meshopt decoder when what it would make the browser allocate does not fit in a tab.
 
 /** A GLB of a JSON chunk only (no BIN): enough for the bound, which reads nothing but the JSON. */
@@ -36,7 +36,7 @@ const meshoptView = (count: number, byteStride: number, name = 'EXT_meshopt_comp
   byteLength: 16,
   extensions: { [name]: { buffer: 0, byteLength: 16, byteStride, count, mode: 'ATTRIBUTES' } },
 });
-/** DEVCR's probes: 92 B declaring 600 MB of zeros, 144 B declaring 2 × 528 MB, ~500 B with a 1.6 GB Meshopt output. */
+/** Hostile files: 92 B declaring 600 MB of zeros, 144 B declaring 2 × 528 MB, ~500 B with a 1.6 GB Meshopt output. */
 const PROBE_ZEROS = { asset: { version: '2.0' }, accessors: [zeros(50_000_000)] };
 const PROBE_TWO = { asset: { version: '2.0' }, accessors: [zeros(44_000_000), zeros(44_000_000)] };
 const PROBE_MESHOPT = {
@@ -68,7 +68,7 @@ describe('bytes a GLB makes the browser allocate', () => {
     expect(glbAllocationBytes(glb({ bufferViews: [{ buffer: 0, byteLength: 16 }] }))).toBe(0);
   });
 
-  it('DEVCR probe: a 92 B GLB declaring 600 MB of zeros is refused', () => {
+  it('a 92 B GLB declaring 600 MB of zeros is refused', () => {
     const data = glb(PROBE_ZEROS);
     expect(data.byteLength).toBeLessThan(120);
     expect(glbAllocationBytes(data)).toBe(600_000_000);
@@ -76,7 +76,7 @@ describe('bytes a GLB makes the browser allocate', () => {
     expect(() => assertGlbWithinBudget(glb(PROBE_TWO))).toThrow(ModelTooLargeError);
   });
 
-  it('DEVCR probe: a ~500 B Meshopt GLB declaring a 1.6 GB decoded view is refused', () => {
+  it('a ~500 B Meshopt GLB declaring a 1.6 GB decoded view is refused', () => {
     const data = glb(PROBE_MESHOPT);
     expect(data.byteLength).toBeLessThan(600);
     expect(glbAllocationBytes(data)).toBe(2 * 1_600_000_000);

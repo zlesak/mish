@@ -7,7 +7,7 @@ export const HEATMAP_GRID = 32;
 export const HEATMAP_MIN_LEARNERS = 5;
 
 /**
- * Round 3 (DEVCR-PV-9 MAJOR-1): counts leave only in bands, so one more learner shows only where it crosses a band
+ * Counts leave only in bands, so one more learner shows only where it crosses a band
  * edge (4 → 5, 9 → 10, 19 → 20, 49 → 50), never as an exact +1.
  */
 export const HEATMAP_BANDS = ['5-9', '10-19', '20-49', '50+'] as const;
@@ -47,7 +47,7 @@ export function pragueOffset(t: number): number {
 }
 
 /**
- * Round 3 (DEVCR-PV-9 MAJOR-1): the heatmap counts only picks stored before midnight Europe/Prague of today, so a pick
+ * The heatmap counts only picks stored before midnight Europe/Prague of today, so a pick
  * made today shows tomorrow at the earliest, mixed with everyone else's of that day, and polling within a day learns
  * nothing. `lastDay` is the last day counted (a date, nothing finer). The offset at UTC midnight of the date equals the
  * one at Prague's midnight: Europe changes time at 01:00 UTC, after both.
@@ -96,7 +96,7 @@ export interface HeatmapScope {
 /**
  * The picks of one texture version in the model detail, as the index `model_area_heatmap` (migration 20261219000000)
  * serves them: `o.t` first (the index is partial on it), then the model, the texture, the version, no quiz (picks in a
- * quiz player never count: the quiz context is planned, round 3) and the server's `stored` before the daily cut-off
+ * quiz player never count: the quiz context is planned) and the server's `stored` before the daily cut-off
  * (`stored`, not the client's `ts`). The learners with an objection are left out (AN-068, ADR 0008 R74).
  */
 export function heatmapMatch(

@@ -73,7 +73,7 @@ export function createLearningCollector(options: CollectorOptions): LearningColl
   /**
    * One batch: what is held after a failure first, then the queue, at most 20 together. A periodic send waits for one
    * in flight; the send on hide never does (keepalive requests may run side by side): the tab may be closing, and what
-   * the hooks just handed over must go now (DEVCR-AN-7 MINOR-3).
+   * the hooks just handed over must go now.
    */
   const send = async (onHide = false): Promise<void> => {
     if (stopped || (inFlight > 0 && !onHide)) return;
@@ -110,7 +110,7 @@ export function createLearningCollector(options: CollectorOptions): LearningColl
     inFlight--;
     if (ok || tries >= MAX_FAILURES || stopped) return;
     // Held for the next send (memory only); two failed batches at once keep at most 20 together and the larger failure
-    // count, so no event is tried more than 3 times whichever answer came first (DEVCR-AN-7 NEW-MINOR-1).
+    // count, so no event is tried more than 3 times whichever answer came first.
     failures = failed === null ? tries : Math.max(failures, tries);
     failed = [...(failed ?? []), ...events].slice(0, MAX_BATCH);
   };
@@ -129,7 +129,7 @@ export function createLearningCollector(options: CollectorOptions): LearningColl
     push(event) {
       if (stopped || queue.length >= MAX_BATCH) return;
       // R81: the pick's UV leaves the browser rounded to 1/256 (enough for an area, not a pointer trace) and inside the
-      // texture: tiled or wrapped geometry UVs can leave 0–1, and the server refuses the whole batch then (MINOR-1).
+      // texture: tiled or wrapped geometry UVs can leave 0–1, and the server refuses the whole batch then.
       queue.push(event.kind === 'area-select' ? { ...event, uv: [unit(event.uv[0]), unit(event.uv[1])] } : event);
     },
     beforeFlush(hook) {

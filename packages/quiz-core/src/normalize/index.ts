@@ -1,9 +1,9 @@
 // normalizeQuiz: the step before validation on every save (M3-4) – ids, tidy texts, a whitelist of known fields.
 // - questionId (QZ-025/026/027): a valid id is kept, a missing, malformed or reserved (isValidId) or repeated one is minted.
-// - itemId (R41, main 30. 11.): kept ONLY when the same question (by questionId) of the stored previous version has
+// - itemId (R41): kept ONLY when the same question (by questionId) of the stored previous version has
 //   it; every other id (new quiz, the editor's temporary id) is minted by the server and the key is remapped. Ids a
 //   client chose could follow the correct order (i1, i2, i3) and give the ordering key away despite shuffling (S2).
-// - QZ-022 + R40 (main 30. 11.): accepted open answers are trimmed, empty ones dropped; duplicates merge into the
+// - QZ-022 + R40: accepted open answers are trimmed, empty ones dropped; duplicates merge into the
 //   first one – case-insensitively when exactMatch is false, only when identical when exactMatch is true.
 // - areaId (the texture key, QZ-048) is trimmed.
 // The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
@@ -20,7 +20,7 @@ import {
 
 export interface NormalizeOptions {
   /**
-   * A new opaque id. It MUST be random and non-monotonic (R41, DEVCR MAJOR-3): ids are minted in author order, so a
+   * A new opaque id. It MUST be random and non-monotonic (R41): ids are minted in author order, so a
    * time-ordered or sequential id (Mongo ObjectId, ULID, UUIDv7, a counter) would let a student sort the shuffled
    * items by id and get the author order back – for ordering questions that is the key (QZ-017). Use e.g.
    * `crypto.randomUUID()` or `randomBytes(16).toString('base64url')`. It must pass `isValidId`; a function that
@@ -162,7 +162,7 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
   const used = new Set<string>();
   // One remap per column: a temporary id means the item of that column with it (first occurrence wins).
   const remaps: Record<string, Map<string, string>> = {};
-  // Known types only: a type such as `constructor` must not reach Object.prototype (DEVCR MAJOR-1).
+  // Known types only: a type such as `constructor` must not reach Object.prototype.
   const fields = isQuestionType(type) ? ITEM_FIELDS[type] : [];
   for (const field of fields) {
     const list = q[field];
@@ -206,7 +206,7 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
  * parseQuiz, which does both). Unknown fields are dropped.
  */
 export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): NormalizedQuiz {
-  // A body that is not an object stays as it is: validateQuiz reports QUIZ_INVALID (DEVCR MAJOR-1).
+  // A body that is not an object stays as it is: validateQuiz reports QUIZ_INVALID.
   if (!isRecord(input)) return input as NormalizedQuiz;
   const i = input as unknown as Rec;
   const questions = i['questions'];

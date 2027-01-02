@@ -69,14 +69,14 @@ describe('web flags (OpenFeature web SDK, values from GET /api/flags)', () => {
     });
   });
 
-  it('F2: a component rendered before initWebFlags finishes re-renders with the server value', async () => {
+  it('a component rendered before initWebFlags finishes re-renders with the server value', async () => {
     render(<Probe name="rum" domain="late" />);
     expect(screen.getByTestId('flag').textContent).toBe('true');
     await act(() => initWebFlags({ fetch: json({ rum: false }), logger: capture().logger, domain: 'late' }));
     expect(screen.getByTestId('flag').textContent).toBe('false');
   });
 
-  it('F7: a request that never answers gives up after the timeout: defaults and one warning', async () => {
+  it('a request that never answers gives up after the timeout: defaults and one warning', async () => {
     const log = capture();
     const seen: (AbortSignal | null | undefined)[] = [];
     // Ignores the abort signal on purpose: the timeout must not depend on fetch honouring it.

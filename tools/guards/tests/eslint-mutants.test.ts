@@ -262,7 +262,7 @@ const mutants: Mutant[] = [
   },
   {
     rule: 'S4',
-    name: 'remote loads quiz-core grading through a template literal (DEVCR-M3-2 NIT-1)',
+    name: 'remote loads quiz-core grading through a template literal',
     file: 'apps/quizzes/src/player/Mutant.tsx',
     code: 'export const load = () => import(`@mish/quiz-core/grading`);\n',
     expectRule: 'no-restricted-syntax',

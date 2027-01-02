@@ -30,7 +30,7 @@ const input = (over: Partial<EditorCheckInput> = {}): EditorCheckInput => ({
 });
 const codes = (i: EditorCheckInput) => checkEditor(i).findings.map((f) => `${f.severity}:${f.code}:${f.blockId ?? ''}`);
 
-describe('save request headroom (DEVCR-V11-6 MAJOR-2)', () => {
+describe('save request headroom', () => {
   const MiB = 1024 * 1024;
   /** A document of code blocks whose JSON is `bytes` long (give or take one block's framing, fixed up below). */
   const docOf = (bytes: number): ChapterContent => {
@@ -184,7 +184,7 @@ describe('serverFindings', () => {
     ]);
   });
 
-  it('DEVCR-V11-5 R2-1: the server’s stored-size refusal (document-too-large on /content) is DOCUMENT_TOO_LARGE', () => {
+  it('the server’s stored-size refusal (document-too-large on /content) is DOCUMENT_TOO_LARGE', () => {
     const content: ChapterContent = { blocks: [p('p1', 'x')] };
     expect(
       serverFindings(

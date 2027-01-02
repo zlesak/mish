@@ -48,7 +48,7 @@ function parseQuery(raw: unknown): z.output<typeof heatmapQuerySchema> {
       code: 'REQUEST_INVALID',
       errors: parsed.error.issues.map((i) => ({ parameter: String(i.path[0] ?? ''), code: i.code.toUpperCase() })),
     });
-  // The quiz context is planned (contract `x-mish-status: planned`, round 3, DEVCR-PV-9 MAJOR-1 option b): the quiz
+  // The quiz context is planned (contract `x-mish-status: planned`): the quiz
   // owner sees each attempt with its time (R49), so polling it after an attempt would give that student's exploratory
   // clicks. Refused, not ignored: answering a quiz question with the model context's picks would mislead.
   const planned = [
@@ -79,14 +79,14 @@ export class SelectionHeatmapLoader implements ResourceLoader {
  * model, administrator); only then the query is checked (400) and the texture looked up (404). Only the model context
  * (picks in the model detail); the quiz context is planned and refused (parseQuery).
  *
- * Time differencing (DEVCR-PV-9 MAJOR-1): exact counts polled before and after one student's session gave that student's
+ * Time differencing: exact counts polled before and after one student's session gave that student's
  * cells. Hence only picks stored before midnight Europe/Prague of today count (heatmapCutoff), so the answer changes at
  * most once a day and mixes everyone of that day, and counts leave only in bands (5-9, 10-19, 20-49, 50+), so one more
  * learner shows only where a band edge is crossed. What remains: the owner can still empty the map with a model edit
  * (a new version) and read the next day which cells reached a band; one student alone is never shown (k >= 5 per cell
  * and overall), but a crossing (4 → 5, 9 → 10, …) on a day when the owner knows only one student worked is attributable
  * to that student (docs/analytics.md, "Heatmapa výběrů"). No other filter (group, course, attempt, time range): each
- * would give two answers differing by one student (DEVCR-PV-5 MAJOR-1).
+ * would give two answers differing by one student.
  */
 @Controller('analytics')
 export class SelectionHeatmapController {

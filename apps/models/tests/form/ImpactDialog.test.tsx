@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// PV-7 round 2 (DEVCR-PV-7 MAJOR-1, MINOR-1, MINOR-2): the impact dialog alone, with a fake re-check. Targets are
+// PV-7: the impact dialog alone, with a fake re-check. Targets are
 // per texture (MOD-031), the newest re-check answer wins over a late success or failure, and a mapped area keeps its
 // row and select after the re-check.
 import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
@@ -37,8 +37,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-describe('PV-7 round 2: ImpactDialog', () => {
-  it('MAJOR-1: two textures with a new area of the same colour: each removed area can take its own texture target', async () => {
+describe('PV-7: ImpactDialog', () => {
+  it('two textures with a new area of the same colour: each removed area can take its own texture target', async () => {
     const base: ModelImpact = {
       ...NOTHING,
       removed: [
@@ -78,7 +78,7 @@ describe('PV-7 round 2: ImpactDialog', () => {
     ]);
   });
 
-  it('MINOR-1: the newest recheck answer wins even when an older one resolves later', async () => {
+  it('the newest recheck answer wins even when an older one resolves later', async () => {
     const base: ModelImpact = {
       ...NOTHING,
       quizzes: [{ quizId: 'qz', name: 'Lebka', questions: [{ questionId: 'q', number: 1, reason: 'AREA_REMOVED' }] }],
@@ -117,7 +117,7 @@ describe('PV-7 round 2: ImpactDialog', () => {
     expect(dialog.textContent).not.toContain(i18n.t('models:form.impact.recheckFailed'));
   });
 
-  it('MINOR-1: a stale failure after a newer success shows no warning', async () => {
+  it('a stale failure after a newer success shows no warning', async () => {
     const base: ModelImpact = {
       ...NOTHING,
       removed: [{ textureId: 't-a', areaId: 'a-1', name: 'Lalok' }],
@@ -152,7 +152,7 @@ describe('PV-7 round 2: ImpactDialog', () => {
     expect(within(dialog).getByRole('status').textContent).toBe('');
   });
 
-  it('MINOR-2: the only removed area, once mapped, keeps its row and select after the re-check (it can be undone)', async () => {
+  it('the only removed area, once mapped, keeps its row and select after the re-check (it can be undone)', async () => {
     const base: ModelImpact = {
       ...NOTHING,
       removed: [{ textureId: 't-a', areaId: 'a-1', name: 'Lalok' }],

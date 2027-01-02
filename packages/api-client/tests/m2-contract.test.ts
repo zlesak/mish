@@ -1,4 +1,4 @@
-// What the V2/V3 items of M2 build on (ADR 0005, DEVCR-M2-1): the generated client must carry the list filters of the
+// What the V2/V3 items of M2 build on (ADR 0005): the generated client must carry the list filters of the
 // filter-bar boards (#91), the usage and upload shapes and the new error codes. Removing one from docs/api breaks this
 // file at typecheck once the client is regenerated, and check:generated fails until it is.
 import { describe, expect, expectTypeOf, it } from 'vitest';

@@ -140,7 +140,7 @@ function question(q: unknown, i: number, push0: Push, draft: boolean): void {
   const type = q['type'];
   // QZ-010
   if (!isQuestionType(type)) return push(`${base}/type`, 'QUESTION_TYPE_UNKNOWN');
-  // R41: valid and not reserved (no Object.prototype names, main 30. 11.)
+  // R41: valid and not reserved (no Object.prototype names)
   if (!isValidId(q['questionId'])) push(`${base}/questionId`, 'QUESTION_ID_INVALID');
   // QZ-008, R42
   text(push, q['questionText'], `${base}/questionText`, 'QUESTION_TEXT', L.questionTextMax);

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-// The reviewer's tests for M2-9 (DEVCR-M2-9, wt/runs-m2/DEVCR-M2-9.md), taken over as regressions: access probes,
-// token attacks, order and idempotence, query hardening and the reindex clean-up guard (MINOR-2).
+// Regressions for M2-9: access probes, token attacks, order and idempotence, query hardening and the reindex
+// clean-up guard.
 import type { INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -100,7 +100,7 @@ const listUsers = async (query: string, who = carol) =>
     .get(`/api/users${query}`)
     .set(await who());
 
-// ===================================================================================== DEVCR M2-9 adversarial tests
+// ===================================================================================== M2-9 adversarial tests
 import nodeHttp from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -128,7 +128,7 @@ const tampered = (sub: string, claims: Record<string, unknown>) => {
   return `Bearer ${part({ alg: 'RS256', typ: 'JWT' })}.${part({ sub, exp: now + 300, ...claims })}.c2ln`;
 };
 
-describe('DEVCR token attacks on the known-user record', () => {
+describe('token attacks on the known-user record', () => {
   it('expired, forged, alg:none, wrong audience: nothing recorded', async () => {
     const headers = [
       `Bearer ${await issuer.token({ sub: 'mallory', roles: ['teacher'], expiresIn: -3600 })}`,
@@ -181,7 +181,7 @@ describe('DEVCR token attacks on the known-user record', () => {
   });
 });
 
-describe('DEVCR throttle under concurrency', () => {
+describe('throttle under concurrency', () => {
   it('30 parallel first requests: one record, no warning, then nothing until 15 minutes', async () => {
     const before = log.lines().length;
     const h = await dana();
@@ -203,7 +203,7 @@ describe('DEVCR throttle under concurrency', () => {
   });
 });
 
-describe('DEVCR names and listUsers', () => {
+describe('names and listUsers', () => {
   it('bidi isolates, zero-width joiners, line/para separators, NUL and combining floods are cleaned; cap by code points', async () => {
     expect(cleanName('⁦a⁩‍b c d\u0000e')).toBe('a b c d e');
     const astral = '😀'.repeat(300);
@@ -225,7 +225,7 @@ describe('DEVCR names and listUsers', () => {
   });
 });
 
-describe('DEVCR owner checks', () => {
+describe('owner checks', () => {
   it('a known admin who is not a teacher is refused for chapters and models (no fail-open)', async () => {
     await signIn(carol);
     expect(await app.get(UsersPublicApi).isTeacher('carol')).toBe(false);

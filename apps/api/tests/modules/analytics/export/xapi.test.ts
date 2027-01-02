@@ -11,7 +11,7 @@ const K2 = 'learner-02-aaaaaaaaaaa';
 const KEY_A = Buffer.alloc(32, 1);
 const KEY_B = Buffer.alloc(32, 2);
 
-// A time inside the hour: the export must not carry it (R80 as decided by the user, DEVCR-AN-9 MAJOR-1).
+// A time inside the hour: the export must not carry it (R80 as decided by the user).
 const base = { stored: new Date('2026-10-01T10:37:13Z'), ts: new Date('2026-10-01T10:37:12.345Z') };
 const completedQuiz: LearningStatement = {
   ...base,
@@ -92,7 +92,7 @@ describe('xAPI mapping of the research export', () => {
     // The completed quiz: 1 completed + 2 answered (q3 was skipped).
     expect(all).toHaveLength(3 + others.length);
     for (const x of all) expect(xapiStatementSchema.parse(x)).toEqual(x);
-    // The schema itself refuses an exact time, a fractional duration and an answer key (R80, DEVCR-AN-9 MAJOR-1/2).
+    // The schema itself refuses an exact time, a fractional duration and an answer key (R80).
     const [completed, answered] = all;
     expect(xapiStatementSchema.safeParse({ ...completed, timestamp: '2026-10-01T10:37:12.345Z' }).success).toBe(false);
     expect(
@@ -144,7 +144,7 @@ describe('xAPI mapping of the research export', () => {
     }
     expect(answered.map((a) => a.result?.success)).toEqual([true, false]);
     expect(answered[1]!.result?.response).toBe('x[.]1[,]y[.]2');
-    // No answer key (DEVCR-AN-9 MAJOR-2): correctness is in result.success only.
+    // No answer key: correctness is in result.success only.
     expect(answered[1]!.object.definition).toEqual({ type: 'http://adlnet.gov/expapi/activities/cmi.interaction' });
     expect(answered[1]!.result?.extensions?.[`${ORIGIN}/xapi/extensions/offline`]).toBe(true);
     expect(new Set([completed!.id, ...answered.map((a) => a.id)]).size).toBe(3);
@@ -201,7 +201,7 @@ describe('xAPI mapping of the research export', () => {
     expect(other).not.toBe(m.map(completedQuiz)[0]!.actor.account.name);
   });
 
-  it('AN-062: no exact time, no attempt number and no answer key leave the system (R80, DEVCR-AN-9 MAJOR-1/2)', () => {
+  it('AN-062: no exact time, no attempt number and no answer key leave the system (R80)', () => {
     const all = [completedQuiz, ...others].flatMap((s) => createXapiMapper(ORIGIN, KEY_A).map(s));
     for (const x of all) {
       // The hour of the record, in UTC – never the minute, second or millisecond.
@@ -217,7 +217,7 @@ describe('xAPI mapping of the research export', () => {
     // The key tokens of q2 (x=2, y=1) appear nowhere; its response (x=1, y=2) does.
     expect(json).not.toContain('x[.]2[,]y[.]1');
     expect(json).toContain('x[.]1[,]y[.]2');
-    // No time of the last answer of a question (DEVCR-AN-9 R2): with the duration it would fingerprint the attempt.
+    // No time of the last answer of a question: with the duration it would fingerprint the attempt.
     const [, q1] = createXapiMapper(ORIGIN, KEY_A).map(completedQuiz);
     expect(Object.keys(q1!.result!.extensions!)).toEqual([`${ORIGIN}/xapi/extensions/outcome`]);
     expect(json).not.toContain('last-answer');

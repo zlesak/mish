@@ -374,7 +374,7 @@ function QuizRow({
             }
           : null,
         // The owner for everyone, as in chapters: the Vlastník filter offers these names, so a student sees whom they
-        // filter by (DEVCR-M3-7b NIT 2).
+        // filter by.
         owner ? { label: t('list.meta.owner'), value: owner } : null,
         quiz.updated ? { label: t('list.meta.updated'), value: format.date(quiz.updated) } : null,
       ]}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createMeshoptDecoderLoader, type MeshoptDecoderModule } from '../../src/scene/meshopt';
 
-// The on-demand decoder load (DEVCR-M2-6 N1): a chunk that failed to download is imported again on retry; a decoder
+// The on-demand decoder load: a chunk that failed to download is imported again on retry; a decoder
 // whose wasm the CSP blocked stays rejected (the browser keeps the evaluated module); a success is loaded once.
 
 const decoderModule = (ready: Promise<void>) => ({

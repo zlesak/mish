@@ -168,7 +168,7 @@ describe('useModelLearning – model-view with gesture counts (R78) and area pic
     ]);
   });
 
-  it('NIT-2: a view shorter than 1 s with no gesture (a quick pass) is not sent, as in chapters; with a gesture it is', () => {
+  it('a view shorter than 1 s with no gesture (a quick pass) is not sent, as in chapters; with a gesture it is', () => {
     const quick = renderHook(() => useModelLearning('m-1', true));
     fake.visible.push(MIN_VIEW_MS - 1);
     quick.unmount();

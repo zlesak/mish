@@ -283,7 +283,7 @@ function forceGc(): void {
  * Bound of the peak RSS growth while 150 MiB stream through upload → GridFS (the intent: streamed, never buffered).
  * Unloaded runs grow 25–48 MB; under CPU contention (parallel agents and gate stacks, load average 24–38) the GC falls
  * behind the stream (server and streaming client share this process) and the heap takes one more ~30 MB step: 80–87 MB,
- * on main c5029f4 as much as with M2-12 (M2-12 round 3). Buffering the whole file would add ≥ 150 MiB on top, so
+ * on main c5029f4 as much as with M2-12. Buffering the whole file would add ≥ 150 MiB on top, so
  * 100 MB keeps the margin over the bimodal peak and still fails a buffering upload (mutant in the M2-12 report).
  */
 const MAX_UPLOAD_RSS_GROWTH_MB = 100;

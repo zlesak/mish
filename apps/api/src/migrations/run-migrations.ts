@@ -15,7 +15,7 @@ import type { Db, MongoClient, MongoClientOptions } from 'mongodb';
 export const MIGRATIONS_DIR = path.resolve(__dirname, '../../migrations');
 export const CHANGELOG_COLLECTION = 'platform_migrations';
 /**
- * Held only while pending migrations run, as a lease (DEVCR-V4 M2): the holder renews `expiresAt` every quarter of
+ * Held only while pending migrations run, as a lease: the holder renews `expiresAt` every quarter of
  * LEASE_MS; a start that finds a live lock waits (bounded), one that finds an expired lease (the holder died: OOM,
  * reboot, SIGKILL mid-index-build) takes it over. A start with nothing pending never touches it, so a lock left behind
  * can never keep the previous release from starting. Manual release: docs/runbooks/deploy.md ("Zámek migrací").
@@ -67,7 +67,7 @@ async function acquireLock(
   }: { owner: string; leaseMs: number; lockWaitMs: number; pollMs: number; log?: RunMigrationsOptions['log'] },
 ): Promise<void> {
   const lock = db.collection<LockDoc>(LOCK_COLLECTION);
-  // Round-1 code (W11) created a TTL index on createdAt (300 s); it would delete a lease that is still being renewed.
+  // Older code (W11) created a TTL index on createdAt (300 s); it would delete a lease that is still being renewed.
   // Idempotent: only TTL indexes that exist are dropped, and a collection that does not exist yet lists none.
   for (const index of await lock.indexes().catch(() => [])) {
     if (index.expireAfterSeconds !== undefined && index.name) await lock.dropIndex(index.name);

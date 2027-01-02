@@ -69,7 +69,7 @@ describe('local data of the signed-in user (S9)', () => {
     expect(done).toBe(true);
   });
 
-  it('S9 (DEVCR MAJOR-1): reading indexedDB itself throws (storage denied, sandbox) – resolves, never throws', async () => {
+  it('S9: reading indexedDB itself throws (storage denied, sandbox) – resolves, never throws', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       get: () => {

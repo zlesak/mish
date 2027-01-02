@@ -428,7 +428,7 @@ describe('create and read (QZ-034, QZ-037, QZ-004, QZ-028, QZ-036)', () => {
     expect(q.questions[0]!.questionText).toBe(html);
   });
 
-  it('placeholder of an open question (quiz.yaml, main 30. 11.): stored and returned; over 500 characters → 400', async () => {
+  it('placeholder of an open question (quiz.yaml): stored and returned; over 500 characters → 400', async () => {
     const q = await createQuiz({ questions: [open()] });
     expect(q.questions[0]!.placeholder).toBe('Napište název');
     const dq = await get(`/api/quizzes/${q.id}`, dana);
@@ -1116,7 +1116,7 @@ describe('ChapterDeleted detaches quizzes (QZ-031, CH-009, QZ-004, docs/events.m
     expect((await publish(a.id, 2)).status).toBe(200);
   });
 
-  it('QZ-046 (fail closed, DEVCR-M3-4 P11): deleting a hidden chapter unpublishes its published quizzes – a student gets 404 before and after', async () => {
+  it('QZ-046 (fail closed): deleting a hidden chapter unpublishes its published quizzes – a student gets 404 before and after', async () => {
     const q = await createQuiz({ chapterId: 'ch-hidden' });
     expect((await publish(q.id, 1)).status).toBe(200);
     const summary = async () => (await get(`/api/quizzes/${q.id}/summary`, bart)).status;
@@ -1630,7 +1630,7 @@ async function callCase(c: CellCase) {
   return { before, res };
 }
 
-describe('own write vs model event, concurrently (QZ-049, DEVCR-PV-8 MAJOR-1)', () => {
+describe('own write vs model event, concurrently (QZ-049)', () => {
   // The write read the areas before the model changed, and the consumer of that change runs while the write's
   // transaction is still open. Without a common document they both commit and the stored count stays wrong for good;
   // the write touches the per-model guard first, so one of them conflicts and retries.

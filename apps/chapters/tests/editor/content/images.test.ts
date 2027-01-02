@@ -124,7 +124,7 @@ describe('dataUrlToBlob', () => {
   });
 });
 
-describe('a stalled upload gives up (DEVCR-V11-6 NIT)', () => {
+describe('a stalled upload gives up', () => {
   afterEach(() => vi.useRealTimers());
   /** An upload that never answers and rejects when its signal aborts, like the XHR does. */
   const hang = (

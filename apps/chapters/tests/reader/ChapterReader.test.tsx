@@ -1371,7 +1371,7 @@ describe('a chapter that cannot be read', () => {
         '/courses/join',
       );
       expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
-      // A missing chapter is not asked again (no back-off before the page, DEVCR-M2-8 MINOR 5).
+      // A missing chapter is not asked again (no back-off before the page).
       const asked = fetchSpy.mock.calls.filter(
         ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
       );
@@ -1496,7 +1496,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
   });
 
-  it('round 2 (NIT-4): reading it again answers 403 (the access ended) → the same page', async () => {
+  it('reading it again answers 403 (the access ended) → the same page', async () => {
     const queryClient = testQueryClient();
     open('/chapters/c1?subchapter=s2', queryClient);
     expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();

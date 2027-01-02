@@ -9,7 +9,7 @@ export const ROLLUP_JOB = 'analytics-rollup';
 /**
  * Dedupe key of every rollup job: the same key QueueWorker.every gives the daily run (`recurring:<kind>`), so the run an
  * objection asks for (AN-052) and the daily run share one queued or running job and two instances never compute the
- * same month at once (DEVCR-AN-8 R2-1).
+ * same month at once.
  */
 export const ROLLUP_DEDUPE = `recurring:${ROLLUP_JOB}`;
 /** R73/R77: a group smaller than this is never written to a rollup (k-anonymity, AN-006). */
@@ -44,7 +44,7 @@ export interface RollupDocument {
   /**
    * Month marker only: `updated` of the newest standing objection the run saw before it read the objectors (null =
    * none). The month is current while no standing objection is newer (runRollup); wall-clock `computedAt` cannot decide
-   * that, because an objection's `updated` is taken before it is written (DEVCR-AN-8 R2-2).
+   * that, because an objection's `updated` is taken before it is written.
    */
   objectionsUpTo?: Date | null;
 }
@@ -56,7 +56,7 @@ const monthStart = (year: number, month0: number) => new Date(Date.UTC(year, mon
 /**
  * A month is summed up only this long after it closed: a learning event waits in the outbox through retries with
  * backoff (minutes) or a relay outage (hours), and a statement dated in the month that arrives after its rollup would
- * never be counted. A week covers both with a wide margin; a later arrival is the accepted loss (DEVCR-AN-2 N2).
+ * never be counted. A week covers both with a wide margin; a later arrival is the accepted loss.
  */
 export const ROLLUP_LATENESS_DAYS = 7;
 const DAY_MS = 24 * 3600 * 1000;

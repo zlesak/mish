@@ -91,7 +91,7 @@ describe('matchTextures (MOD-029)', () => {
       ),
     ).toEqual([null]);
   });
-  it('DEVCR MAJOR-1: a kept file pairs first, whatever its label (the label is what the teacher edits)', () => {
+  it('a kept file pairs first, whatever its label (the label is what the teacher edits)', () => {
     expect(
       matchTextures(
         [{ id: 't-a', name: 'Oblasti', textureFileId: 'f-a', fileName: 'lebka.jpg', isPrimary: false }],
@@ -99,7 +99,7 @@ describe('matchTextures (MOD-029)', () => {
       ),
     ).toEqual(['t-a']);
   });
-  it('DEVCR MAJOR-1: a re-upload pairs by the file name even when the stored label was customised', () => {
+  it('a re-upload pairs by the file name even when the stored label was customised', () => {
     expect(
       matchTextures(
         [{ id: 't-a', name: 'Oblasti mozku', textureFileId: 'f-a', fileName: 'lebka.jpg', isPrimary: false }],
@@ -139,7 +139,7 @@ describe('matchTextures (MOD-029)', () => {
       ),
     ).toEqual([null, null]);
   });
-  it('DEVCR NIT-R2-1 (PV-7): a kept lebka.jpg plus a new upload also named lebka.jpg never share one texture id', () => {
+  it('PV-7: a kept lebka.jpg plus a new upload also named lebka.jpg never share one texture id', () => {
     // Step 1 pairs the kept file; the new lebka.jpg must not pair with the same (already taken) texture in step 2.
     const current = [{ id: 't-a', name: 'Lebka', textureFileId: 'f-a', fileName: 'lebka.jpg', isPrimary: false }];
     expect(
@@ -316,7 +316,7 @@ describe('relinkTextures (MOD-029…MOD-032)', () => {
     expect(r.report.added).toEqual([{ textureId: 't-a', color: '#abcdef', name: 'Nová' }]);
   });
 
-  it('DEVCR P1: a label rename of a kept file keeps the texture and area ids and reports nothing', () => {
+  it('a label rename of a kept file keeps the texture and area ids and reports nothing', () => {
     const areas = [area('a-1', '#ff0000', 'Lalok')];
     const r = relinkTextures(
       {
@@ -397,7 +397,7 @@ describe('relinkTextures (MOD-029…MOD-032)', () => {
       expect(r.mappingErrors.map((e) => e.index)).toEqual([0, 1, 2, 4, 5]);
     });
 
-    it('DEVCR MINOR-1: one removed area mapped to two different new areas is refused the second time', () => {
+    it('one removed area mapped to two different new areas is refused the second time', () => {
       const two = drafts(
         draft('f-main', 'main.jpg', true),
         draft('g-a', 'lebka.jpg', false, [{ color: '#ff0000', name: 'Lalok' }]),
@@ -504,7 +504,7 @@ describe('properties (MOD-030)', () => {
     );
   });
 
-  it('DEVCR MINOR-2: arbitrary CSVs with colliding names, both sides permuted: the same result per row, unique ids', () => {
+  it('arbitrary CSVs with colliding names, both sides permuted: the same result per row, unique ids', () => {
     const hex = fc.constantFrom('#000001', '#000002', '#000003', '#000004', '#000005', '#000006');
     const nm = fc.constantFrom('A', 'a', 'B', 'b ', 'C', 'Č');
     const rows = fc.uniqueArray(fc.record({ color: hex, name: nm }), { maxLength: 6, selector: (r) => r.color });
@@ -523,7 +523,7 @@ describe('properties (MOD-030)', () => {
     );
   });
 
-  it('DEVCR MAJOR-1: a kept texture file keeps its id whatever its label and file name, and whatever the others', () => {
+  it('a kept texture file keeps its id whatever its label and file name, and whatever the others', () => {
     const label = fc.constantFrom('Oblasti', 'oblasti', 'Oblasti mozku', 'lebka', 'kost', 'X', '');
     const file = fc.constantFrom('lebka.jpg', 'kost.png', 'a.jpg', 'Oblasti.jpg');
     fc.assert(

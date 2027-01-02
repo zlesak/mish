@@ -27,7 +27,7 @@ export const IMPORT_LIMITS = Object.freeze({
   ratioFloorBytes: 1 * MiB,
   /**
    * Bytes read over the whole import: each read of an entry charges max(declared uncompressed, compressed), so neither
-   * a header that declares 0 nor a long stream of empty deflate blocks reads for free (DEVCR-M2-11 F3).
+   * a header that declares 0 nor a long stream of empty deflate blocks reads for free.
    */
   readTotalBytes: 64 * MiB,
   /** imsmanifest.xml (decompressed). */

@@ -191,7 +191,7 @@ export interface ConversionWarning {
  * `derived`: a file the server made (the converted GLB, M2-12), reserved for its model from the start and never
  * reservable by a request; otherwise treated like the model's other files.
  * `released`: the file of an old tree after a replacement switched the model (MOD-008). Terminal: never reservable
- * again, only deleted (DEVCR MINOR-2: "an upload is used once").
+ * again, only deleted ("an upload is used once").
  * `retained`: the file of an old tree kept for attempts and results (MOD-020, MOD-026); still reserved for its model
  * (`modelId`), so the orphan cleanup never takes it while the model exists; deleted with the model (MOD-021), or
  * `released` by the daily cleanup once no attempt or result names it (MOD-027).

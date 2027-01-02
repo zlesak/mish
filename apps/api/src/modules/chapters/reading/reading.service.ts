@@ -214,7 +214,7 @@ export class ReadingService {
     // At most 20 chapters: their content is read for the number of subchapters and to drop the ones that are gone.
     const [docs, rows] = await Promise.all([
       this.chapters.collection
-        // The access filter again: a chapter turned back into a draft since the aggregation shows no title (NIT 4).
+        // The access filter again: a chapter turned back into a draft since the aggregation shows no title.
         .find(
           { $and: [access, { _id: { $in: pageIds } }] },
           { projection: { accessGrants: 0, subchapterModels: 0, mainAreas: 0, nameKey: 0, creatorNameKey: 0 } },

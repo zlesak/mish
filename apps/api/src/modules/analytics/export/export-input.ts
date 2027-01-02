@@ -48,8 +48,7 @@ function addMonths(wall: number, months: number): number {
  * The checks the shape cannot make (422 VALIDATION_FAILED, analytics.yaml): `from` < `to`, the period at most 13
  * calendar months, and at most one filter (a quiz *or* a chapter, LearningExportInput).
  *
- * The months are counted on the wall clock each bound names in its own offset, not on UTC instants (DEVCR-AN-9
- * MINOR-1): a Czech admin asking for 1 Oct 2026 00:00+02:00 … 1 Nov 2027 00:00+01:00 means exactly 13 months, though
+ * The months are counted on the wall clock each bound names in its own offset, not on UTC instants: a Czech admin asking for 1 Oct 2026 00:00+02:00 … 1 Nov 2027 00:00+01:00 means exactly 13 months, though
  * the instants are 13 months and one hour apart (summer to winter time). A day the end month lacks is clamped to its
  * last day, so 31 Jan + 13 months ends on 28 Feb, never 3 Mar.
  */

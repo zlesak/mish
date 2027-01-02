@@ -3,7 +3,7 @@
 // Reconnect rules (W7): the server's last event `closed` says why it ends the stream early —
 //   superseded → never reconnect (another tab took the slot; reconnecting would push that one out in turn),
 //   expired    → reconnect at once with the current (refreshed) token and Last-Event-ID; a second `expired` with no
-//                event in between (server clock ahead of Keycloak, DEVCR-V4 MINOR-4) forces a token refresh and backs
+//                event in between (server clock ahead of Keycloak) forces a token refresh and backs
 //                off, so a tab never loops;
 // any other end before a terminal state (network, restart) → reconnect with backoff and Last-Event-ID.
 import { authFetch, refreshAccessToken } from '@mish/auth';
@@ -99,7 +99,7 @@ export async function followOperation(operationId: string, options: FollowOption
       const headers = new Headers({ Accept: 'text/event-stream' });
       if (lastEventId !== undefined) headers.set('Last-Event-ID', lastEventId);
       // The server sends the current state first on every connect (same id as before when nothing changed): only an
-      // event past this id is progress and may reset the expired guard (DEVCR-V4 MINOR-4R).
+      // event past this id is progress and may reset the expired guard.
       const resumedFrom = lastEventId === undefined ? undefined : Number(lastEventId);
       const response = await authFetch(url, { headers, ...(signal ? { signal } : {}) });
       if (response.status >= 400 && response.status < 500) throw await toApiError(response);

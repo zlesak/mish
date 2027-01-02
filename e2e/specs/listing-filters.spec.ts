@@ -198,7 +198,7 @@ for (const listing of listings) {
           expect(p!.y).toBeLessThan(s!.y + s!.height);
           expect(p!.y + p!.height).toBeGreaterThan(s!.y);
           await expect(bar.getByRole('checkbox')).toHaveCount(0);
-          // #448 (QA): the search keeps a usable text area (its width without the paddings) of at least 120 px.
+          // #448: the search keeps a usable text area (its width without the paddings) of at least 120 px.
           const textArea = await search.evaluate((el) => {
             const style = getComputedStyle(el);
             return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -223,7 +223,7 @@ for (const listing of listings) {
   });
 }
 
-// #449 (QA F1): the student's course listing has no "Filtry" panel (no Stav for a student, CRS-030), so its narrow bar
+// #449: the student's course listing has no "Filtry" panel (no Stav for a student, CRS-030), so its narrow bar
 // cannot move the sorting into one. The row wraps: the search fills the first line, "Řadit" follows below; the search
 // keeps a usable text area, nothing scrolls sideways, and axe finds nothing serious.
 test.describe('courses (student, no panel)', () => {

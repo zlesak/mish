@@ -39,7 +39,7 @@ function deps(overrides: Partial<UploadDeps> = {}): UploadDeps {
 }
 
 describe('useUploads (ADR 0005 R30)', () => {
-  it('8 files at once (1 OBJ + 7 JPG), every stream superseded: all end clean, none "interrupted" (MAJOR 1)', async () => {
+  it('8 files at once (1 OBJ + 7 JPG), every stream superseded: all end clean, none "interrupted"', async () => {
     const { result } = renderHook(() => useUploads(deps()));
     act(() => result.current.add(files()));
     await vi.waitFor(() => expect(result.current.entries.map((e) => e.status)).toEqual(Array(8).fill('clean')));
@@ -74,7 +74,7 @@ describe('useUploads (ADR 0005 R30)', () => {
     await vi.waitFor(() => expect(result.current.entries[0]?.status).toBe('rejected'));
   });
 
-  it('a rate limit (nginx 429) or a brief outage (503) is retried by itself with back-off, same upload (R2-1)', async () => {
+  it('a rate limit (nginx 429) or a brief outage (503) is retried by itself with back-off, same upload', async () => {
     const busy = (status: number) => new ApiError({ type: 'x', title: 'x', status, code: 'INTERNAL_ERROR' });
     const answers: (Operation | ApiError)[] = [busy(429), busy(503), fileCheck()];
     const upload = vi.fn(async () => {
@@ -103,7 +103,7 @@ describe('useUploads (ADR 0005 R30)', () => {
     expect(result.current.entries[0]?.problem).toBe(limited);
   });
 
-  it('removing a file aborts its upload (MINOR 3)', async () => {
+  it('removing a file aborts its upload', async () => {
     const signals: AbortSignal[] = [];
     const upload = vi.fn(
       (request: { signal?: AbortSignal }) =>

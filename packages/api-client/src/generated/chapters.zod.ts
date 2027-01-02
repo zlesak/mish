@@ -154,7 +154,7 @@ export const ListChaptersQueryParams = zod.object({
         .max(listChaptersQueryModelIdOneMax)
         .regex(listChaptersQueryModelIdOneRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       zod
         .array(
@@ -164,7 +164,7 @@ export const ListChaptersQueryParams = zod.object({
             .max(listChaptersQueryModelIdTwoItemMax)
             .regex(listChaptersQueryModelIdTwoItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .max(listChaptersQueryModelIdTwoMax),
@@ -227,7 +227,7 @@ export const ListChaptersResponse = zod
               .regex(listChaptersResponseTwoElementsItemOneIdRegExp)
               .optional()
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
             name: zod.string().nullish().describe('Název entity.'),
             creatorId: zod
@@ -286,7 +286,7 @@ export const ListChaptersResponse = zod
                 .regex(listChaptersResponseTwoElementsItemTwoMainModelIdRegExp)
                 .optional()
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
               modelIds: zod
                 .array(
@@ -296,7 +296,7 @@ export const ListChaptersResponse = zod
                     .max(listChaptersResponseTwoElementsItemTwoModelIdsItemMax)
                     .regex(listChaptersResponseTwoElementsItemTwoModelIdsItemRegExp)
                     .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                     ),
                 )
                 .optional()
@@ -391,9 +391,7 @@ export const CreateChapterBody = zod
       .string()
       .max(createChapterBodyDescriptionMax)
       .nullish()
-      .describe(
-        'Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5\nMINOR-4).\n',
-      ),
+      .describe('Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý).\n'),
     content: zod
       .object({
         time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
@@ -418,7 +416,7 @@ export const CreateChapterBody = zod
           .max(createChapterBodyContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
       ),
     mainModelId: zod
       .string()
@@ -426,7 +424,7 @@ export const CreateChapterBody = zod
       .max(createChapterBodyMainModelIdMax)
       .regex(createChapterBodyMainModelIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     subchapterModels: zod
       .array(
@@ -442,7 +440,7 @@ export const CreateChapterBody = zod
               .max(createChapterBodySubchapterModelsItemModelIdMax)
               .regex(createChapterBodySubchapterModelsItemModelIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
           })
           .describe(
@@ -508,7 +506,7 @@ export const CreateChapterResponse = zod
       .regex(createChapterResponseOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -565,7 +563,7 @@ export const CreateChapterResponse = zod
         .regex(createChapterResponseTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -575,7 +573,7 @@ export const CreateChapterResponse = zod
             .max(createChapterResponseTwoModelIdsItemMax)
             .regex(createChapterResponseTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -667,7 +665,7 @@ export const ImportChapterFromMoodleBody = zod.object({
     .regex(importChapterFromMoodleBodyMainModelIdRegExp)
     .optional()
     .describe(
-      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
     ),
   targetChapterId: zod
     .string()
@@ -676,7 +674,7 @@ export const ImportChapterFromMoodleBody = zod.object({
     .regex(importChapterFromMoodleBodyTargetChapterIdRegExp)
     .optional()
     .describe(
-      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
     ),
   targetVersion: zod
     .int()
@@ -731,7 +729,7 @@ export const ImportChapterFromMoodleResponse = zod
       .max(importChapterFromMoodleResponseIdMax)
       .regex(importChapterFromMoodleResponseIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     kind: zod
       .enum([
@@ -794,7 +792,7 @@ export const ImportChapterFromMoodleResponse = zod
               .max(importChapterFromMoodleResponseResultOneUploadIdMax)
               .regex(importChapterFromMoodleResponseResultOneUploadIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
             fileName: zod.string().describe('Název souboru, jak ho poslal prohlížeč (bezpečně zkrácený, bez cesty).'),
             size: zod.int().min(1).describe('Velikost v bajtech.'),
@@ -819,7 +817,7 @@ export const ImportChapterFromMoodleResponse = zod
               .max(importChapterFromMoodleResponseResultTwoChapterIdMax)
               .regex(importChapterFromMoodleResponseResultTwoChapterIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
             subchapters: zod
               .int()
@@ -1073,7 +1071,7 @@ export const ListChapterReadingProgressQueryParams = zod.object({
         .max(listChapterReadingProgressQueryChapterIdOneMax)
         .regex(listChapterReadingProgressQueryChapterIdOneRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       zod
         .array(
@@ -1083,7 +1081,7 @@ export const ListChapterReadingProgressQueryParams = zod.object({
             .max(listChapterReadingProgressQueryChapterIdTwoItemMax)
             .regex(listChapterReadingProgressQueryChapterIdTwoItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .max(listChapterReadingProgressQueryChapterIdTwoMax),
@@ -1149,7 +1147,7 @@ export const ListChapterReadingProgressResponse = zod
                   .regex(listChapterReadingProgressResponseTwoElementsItemChapterOneIdRegExp)
                   .optional()
                   .describe(
-                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                   ),
                 name: zod.string().nullish().describe('Název entity.'),
                 creatorId: zod
@@ -1208,7 +1206,7 @@ export const ListChapterReadingProgressResponse = zod
                     .regex(listChapterReadingProgressResponseTwoElementsItemChapterTwoMainModelIdRegExp)
                     .optional()
                     .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                     ),
                   modelIds: zod
                     .array(
@@ -1218,7 +1216,7 @@ export const ListChapterReadingProgressResponse = zod
                         .max(listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemMax)
                         .regex(listChapterReadingProgressResponseTwoElementsItemChapterTwoModelIdsItemRegExp)
                         .describe(
-                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                         ),
                     )
                     .optional()
@@ -1255,7 +1253,7 @@ export const ListChapterReadingProgressResponse = zod
                   .max(listChapterReadingProgressResponseTwoElementsItemProgressChapterIdMax)
                   .regex(listChapterReadingProgressResponseTwoElementsItemProgressChapterIdRegExp)
                   .describe(
-                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                   ),
                 lastSubchapterId: zod
                   .string()
@@ -1342,7 +1340,7 @@ export const UploadChapterImageResponse = zod
       .max(uploadChapterImageResponseImageIdMax)
       .regex(uploadChapterImageResponseImageIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     contentType: zod.enum(['image/png', 'image/jpeg', 'image/webp']).describe('Typ zjištěný z obsahu (FILE-023).'),
     width: zod.int().min(1).max(uploadChapterImageResponseWidthMax),
@@ -1411,7 +1409,7 @@ export const GetChapterLinkReachQueryParams = zod.object({
         .max(getChapterLinkReachQueryChapterIdItemMax)
         .regex(getChapterLinkReachQueryChapterIdItemRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
     )
     .max(getChapterLinkReachQueryChapterIdMax)
@@ -1426,7 +1424,7 @@ export const GetChapterLinkReachQueryParams = zod.object({
         .max(getChapterLinkReachQueryGroupIdItemMax)
         .regex(getChapterLinkReachQueryGroupIdItemRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
     )
     .max(getChapterLinkReachQueryGroupIdMax)
@@ -1490,7 +1488,7 @@ export const GetChapterResponse = zod
       .regex(getChapterResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -1547,7 +1545,7 @@ export const GetChapterResponse = zod
         .regex(getChapterResponseOneTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -1557,7 +1555,7 @@ export const GetChapterResponse = zod
             .max(getChapterResponseOneTwoModelIdsItemMax)
             .regex(getChapterResponseOneTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -1613,7 +1611,7 @@ export const GetChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -1629,7 +1627,7 @@ export const GetChapterResponse = zod
                 .max(getChapterResponseTwoSubchapterModelsItemModelIdMax)
                 .regex(getChapterResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
             })
             .describe(
@@ -1735,9 +1733,7 @@ export const UpdateChapterBody = zod
       .string()
       .max(updateChapterBodyOneDescriptionMax)
       .nullish()
-      .describe(
-        'Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5\nMINOR-4).\n',
-      ),
+      .describe('Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý).\n'),
     content: zod
       .object({
         time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
@@ -1762,7 +1758,7 @@ export const UpdateChapterBody = zod
           .max(updateChapterBodyOneContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
       ),
     mainModelId: zod
       .string()
@@ -1770,7 +1766,7 @@ export const UpdateChapterBody = zod
       .max(updateChapterBodyOneMainModelIdMax)
       .regex(updateChapterBodyOneMainModelIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     subchapterModels: zod
       .array(
@@ -1786,7 +1782,7 @@ export const UpdateChapterBody = zod
               .max(updateChapterBodyOneSubchapterModelsItemModelIdMax)
               .regex(updateChapterBodyOneSubchapterModelsItemModelIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
           })
           .describe(
@@ -1875,7 +1871,7 @@ export const UpdateChapterResponse = zod
       .regex(updateChapterResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -1932,7 +1928,7 @@ export const UpdateChapterResponse = zod
         .regex(updateChapterResponseOneTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -1942,7 +1938,7 @@ export const UpdateChapterResponse = zod
             .max(updateChapterResponseOneTwoModelIdsItemMax)
             .regex(updateChapterResponseOneTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -1998,7 +1994,7 @@ export const UpdateChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -2014,7 +2010,7 @@ export const UpdateChapterResponse = zod
                 .max(updateChapterResponseTwoSubchapterModelsItemModelIdMax)
                 .regex(updateChapterResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
             })
             .describe(
@@ -2126,7 +2122,7 @@ export const GetChapterSummaryResponse = zod
       .regex(getChapterSummaryResponseOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -2183,7 +2179,7 @@ export const GetChapterSummaryResponse = zod
         .regex(getChapterSummaryResponseTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -2193,7 +2189,7 @@ export const GetChapterSummaryResponse = zod
             .max(getChapterSummaryResponseTwoModelIdsItemMax)
             .regex(getChapterSummaryResponseTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -2293,7 +2289,7 @@ export const GetPublicSampleResponse = zod
           .max(getPublicSampleResponseContentBlocksMax),
       })
       .describe(
-        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
       ),
     mainModelId: zod
       .string()
@@ -2301,7 +2297,7 @@ export const GetPublicSampleResponse = zod
       .max(getPublicSampleResponseMainModelIdMax)
       .regex(getPublicSampleResponseMainModelIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     subchapterModels: zod.array(
       zod
@@ -2316,7 +2312,7 @@ export const GetPublicSampleResponse = zod
             .max(getPublicSampleResponseSubchapterModelsItemModelIdMax)
             .regex(getPublicSampleResponseSubchapterModelsItemModelIdRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         })
         .describe(
@@ -2356,7 +2352,7 @@ export const GetPublicSampleResponse = zod
           .max(getPublicSampleResponseModelsItemIdMax)
           .regex(getPublicSampleResponseModelsItemIdRegExp)
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
         name: zod.string(),
         fileId: zod
@@ -2365,7 +2361,7 @@ export const GetPublicSampleResponse = zod
           .max(getPublicSampleResponseModelsItemFileIdMax)
           .regex(getPublicSampleResponseModelsItemFileIdRegExp)
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
         mainTexture: zod.union([
           zod.object({
@@ -2375,7 +2371,7 @@ export const GetPublicSampleResponse = zod
               .max(getPublicSampleResponseModelsItemMainTextureOneTextureFileIdMax)
               .regex(getPublicSampleResponseModelsItemMainTextureOneTextureFileIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
           }),
           zod.null(),
@@ -2390,7 +2386,7 @@ export const GetPublicSampleResponse = zod
               .max(getPublicSampleResponseModelsItemOtherTexturesItemTextureFileIdMax)
               .regex(getPublicSampleResponseModelsItemOtherTexturesItemTextureFileIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
             csvContent: zod.string().nullable(),
             areas: zod.array(
@@ -2504,7 +2500,7 @@ export const GetChapterPublicSampleResponse = zod.object({
           .max(getChapterPublicSampleResponseCurrentOneChapterIdMax)
           .regex(getChapterPublicSampleResponseCurrentOneChapterIdRegExp)
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
         name: zod.string(),
       }),
@@ -2553,7 +2549,7 @@ export const SetChapterPublicSampleResponse = zod.object({
           .max(setChapterPublicSampleResponseCurrentOneChapterIdMax)
           .regex(setChapterPublicSampleResponseCurrentOneChapterIdRegExp)
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
         name: zod.string(),
       }),
@@ -2657,7 +2653,7 @@ export const PublishChapterBody = zod
                   .regex(publishChapterBodyAccessTargetsItemGroupIdRegExp)
                   .optional()
                   .describe(
-                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                   ),
               })
               .describe('Skupina (`groupId`) nebo student (`userId` = `sub`) vybraný při publikování.'),
@@ -2722,7 +2718,7 @@ export const PublishChapterResponse = zod
           .regex(publishChapterResponseChapterOneOneIdRegExp)
           .optional()
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
         name: zod.string().nullish().describe('Název entity.'),
         creatorId: zod
@@ -2779,7 +2775,7 @@ export const PublishChapterResponse = zod
             .regex(publishChapterResponseChapterOneTwoMainModelIdRegExp)
             .optional()
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
           modelIds: zod
             .array(
@@ -2789,7 +2785,7 @@ export const PublishChapterResponse = zod
                 .max(publishChapterResponseChapterOneTwoModelIdsItemMax)
                 .regex(publishChapterResponseChapterOneTwoModelIdsItemRegExp)
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
             )
             .optional()
@@ -2845,7 +2841,7 @@ export const PublishChapterResponse = zod
             })
             .optional()
             .describe(
-              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+              'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
             ),
           subchapterModels: zod
             .array(
@@ -2861,7 +2857,7 @@ export const PublishChapterResponse = zod
                     .max(publishChapterResponseChapterTwoSubchapterModelsItemModelIdMax)
                     .regex(publishChapterResponseChapterTwoSubchapterModelsItemModelIdRegExp)
                     .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                     ),
                 })
                 .describe(
@@ -2986,7 +2982,7 @@ export const UnpublishChapterResponse = zod
       .regex(unpublishChapterResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -3043,7 +3039,7 @@ export const UnpublishChapterResponse = zod
         .regex(unpublishChapterResponseOneTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -3053,7 +3049,7 @@ export const UnpublishChapterResponse = zod
             .max(unpublishChapterResponseOneTwoModelIdsItemMax)
             .regex(unpublishChapterResponseOneTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -3109,7 +3105,7 @@ export const UnpublishChapterResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -3125,7 +3121,7 @@ export const UnpublishChapterResponse = zod
                 .max(unpublishChapterResponseTwoSubchapterModelsItemModelIdMax)
                 .regex(unpublishChapterResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
             })
             .describe(
@@ -3253,7 +3249,7 @@ export const ChangeChapterOwnerResponse = zod
       .regex(changeChapterOwnerResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -3310,7 +3306,7 @@ export const ChangeChapterOwnerResponse = zod
         .regex(changeChapterOwnerResponseOneTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -3320,7 +3316,7 @@ export const ChangeChapterOwnerResponse = zod
             .max(changeChapterOwnerResponseOneTwoModelIdsItemMax)
             .regex(changeChapterOwnerResponseOneTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -3376,7 +3372,7 @@ export const ChangeChapterOwnerResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -3392,7 +3388,7 @@ export const ChangeChapterOwnerResponse = zod
                 .max(changeChapterOwnerResponseTwoSubchapterModelsItemModelIdMax)
                 .regex(changeChapterOwnerResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
             })
             .describe(
@@ -3628,7 +3624,7 @@ export const GetChapterCollaboratorImpactResponse = zod
             .max(getChapterCollaboratorImpactResponseCoursesItemCourseIdMax)
             .regex(getChapterCollaboratorImpactResponseCoursesItemCourseIdRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
           name: zod.string(),
           students: zod.int().min(getChapterCollaboratorImpactResponseCoursesItemStudentsMin),
@@ -3942,7 +3938,7 @@ export const GetChapterVersionResponse = zod
             .max(getChapterVersionResponseTwoContentBlocksMax),
         })
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       mainModelId: zod
         .string()
@@ -4176,7 +4172,7 @@ export const RestoreChapterVersionResponse = zod
       .regex(restoreChapterVersionResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -4233,7 +4229,7 @@ export const RestoreChapterVersionResponse = zod
         .regex(restoreChapterVersionResponseOneTwoMainModelIdRegExp)
         .optional()
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       modelIds: zod
         .array(
@@ -4243,7 +4239,7 @@ export const RestoreChapterVersionResponse = zod
             .max(restoreChapterVersionResponseOneTwoModelIdsItemMax)
             .regex(restoreChapterVersionResponseOneTwoModelIdsItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .optional()
@@ -4299,7 +4295,7 @@ export const RestoreChapterVersionResponse = zod
         })
         .optional()
         .describe(
-          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+          'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
       subchapterModels: zod
         .array(
@@ -4315,7 +4311,7 @@ export const RestoreChapterVersionResponse = zod
                 .max(restoreChapterVersionResponseTwoSubchapterModelsItemModelIdMax)
                 .regex(restoreChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp)
                 .describe(
-                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
                 ),
             })
             .describe(
@@ -4394,7 +4390,7 @@ export const GetChapterReadingProgressResponse = zod
       .max(getChapterReadingProgressResponseChapterIdMax)
       .regex(getChapterReadingProgressResponseChapterIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     lastSubchapterId: zod
       .string()
@@ -4471,7 +4467,7 @@ export const UpdateChapterReadingProgressResponse = zod
       .max(updateChapterReadingProgressResponseChapterIdMax)
       .regex(updateChapterReadingProgressResponseChapterIdRegExp)
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     lastSubchapterId: zod
       .string()
@@ -4544,7 +4540,7 @@ export const ListChapterAccessGrantsResponseItem = zod
           .regex(listChapterAccessGrantsResponseOneTargetGroupIdRegExp)
           .optional()
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
       })
       .describe(
@@ -4565,7 +4561,7 @@ export const ListChapterAccessGrantsResponseItem = zod
         .max(listChapterAccessGrantsResponseTwoIdMax)
         .regex(listChapterAccessGrantsResponseTwoIdRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       chapterId: zod
         .string()
@@ -4573,7 +4569,7 @@ export const ListChapterAccessGrantsResponseItem = zod
         .max(listChapterAccessGrantsResponseTwoChapterIdMax)
         .regex(listChapterAccessGrantsResponseTwoChapterIdRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       origin: zod
         .object({
@@ -4585,7 +4581,7 @@ export const ListChapterAccessGrantsResponseItem = zod
             .regex(listChapterAccessGrantsResponseTwoOriginCourseIdRegExp)
             .optional()
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
           courseGrantId: zod
             .string()
@@ -4594,7 +4590,7 @@ export const ListChapterAccessGrantsResponseItem = zod
             .regex(listChapterAccessGrantsResponseTwoOriginCourseGrantIdRegExp)
             .optional()
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         })
         .describe('Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.'),
@@ -4694,7 +4690,7 @@ export const CreateChapterAccessGrantBody = zod
           .regex(createChapterAccessGrantBodyTargetGroupIdRegExp)
           .optional()
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
       })
       .describe(
@@ -4744,7 +4740,7 @@ export const CreateChapterAccessGrantResponse = zod
           .regex(createChapterAccessGrantResponseOneTargetGroupIdRegExp)
           .optional()
           .describe(
-            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
           ),
       })
       .describe(
@@ -4765,7 +4761,7 @@ export const CreateChapterAccessGrantResponse = zod
         .max(createChapterAccessGrantResponseTwoIdMax)
         .regex(createChapterAccessGrantResponseTwoIdRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       chapterId: zod
         .string()
@@ -4773,7 +4769,7 @@ export const CreateChapterAccessGrantResponse = zod
         .max(createChapterAccessGrantResponseTwoChapterIdMax)
         .regex(createChapterAccessGrantResponseTwoChapterIdRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       origin: zod
         .object({
@@ -4785,7 +4781,7 @@ export const CreateChapterAccessGrantResponse = zod
             .regex(createChapterAccessGrantResponseTwoOriginCourseIdRegExp)
             .optional()
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
           courseGrantId: zod
             .string()
@@ -4794,7 +4790,7 @@ export const CreateChapterAccessGrantResponse = zod
             .regex(createChapterAccessGrantResponseTwoOriginCourseGrantIdRegExp)
             .optional()
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         })
         .describe('Odkud zpřístupnění pochází. Zděděné vzniká rozepsáním zpřístupnění kurzu.'),

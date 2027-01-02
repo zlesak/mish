@@ -25,7 +25,7 @@ export function packageOf(modulePath: string | undefined): string | undefined {
   if (/(?:^|\/)packages\/i18n\/locales\//.test(path)) return '@mish/i18n/locales';
   // @mish/content/schema (zod/mini, the SVG whitelist) is not shared on purpose (MF-01 singletons: only the editor's route needs it), so
   // its modules are their own package, not the shared @mish/content core (M2-10).
-  // The SVG whitelist belongs to the schema entry only (not the reader's core, DEVCR-M2-11 F7).
+  // The SVG whitelist belongs to the schema entry only (not the reader's core).
   if (/(?:^|\/)packages\/content\/(?:dist|src)\/(?:schema\/|sanitize\/svg\.)/.test(path)) return '@mish/content/schema';
   // @mish/content/links is not shared either: the few lines of the safe-link rule go with whoever asks, so that a page
   // showing one link doesn't load the whole content chunk.

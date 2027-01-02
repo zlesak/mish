@@ -188,8 +188,7 @@ describe('chapterContentSchema / parseContent', () => {
   });
 });
 
-// DEVCR-M2-2 round 2
-describe('document budget (MINOR-3) and parse cost (MINOR-1)', () => {
+describe('document budget and parse cost', () => {
   it('a document over CONTENT_LIMITS.requestBytes is refused at the root', () => {
     const big = { blocks: [{ id: 'a', type: 'code', data: { code: 'x'.repeat(CONTENT_LIMITS.code) } }] };
     const many = {

@@ -240,7 +240,7 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
   });
 }
 
-/** A stored background image (API-only role, NIT-3): kept as it is, never a texture. */
+/** A stored background image (API-only role): kept as it is, never a texture. */
 export const isBackground = (entry: Pick<FileEntry, 'stored'>) => entry.stored?.role === 'BACKGROUND_IMAGE';
 const isTexture = (entry: FileEntry) => usable(entry) && isImage(entry) && !isBackground(entry);
 
@@ -263,7 +263,7 @@ export const defaultMainKey = (entries: readonly FileEntry[]): string | null => 
 
 /**
  * The main texture the tree uses: none while a GLB keeps its own texture (`additional`, every image is an other
- * texture – DEVCR MAJOR-1), else the teacher's choice when it is still a texture, else {@link defaultMainKey}.
+ * texture), else the teacher's choice when it is still a texture, else {@link defaultMainKey}.
  */
 export function mainKeyFor(entries: readonly FileEntry[], choice: string | null, mode: GlbTextureMode): string | null {
   if (mode === 'additional') return null;
@@ -277,7 +277,7 @@ export function mainKeyFor(entries: readonly FileEntry[], choice: string | null,
 }
 
 /**
- * The GLB-texture mode an edit starts in (DEVCR MAJOR-1): a stored GLB with textures but no main texture keeps its own
+ * The GLB-texture mode an edit starts in: a stored GLB with textures but no main texture keeps its own
  * texture ("Ponechat vlastní texturu" when it was uploaded) – `additional`; anything else `undecided` as for a new model.
  */
 export function storedMode(root: StoredFileNode | null | undefined): GlbTextureMode {
@@ -450,7 +450,7 @@ export function buildTree(
   mainKey: string | null = null,
 ): { tree: InputFileDesc | null; unplaced: { key: string; reason: UnplacedReason }[] } {
   const allClean = entries.filter((e) => e.status === 'clean' && e.uploadId && e.check.type);
-  // NIT-3: stored background images keep their role; they never go through texture assembly.
+  // Stored background images keep their role; they never go through texture assembly.
   const backgrounds = allClean.filter(isBackground);
   const usableClean = allClean.filter((e) => !isBackground(e));
   // #241: the chosen main texture heads the images (FILE-012: the first image is the main one).

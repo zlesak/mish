@@ -25,7 +25,7 @@ import { exifOrientation, MalformedImageError, stripMetadata } from '../../../sh
 
 /**
  * `upload`: PNG, JPEG, WebP only (FILE-023). `legacy`: also GIF and whitelisted SVG – the types v1 stored as data URLs,
- * accepted from the Moodle import only (orchestrator decision Q1, V11-5).
+ * accepted from the Moodle import only (Q1, V11-5).
  */
 export type ImagePolicy = 'upload' | 'legacy';
 
@@ -94,9 +94,9 @@ export function prepareImage(
     if (e instanceof MalformedImageError) return { ok: false, problem: { code: 'IMAGE_INVALID', reason: 'structure' } };
     throw e;
   }
-  // The display size (MAJOR-4): orientations 5–8 turn the stored pixels by 90°, so width and height swap; the reader
+  // The display size: orientations 5–8 turn the stored pixels by 90°, so width and height swap; the reader
   // reserves this box (CLS) and the browser rotates by the kept orientation. Only for JPEG and PNG: Chromium does not
-  // apply the orientation of a WebP (DEVCR-V11-5 R3-1), so a swapped box would have the wrong aspect ratio (#234).
+  // apply the orientation of a WebP, so a swapped box would have the wrong aspect ratio (#234).
   const turned = sniffed.type !== 'image/webp' && exifOrientation(sniffed.type, data) >= 5;
   const [width, height] = turned ? [sniffed.height, sniffed.width] : [sniffed.width, sniffed.height];
   return { ok: true, image: { contentType: sniffed.type, width, height, data } };

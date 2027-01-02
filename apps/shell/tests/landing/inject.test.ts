@@ -22,7 +22,7 @@ describe('landing pre-render', () => {
     expect(html.indexOf('/page-init.css')).toBeLessThan(html.indexOf('/static/css/async/a.css'));
   });
 
-  // DEVCR-V5 NIT 3: the static HTML of "/" names the page and describes it; without JavaScript every path says why
+  // The static HTML of "/" names the page and describes it; without JavaScript every path says why
   // nothing works (the app needs it).
   it('gives the landing its title and description and adds a noscript notice (escaped)', () => {
     const html = injectLanding(template, markup, [], {

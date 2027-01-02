@@ -78,7 +78,7 @@ export const STUDENT_RESULTS_MAX = 20;
 export const studentQuerySchema = z.object({
   q: queryText(100)
     .transform((q) => q.trim())
-    // Measured on what is searched (DEVCR-V11-7 MAJOR-1): normalization drops combining marks, so "◌́◌́◌́" would become
+    // Measured on what is searched: normalization drops combining marks, so "◌́◌́◌́" would become
     // "" and match every student.
     .refine((q) => [...nameKey(q)].length >= STUDENT_QUERY_MIN, { error: 'too short' }),
   size: z.coerce.number().int().min(1).max(STUDENT_RESULTS_MAX).default(STUDENT_RESULTS_MAX),

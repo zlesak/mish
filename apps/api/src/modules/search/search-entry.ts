@@ -15,8 +15,8 @@ export const SEARCH_STATE_COLLECTION = 'search_state';
  * PV-11 (#53, SRC-022/023): one segment of a chapter's text for snippets, in document order. A part of the outline —
  * before the first subchapter (`null`) or one subchapter (the id of its level-1 header, as the reader's outline) — is
  * cut into segments of at most SEGMENT_LENGTH at spaces, so a search reads and maps back only the few segments it
- * shows (DEVCR-PV-11 MINOR-3). `text` is `original` normalized like the entry's `text`. No offset map is stored
- * (DEVCR-PV-11 MAJOR-1: it grew with every combining mark past the BSON limit); the snippet maps its segment at query
+ * shows. `text` is `original` normalized like the entry's `text`. No offset map is stored
+ * (it grew with every combining mark past the BSON limit); the snippet maps its segment at query
  * time (`normalizeWithMap`). The chapter's name is not a part: a match only in the name has no snippet.
  */
 export interface SearchPart {
@@ -29,7 +29,7 @@ export interface SearchPart {
   trail?: true;
 }
 
-/** Longest segment (UTF-16 units of `original`): bounds what one snippet reads (MINOR-3). */
+/** Longest segment (UTF-16 units of `original`): bounds what one snippet reads. */
 export const SEGMENT_LENGTH = 2048;
 
 /**
@@ -100,7 +100,7 @@ export const indexParts = (content: unknown): SearchPart[] =>
   });
 
 /**
- * DEVCR-PV-11 MAJOR-1: an entry that fits `budget` BSON bytes. Over it the parts go (the chapter stays searchable,
+ * An entry that fits `budget` BSON bytes. Over it the parts go (the chapter stays searchable,
  * without snippets); over it still, the text goes too (never reached by a valid chapter: kept so a write can never
  * fail on size and leave the previous entry's text in place).
  */

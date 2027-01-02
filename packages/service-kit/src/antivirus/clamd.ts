@@ -139,7 +139,7 @@ export class ClamdScanner implements VirusScanner {
       socket.on('end', () => {
         const reply = Buffer.concat(received).toString('utf8');
         // Closed without a complete reply: truncated, never clean. A complete z-reply ends with NUL (handled in 'data'),
-        // so reaching here with text means the reply was cut off, or it came before the end of our stream (DEVCR M1).
+        // so reaching here with text means the reply was cut off, or it came before the end of our stream.
         finish(() =>
           reply === ''
             ? reject(new Error('connection closed without a reply'))
@@ -188,7 +188,7 @@ class ReplyError extends ClientError {
   }
 }
 
-/** A reply that ended without the z-protocol NUL terminator: cut off, so not a verdict (DEVCR M1). */
+/** A reply that ended without the z-protocol NUL terminator: cut off, so not a verdict. */
 class TruncatedReplyError extends ClientError {
   constructor(readonly reply: string) {
     super(`clamd reply without NUL terminator: ${reply}`);

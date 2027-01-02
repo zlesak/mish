@@ -5,7 +5,7 @@ import { isTerminal, toView, type OperationDocument } from './operation';
 import { OperationsService } from './operations.service';
 
 /**
- * Why the server ended a stream that had not reached a terminal state; sent as a last event `closed` (decision m6).
+ * Why the server ended a stream that had not reached a terminal state; sent as a last event `closed`.
  * `superseded`: the user opened more than SSE_MAX_STREAMS_PER_USER streams and this was the oldest one, so the client
  * must not reconnect on its own (it would push out another stream, and so on). `expired`: the token expired; the
  * client reconnects with a fresh token.

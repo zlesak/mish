@@ -82,7 +82,7 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
       redirect_uri: settings.origin + settings.callbackPath,
       post_logout_redirect_uri: `${settings.origin}/`,
       response_type: 'code',
-      // The code and state come back in the URL fragment: never sent to nginx (access log) nor in a Referer (DEVCR-V4).
+      // The code and state come back in the URL fragment: never sent to nginx (access log) nor in a Referer.
       response_mode: 'fragment' as const,
       scope: 'openid',
       // The PKCE verifier and `state` survive the redirect in this tab's sessionStorage and are deleted by the callback;

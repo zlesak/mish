@@ -163,7 +163,7 @@ const ABOVE_BELOW = 1.25;
 /** #454: a chip's offset along the model's side (a slanted line) costs this many times its distance out of the model. */
 const ACROSS = 2;
 /**
- * #454 (DEVCR M1): a chip goes on a side of the model only when its point lies in the half of the model facing that side,
+ * #454: a chip goes on a side of the model only when its point lies in the half of the model facing that side,
  * give or take this share of the model's extent through the point.
  */
 const NEAR_HALF = 0.15;
@@ -306,7 +306,7 @@ function outsidePlaces(
   prior: Direction | undefined,
 ): PlacedCallout[] {
   const found: { place: PlacedCallout; cost: number }[] = [];
-  // The near half (DEVCR M1): a side is open only when the point lies in the half of the model facing it – measured on
+  // The near half: a side is open only when the point lies in the half of the model facing it – measured on
   // the model's extent through the point (its row for left and right, its column for up and down), with a tolerance of
   // NEAR_HALF of that extent – so no line runs out through the far edge across the whole model.
   const row = outline.rows(item.y - 1, item.y + 1);

@@ -1,7 +1,6 @@
 export interface RumOptions {
   /**
-   * RUM events (= `mish.rum` log lines) per window for the whole process: the global safety cap on log volume
-   * (DEVCR-V4 F6). Default 3000 per minute (~50 lines/s). Per-IP limiting is nginx `limit_req zone=rum` (W11).
+   * RUM events (= `mish.rum` log lines) per window for the whole process: the global safety cap on log volume. Default 3000 per minute (~50 lines/s). Per-IP limiting is nginx `limit_req zone=rum` (W11).
    */
   readonly maxEventsPerWindow?: number;
   readonly windowMs?: number;

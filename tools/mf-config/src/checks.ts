@@ -1,6 +1,6 @@
 // MF-01 and MF-05 checks over a built release: which file holds code of which package (chunk map from Rspack stats,
 // ./chunk-map.ts) against what each app's mf-manifest.json declares as a shared chunk. The manifest alone is not
-// enough (prototype finding #8, DEVCR W6): it lists no files for the @mish/ui entries the shell provides by path, and
+// enough (#8): it lists no files for the @mish/ui entries the shell provides by path, and
 // it cannot see a singleton's code that leaked into an expose chunk.
 
 import { WORKER_DIR } from './isolated-worker.ts';

@@ -105,7 +105,7 @@ export const MAX_LINE_CHARS = 64 * 1024;
 const MAX_FACE_CORNERS = 256;
 /**
  * Corners of one position looked up by walking its chain; beyond this many distinct corners (a position with thousands
- * of texture coordinates, DEVCR-M2-12 MINOR-3 `uv-chain`) the rest go to a hash map, so a lookup never walks further.
+ * of texture coordinates, the `uv-chain` case) the rest go to a hash map, so a lookup never walks further.
  */
 const CHAIN_CAP = 32;
 
@@ -226,7 +226,7 @@ export class ObjGeometryBuilder {
 
   /**
    * Drops repeated triangles (the same corners in the same winding, from any starting corner): they draw nothing more,
-   * and many copies sharing a vertex make the vertex cache optimisation quadratic (DEVCR-M2-12 MINOR-3). The opposite
+   * and many copies sharing a vertex make the vertex cache optimisation quadratic. The opposite
    * winding is another face (its back side) and stays. Linear: an open-addressing table of triangle numbers, 4 bytes
    * per slot at most 50 % full, taken from the budget. Returns the number of triangles kept.
    */
@@ -321,7 +321,7 @@ export class ObjGeometryBuilder {
     for (let i = 1; i <= count; i++) corners.push(this.corner(parts[i]!));
     // Fan triangulation (OBJLoader: a, b, c, then a, c, d, …). A triangle with two corners on the same position has no
     // area and draws nothing; it is dropped here, because thousands of them around one vertex make the vertex cache
-    // optimisation quadratic (DEVCR-M2-12 MINOR-3: 40 000 of them, 320 KB, took 46 s).
+    // optimisation quadratic (40 000 of them, 320 KB, took 46 s).
     const pos = this.outPos.data;
     for (let i = 1; i + 1 < count; i++) {
       const a = corners[0]!;
@@ -375,7 +375,7 @@ export class ObjGeometryBuilder {
 
   private num(token: string | undefined): number {
     const n = Number(token);
-    // Stored as float32: 1e39 would become Infinity and the GLB's bounds null (DEVCR-M2-12 NIT-2).
+    // Stored as float32: 1e39 would become Infinity and the GLB's bounds null.
     if (!Number.isFinite(n) || !Number.isFinite(Math.fround(n))) throw this.invalid('not a float32 number');
     return n;
   }

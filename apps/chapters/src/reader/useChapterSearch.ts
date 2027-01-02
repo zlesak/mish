@@ -52,7 +52,7 @@ function wordMatches(pieces: readonly string[], words: readonly string[]): TextM
 
 /**
  * How a query is matched: `phrase` (the reader's own search box) as one piece; `words` (a search result opened with
- * `?q=`) each word on its own (DEVCR-PV-11 MINOR-1), as the API's search and its snippets match them (SRC-001),
+ * `?q=`) each word on its own, as the API's search and its snippets match them (SRC-001),
  * so a snippet link with `?q=mozecek ridi` highlights both words wherever they are.
  */
 export type SearchMode = 'phrase' | 'words';
@@ -108,7 +108,7 @@ export interface ChapterSearch {
  * called when the active occurrence is in another step (the reader moves there); once it is shown, the occurrence is
  * scrolled into view. Ranges are taken from the DOM again whenever it may have been re-rendered (`renderKey`: the
  * step on screen, the areas of its model): an area link turns from a button into plain text and back, which detaches
- * the text nodes a stored Range pointed at (DEVCR-M2-8 MINOR 1). The order of occurrences does not change with that,
+ * the text nodes a stored Range pointed at. The order of occurrences does not change with that,
  * because the text does not.
  *
  * PV-11 (#53), #1058: the chapters listing opens the reader with `?q=`; that query is searched once when the chapter is
@@ -131,7 +131,7 @@ export function useChapterSearch(
   // request, used up once shown, so that they may leave it afterwards. A new object each time, also for the same one.
   const [request, setRequest] = useState<object | null>(null);
   const shownRef = useRef<object | null>(null);
-  // DEVCR-PV-11 NIT-B: word by word only for the query of `?q=`; what the reader types is one phrase.
+  // Word by word only for the query of `?q=`; what the reader types is one phrase.
   const [mode, setMode] = useState<SearchMode>('phrase');
 
   const search = useCallback(

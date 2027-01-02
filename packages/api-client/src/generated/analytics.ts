@@ -182,7 +182,7 @@ export const SubchapterDwellEventKind = {
 /**
  * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
  * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
- * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
+ * registruje statické route před route s `{…Id}`.
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$
@@ -376,7 +376,7 @@ export type LearningRecommendation = ChapterRecommendation | ModelAreaRecommenda
 /**
  * Průměr procent v **pásmu po 5 bodech**: dolní mez pásma (70 = 70–75 %, 95 = 95–100 %). Přesná hodnota se
  * nevrací: kdo zná jednotlivé výsledky (vlastník kvízu, R49), dopočítal by z přesného průměru podskupiny, kdo
- * do ní patří (rozdílový útok, DEVCR-AN-1 R2-M1; AN-029, AN-033).
+ * do ní patří (rozdílový útok; AN-029, AN-033).
  * @minimum 0
  * @maximum 95
  */
@@ -580,7 +580,7 @@ export interface ModelProblemAreas {
 }
 
 /**
- * Pásmo počtu různých studentů (PV-9, DEVCR-PV-9 MAJOR-1): přesný počet nikdy neodejde, student navíc se projeví
+ * Pásmo počtu různých studentů (PV-9): přesný počet nikdy neodejde, student navíc se projeví
  * jen překročením hranice pásma.
  */
 export type HeatmapBand = (typeof HeatmapBand)[keyof typeof HeatmapBand];
@@ -1268,7 +1268,7 @@ export type GetModelSelectionHeatmapParams = {
   /**
    * Kde výběry vznikly; výchozí `model`. **`quiz` je plánovaný** (výběry v přehrávači kvízu `quizId`, jen
    * vlastník kvízu): odložen, protože vlastník kvízu vidí každý pokus s časem (R49) a heatmapa po pokusu by
-   * ukázala průzkumná kliknutí toho studenta (DEVCR-PV-9 MAJOR-1). Do té doby `context=quiz` odpoví
+   * ukázala průzkumná kliknutí toho studenta. Do té doby `context=quiz` odpoví
    * `400 REQUEST_INVALID` s chybou `PLANNED` u parametru (ne ignoruje: odpověď kontextem `model` by mátla).
    */
   context?: GetModelSelectionHeatmapContext;
@@ -2353,7 +2353,7 @@ export const getGetModelSelectionHeatmapUrl = (modelId: string, params: GetModel
  * námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo, jako `ChapterReach`, R91).
  * Nikdy výběr jednotlivce.
  *
- * **Denní uzávěrka a pásma** (DEVCR-PV-9 MAJOR-1: přesné počty zjištěné před a po sezení jednoho studenta
+ * **Denní uzávěrka a pásma** (přesné počty zjištěné před a po sezení jednoho studenta
  * prozradily jeho buňky): počítají se jen výběry uložené serverem (`stored`) **před půlnocí dnešního dne
  * (Europe/Prague)**, takže dnešní výběry se ukážou nejdřív zítra, smíchané s výběry všech ostatních toho dne,
  * a odpověď se během dne nemění (ani její `ETag`; `Cache-Control: private, no-store`). Počty jsou jen
@@ -2362,7 +2362,7 @@ export const getGetModelSelectionHeatmapUrl = (modelId: string, params: GetModel
  * a sloupec, nic jemnějšího.
  *
  * Záměrně bez dalších filtrů (čas, skupina, kurz, pokus): dvě odpovědi lišící se jedním studentem by prozradily
- * jeho výběry (rozdílový útok, DEVCR-PV-5 MAJOR-1). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
+ * jeho výběry (rozdílový útok). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
  * mapu vynuluje a druhý den vidí, které buňky dosáhly pásma; jednoho studenta samotného nikdy (k ≥ 5 v buňce
  * i celkem), ale překročení hranice pásma v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí
  * (`docs/analytics.md`, „Heatmapa výběrů“).
@@ -2421,7 +2421,7 @@ export type GetModelSelectionHeatmapQueryError = Problem;
  * námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo, jako `ChapterReach`, R91).
  * Nikdy výběr jednotlivce.
  *
- * **Denní uzávěrka a pásma** (DEVCR-PV-9 MAJOR-1: přesné počty zjištěné před a po sezení jednoho studenta
+ * **Denní uzávěrka a pásma** (přesné počty zjištěné před a po sezení jednoho studenta
  * prozradily jeho buňky): počítají se jen výběry uložené serverem (`stored`) **před půlnocí dnešního dne
  * (Europe/Prague)**, takže dnešní výběry se ukážou nejdřív zítra, smíchané s výběry všech ostatních toho dne,
  * a odpověď se během dne nemění (ani její `ETag`; `Cache-Control: private, no-store`). Počty jsou jen
@@ -2430,7 +2430,7 @@ export type GetModelSelectionHeatmapQueryError = Problem;
  * a sloupec, nic jemnějšího.
  *
  * Záměrně bez dalších filtrů (čas, skupina, kurz, pokus): dvě odpovědi lišící se jedním studentem by prozradily
- * jeho výběry (rozdílový útok, DEVCR-PV-5 MAJOR-1). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
+ * jeho výběry (rozdílový útok). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
  * mapu vynuluje a druhý den vidí, které buňky dosáhly pásma; jednoho studenta samotného nikdy (k ≥ 5 v buňce
  * i celkem), ale překročení hranice pásma v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí
  * (`docs/analytics.md`, „Heatmapa výběrů“).
@@ -2466,7 +2466,7 @@ export function useGetModelSelectionHeatmap<
  * námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo, jako `ChapterReach`, R91).
  * Nikdy výběr jednotlivce.
  *
- * **Denní uzávěrka a pásma** (DEVCR-PV-9 MAJOR-1: přesné počty zjištěné před a po sezení jednoho studenta
+ * **Denní uzávěrka a pásma** (přesné počty zjištěné před a po sezení jednoho studenta
  * prozradily jeho buňky): počítají se jen výběry uložené serverem (`stored`) **před půlnocí dnešního dne
  * (Europe/Prague)**, takže dnešní výběry se ukážou nejdřív zítra, smíchané s výběry všech ostatních toho dne,
  * a odpověď se během dne nemění (ani její `ETag`; `Cache-Control: private, no-store`). Počty jsou jen
@@ -2475,7 +2475,7 @@ export function useGetModelSelectionHeatmap<
  * a sloupec, nic jemnějšího.
  *
  * Záměrně bez dalších filtrů (čas, skupina, kurz, pokus): dvě odpovědi lišící se jedním studentem by prozradily
- * jeho výběry (rozdílový útok, DEVCR-PV-5 MAJOR-1). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
+ * jeho výběry (rozdílový útok). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
  * mapu vynuluje a druhý den vidí, které buňky dosáhly pásma; jednoho studenta samotného nikdy (k ≥ 5 v buňce
  * i celkem), ale překročení hranice pásma v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí
  * (`docs/analytics.md`, „Heatmapa výběrů“).
@@ -2511,7 +2511,7 @@ export function useGetModelSelectionHeatmap<
  * námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo, jako `ChapterReach`, R91).
  * Nikdy výběr jednotlivce.
  *
- * **Denní uzávěrka a pásma** (DEVCR-PV-9 MAJOR-1: přesné počty zjištěné před a po sezení jednoho studenta
+ * **Denní uzávěrka a pásma** (přesné počty zjištěné před a po sezení jednoho studenta
  * prozradily jeho buňky): počítají se jen výběry uložené serverem (`stored`) **před půlnocí dnešního dne
  * (Europe/Prague)**, takže dnešní výběry se ukážou nejdřív zítra, smíchané s výběry všech ostatních toho dne,
  * a odpověď se během dne nemění (ani její `ETag`; `Cache-Control: private, no-store`). Počty jsou jen
@@ -2520,7 +2520,7 @@ export function useGetModelSelectionHeatmap<
  * a sloupec, nic jemnějšího.
  *
  * Záměrně bez dalších filtrů (čas, skupina, kurz, pokus): dvě odpovědi lišící se jedním studentem by prozradily
- * jeho výběry (rozdílový útok, DEVCR-PV-5 MAJOR-1). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
+ * jeho výběry (rozdílový útok). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
  * mapu vynuluje a druhý den vidí, které buňky dosáhly pásma; jednoho studenta samotného nikdy (k ≥ 5 v buňce
  * i celkem), ale překročení hranice pásma v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí
  * (`docs/analytics.md`, „Heatmapa výběrů“).
@@ -2548,7 +2548,7 @@ export function useGetModelSelectionHeatmap<
  * námitky** (AN-067, AN-068); `learnerCount` celé textury je `null` pod 5 (i nikdo, jako `ChapterReach`, R91).
  * Nikdy výběr jednotlivce.
  *
- * **Denní uzávěrka a pásma** (DEVCR-PV-9 MAJOR-1: přesné počty zjištěné před a po sezení jednoho studenta
+ * **Denní uzávěrka a pásma** (přesné počty zjištěné před a po sezení jednoho studenta
  * prozradily jeho buňky): počítají se jen výběry uložené serverem (`stored`) **před půlnocí dnešního dne
  * (Europe/Prague)**, takže dnešní výběry se ukážou nejdřív zítra, smíchané s výběry všech ostatních toho dne,
  * a odpověď se během dne nemění (ani její `ETag`; `Cache-Control: private, no-store`). Počty jsou jen
@@ -2557,7 +2557,7 @@ export function useGetModelSelectionHeatmap<
  * a sloupec, nic jemnějšího.
  *
  * Záměrně bez dalších filtrů (čas, skupina, kurz, pokus): dvě odpovědi lišící se jedním studentem by prozradily
- * jeho výběry (rozdílový útok, DEVCR-PV-5 MAJOR-1). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
+ * jeho výběry (rozdílový útok). **Zbytkové riziko:** vlastník si úpravou modelu (nová verze)
  * mapu vynuluje a druhý den vidí, které buňky dosáhly pásma; jednoho studenta samotného nikdy (k ≥ 5 v buňce
  * i celkem), ale překročení hranice pásma v den, kdy ví, že pracoval jediný student, tomu studentovi přisoudí
  * (`docs/analytics.md`, „Heatmapa výběrů“).

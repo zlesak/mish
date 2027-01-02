@@ -60,7 +60,7 @@ import { EMPTY_AFTER_FOLDING, HITS, MISSES, SEARCHED_NAME } from '../../shared/n
 // The `courses` module (V11-7, ADR 0007 R60–R62) in the app's composition on a Testcontainers Mongo replica set: groups
 // (CRS-014, CRS-015, CRS-019), the join code and its limit (CRS-017, CRS-018) on a fake clock, chapter access through a
 // group in the detail, the list, the search and a chapter's quiz (CRS-016), GroupDeleted (CRS-020) with the write
-// conflict against createChapterAccessGrant (DEVCR-V11-1 N9), every matrix cell of group.* over HTTP, contract shapes.
+// conflict against createChapterAccessGrant, every matrix cell of group.* over HTTP, contract shapes.
 
 const repoRoot = path.resolve(__dirname, '../../../../..');
 const matrix = loadMatrix();

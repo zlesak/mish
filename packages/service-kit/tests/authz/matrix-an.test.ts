@@ -136,7 +136,7 @@ describe('phase 3 matrix and contract (ADR 0008)', () => {
       expect(matrix.actions.get('learning-event.ingest')?.cells[role]?.when).toEqual([]);
   });
 
-  it('R80: export only the admin; only the initiator downloads, another admin gets 403 (DEVCR-AN-1 M5)', () => {
+  it('R80: export only the admin; only the initiator downloads, another admin gets 403', () => {
     expect(requiredRoles(matrix, 'startLearningExport')).toEqual(['admin']);
     expect(requiredRoles(matrix, 'downloadLearningExport')).toEqual(['admin']);
     expect(Object.keys(matrix.actions.get('analytics.export')?.cells ?? {})).toEqual(['admin']);

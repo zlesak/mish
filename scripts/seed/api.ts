@@ -118,8 +118,7 @@ export class SeedApi {
 
   /**
    * The id of the item named exactly `name` in a listing, or null. The listing filter is a substring match, so on a
-   * polluted stack the exact name can sit past the first page: pages of 100 are read until the exact name or the end
-   * (DEVCR-M3-3 NIT-5), bounded by `maxPages` so a stack with thousands of look-alikes fails loudly instead of looping.
+   * polluted stack the exact name can sit past the first page: pages of 100 are read until the exact name or the end, bounded by `maxPages` so a stack with thousands of look-alikes fails loudly instead of looping.
    */
   async findByName(
     listing: '/api/models' | '/api/chapters' | '/api/quizzes' | '/api/groups',

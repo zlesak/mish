@@ -84,7 +84,7 @@ async function transfer(
  * One signal that aborts when any of `signals` does (an operation's own cancel and the scene's dispose), and
  * `release()`, which removes its listeners from those signals once the operation is over. The model, generation and
  * scene signals live for the whole visit, so without `release` every finished load would leave listeners (and its
- * controller) on them (DEVCR-V3 H4). Written out instead of `AbortSignal.any` to control exactly that lifetime.
+ * controller) on them. Written out instead of `AbortSignal.any` to control exactly that lifetime.
  */
 export function linkSignals(...signals: Array<AbortSignal | undefined>): { signal: AbortSignal; release: () => void } {
   const present = signals.filter((s): s is AbortSignal => !!s);

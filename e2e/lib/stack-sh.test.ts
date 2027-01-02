@@ -39,7 +39,7 @@ beforeAll(() => {
   writeFileSync(path.join(root, 'e2e/keep.txt'), 'keep');
   writeFileSync(path.join(outside, 'keep.txt'), 'keep');
   symlinkSync(outside, path.join(root, 'e2e/.stack9'));
-  // Another checkout (e.g. another worktree's QA slot) with its own state directory.
+  // Another checkout (e.g. another worktree's test slot) with its own state directory.
   mkdirSync(path.join(outside, 'e2e/.stack2'), { recursive: true });
   writeFileSync(path.join(outside, 'e2e/.stack2/keep.txt'), 'keep');
 });

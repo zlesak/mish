@@ -276,7 +276,7 @@ describe('ThreeJSScene', () => {
     expect(subject.getBackgroundSpec()).toEqual({ type: 'color', value: '#112233' });
 
     // #280: the image background is gone (it never worked on the release: the picked file was a data: URL fetched
-    // with the token, which the CSP's connect-src refuses). The cube map went earlier (DEVCR-V3 F2: <img> requests
+    // with the token, which the CSP's connect-src refuses). The cube map went earlier (<img> requests
     // carry no Authorization).
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await subject.setBackground({ type: 'image', value: '/images/background.png' } as never);
@@ -868,7 +868,7 @@ describe('#268 camera to the area', () => {
     expect(rig(subject).controls!.target.toArray()).toEqual([0, 0, 1]);
   });
 
-  it('a stale focus never flies: area B chosen while the focus of A is still computed (DEVCR-268 m1)', async () => {
+  it('a stale focus never flies: area B chosen while the focus of A is still computed', async () => {
     reducedMotion(false);
     const { host, subject, currentModel, textureManager } = createSubject();
     const onAreaFocus = vi.fn();
@@ -1086,7 +1086,7 @@ describe('#268 camera to the area', () => {
     expect(rig(subject).controls!.target.toArray()).toEqual([0, -5, 0]);
   });
 
-  it('a highlight and a model switch requested together: the focus does not fly over the new model (DEVCR-268 R2)', async () => {
+  it('a highlight and a model switch requested together: the focus does not fly over the new model', async () => {
     reducedMotion(false);
     const { host, subject, currentModel, textureManager } = createSubject();
     const onAreaFocus = vi.fn();
@@ -1147,7 +1147,7 @@ describe('#268 camera to the area', () => {
       false,
     ],
   ] as const)(
-    'a pending focus never flies after %s: no flight, no onAreaFocus, its worker is cancelled (DEVCR-268 R2)',
+    'a pending focus never flies after %s: no flight, no onAreaFocus, its worker is cancelled',
     async (_name, change, fits) => {
       reducedMotion(false);
       const { host, subject, currentModel, modelManager, textureManager } = createSubject();
@@ -1204,7 +1204,7 @@ describe('#268 camera to the area', () => {
     },
   );
 
-  it('dispose while the focus is pending: no flight, no onAreaFocus, no render; the worker gets the scene signal (DEVCR-268 m2)', async () => {
+  it('dispose while the focus is pending: no flight, no onAreaFocus, no render; the worker gets the scene signal', async () => {
     reducedMotion(true);
     const { host, subject, currentModel, textureManager } = createSubject();
     const onAreaFocus = vi.fn();

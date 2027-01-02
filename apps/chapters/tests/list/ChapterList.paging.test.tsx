@@ -6,7 +6,7 @@ import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
 
-// DEVCR-M2-8 MINOR 3: a page past the end (an old shared link, chapters deleted meanwhile) is not "no chapters".
+// A page past the end (an old shared link, chapters deleted meanwhile) is not "no chapters".
 let i18n: I18n;
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });

@@ -10,7 +10,7 @@ function eventCount(body: unknown): number {
 
 /**
  * Global safety cap on POST /api/rum (T-B1-06): at most `maxEventsPerWindow` events – log lines – per window for the
- * whole process (DEVCR-V4 F6: counting batches allowed 20× more lines). A batch that does not fit into the rest of the
+ * whole process (counting batches allowed 20× more lines). A batch that does not fit into the rest of the
  * budget is refused whole with 429 before it is validated or logged. The body is already parsed here (≤ 8 kB); the
  * count is taken from `events` capped at the schema maximum, so a malformed body counts as one. Per-IP limiting is
  * nginx's `limit_req zone=rum` (W11); this cap only keeps a flood that gets past it from filling the logs, and it can

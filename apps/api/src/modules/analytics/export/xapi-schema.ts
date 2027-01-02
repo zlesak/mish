@@ -17,7 +17,7 @@ const EXTENSIONS = z.record(IRI, z.union([z.string(), z.number(), z.boolean(), z
 const activity = z.strictObject({
   objectType: z.literal('Activity'),
   id: IRI,
-  // Only the type: no correctResponsesPattern (the answer key stays in the system, DEVCR-AN-9 MAJOR-2).
+  // Only the type: no correctResponsesPattern (the answer key stays in the system).
   definition: z.strictObject({ type: IRI }).optional(),
 });
 
@@ -53,7 +53,7 @@ export const xapiStatementSchema = z.strictObject({
       extensions: EXTENSIONS.optional(),
     })
     .optional(),
-  // The UTC hour only (R80, DEVCR-AN-9 MAJOR-1).
+  // The UTC hour only (R80).
   timestamp: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:00:00\.000Z$/),
   version: z.literal('1.0.3'),
 });

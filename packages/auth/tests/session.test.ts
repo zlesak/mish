@@ -176,7 +176,7 @@ describe('sign-in and state', () => {
     expect(await client.getAccessToken()).toBeNull();
   });
 
-  it('DEVCR-V4 NIT 2: a sign-out that cannot start (Keycloak unreachable) keeps the session and rejects', async () => {
+  it('a sign-out that cannot start (Keycloak unreachable) keeps the session and rejects', async () => {
     await signIn();
     const before = await client.getAccessToken();
     port.signoutUrl.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -202,7 +202,7 @@ describe('sign-in and state', () => {
     expect(env.navigate).toHaveBeenCalledWith('https://kc/logout');
   });
 
-  it('S9 (DEVCR MAJOR-3): signOut waits until the deletion has finished before it leaves', async () => {
+  it('S9: signOut waits until the deletion has finished before it leaves', async () => {
     await signIn();
     let finish: () => void = () => undefined;
     env.clearLocalData.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
@@ -215,7 +215,7 @@ describe('sign-in and state', () => {
     expect(env.navigate).toHaveBeenCalledWith('https://kc/logout');
   });
 
-  it('S9 (DEVCR MAJOR-1): a deletion that throws synchronously never blocks the sign-out', async () => {
+  it('S9: a deletion that throws synchronously never blocks the sign-out', async () => {
     await signIn();
     env.clearLocalData.mockImplementation(() => {
       throw new DOMException('denied', 'SecurityError');
@@ -319,7 +319,7 @@ describe('access token and refresh (R16: refresh before expiry)', () => {
   });
 });
 
-describe('refresh failures (DEVCR-V4 MINOR-2: only invalid_grant ends the session)', () => {
+describe('refresh failures (only invalid_grant ends the session)', () => {
   it('a network error keeps the tokens (still valid) and retries with backoff; the retry succeeds', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await signIn();
@@ -359,7 +359,7 @@ describe('refresh failures (DEVCR-V4 MINOR-2: only invalid_grant ends the sessio
   });
 });
 
-describe('logs carry no secrets (DEVCR-V4 MINOR-1)', () => {
+describe('logs carry no secrets', () => {
   it('refresh and code-exchange failures log only name, error and error_description', async () => {
     const { inspect } = await import('node:util');
     const calls: unknown[][] = [];
@@ -456,7 +456,7 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     await vi.waitFor(() => expect(client.getState().status).toBe('expired'));
     client.dismissReauthentication();
     expect((await pending).status).toBe(401);
-    // DEVCR-V4 MINOR-3: anonymous would make every protected page leave for Keycloak and lose the form.
+    // Anonymous would make every protected page leave for Keycloak and lose the form.
     expect(client.getState()).toMatchObject({ status: 'expired', dismissed: true, user: { id: 'u-1' } });
     expect(env.navigate).not.toHaveBeenCalled();
   });
@@ -530,7 +530,7 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(env.endPage.mock.calls).toEqual([[true]]);
   });
 
-  it('DEVCR-V4 probe: a request in flight under u-1 whose 401 arrives after u-2 signed in is not refreshed or re-sent', async () => {
+  it('a request in flight under u-1 whose 401 arrives after u-2 signed in is not refreshed or re-sent', async () => {
     setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await signIn();

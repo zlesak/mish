@@ -104,7 +104,7 @@ export interface AreaLinkOptions {
   /** The shortcut was pressed with nothing to link: nothing selected and the caret outside an area link (#390). */
   onUnavailable: () => void;
   /**
-   * An area link in pasted content whose model, texture or colour is not well-formed (DEVCR-M2-10 MINOR 5): the link is
+   * An area link in pasted content whose model, texture or colour is not well-formed: the link is
    * not kept (the server's whitelist would drop it anyway), its text stays, and the editor tells the teacher.
    */
   onInvalid: (text: string) => void;
@@ -219,7 +219,7 @@ export const Caption = Node.create<CaptionOptions>({
 
 /**
  * An image with its alt text and caption: a stored chapter image by id (R58, `data-image-id`, shown through a `blob:`
- * URL or not at all while it loads), or a data URL while it is being uploaded (the server refuses a data URL on save, #234 T4).
+ * URL or not at all while it loads), or a data URL while it is being uploaded (the server refuses a data URL on save, #234).
  */
 export const ChapterImage = Image.extend({
   addAttributes() {
@@ -235,7 +235,7 @@ export const ChapterImage = Image.extend({
       credit: htmlAttr('credit', 'data-credit'),
     };
   },
-  // DEVCR-M2-10 MINOR 2: only an image kept in the document (a checked data URL, R33) is parsed; a pasted image from
+  // Only an image kept in the document (a checked data URL, R33) is parsed; a pasted image from
   // anywhere else (https:, javascript:, a relative path) is left out, so the page never requests it (CSP img-src)
   // and no broken image is left for the teacher to delete.
   parseHTML() {

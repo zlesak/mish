@@ -133,7 +133,7 @@ describe('placeBubble (#456)', () => {
       );
     });
 
-    describe('the placement on every frame of the step’s smooth scroll never flips (review r1 MAJOR-1)', () => {
+    describe('the placement on every frame of the step’s smooth scroll never flips', () => {
       /** Placements frame by frame as the target's start moves from `from` to `to`; the page ends at `endAt`. */
       const frames = (view: { width: number; height: number }, from: number, to: number, endAt?: number) => {
         const placements: string[] = [];

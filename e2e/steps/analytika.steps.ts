@@ -211,7 +211,7 @@ After({ tags: '@namitka' }, async () => {
 });
 
 When('v aplikaci přejde do profilu a zaškrtne námitku proti sběru', async ({ page, learning }) => {
-  // Not vacuous (DEVCR-AN-8 #4): the chapter's collector was running before the objection – the server said "no
+  // Not vacuous: the chapter's collector was running before the objection – the server said "no
   // objection" and the loader asked for release.json (it does so only then). Otherwise "no batch" proves nothing.
   await expect.poll(() => learning.objection, { timeout: 15_000 }).toContain(false);
   await expect.poll(() => learning.releaseAsked, { timeout: 15_000 }).toBeGreaterThan(0);

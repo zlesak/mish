@@ -1939,7 +1939,7 @@ components:
         kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
         už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
         (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
-        přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+        přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):
         `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
         `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
         obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
@@ -2290,8 +2290,7 @@ components:
           type: [string, 'null']
           maxLength: 2000
           description: |
-            Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý; DEVCR-M2-5
-            MINOR-4).
+            Popis kapitoly, nejvýš 2000 znaků: nese ho každý řádek výpisu (CH-014 drží výpis malý).
         content:
           $ref: '#/components/schemas/ChapterContent'
         mainModelId:

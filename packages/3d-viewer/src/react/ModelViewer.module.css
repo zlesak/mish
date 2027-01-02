@@ -16,7 +16,7 @@
      136 px before), shared with the rail, which leaves the block its width, and with the
      narrow appearance panel, which opens below it. The overlays' layers, bottom to top (#451): the area callouts
      (their own stacking context, so a selected chip is raised only among the chips), the camera panel, then the left
-     rail and the view cube, above the camera panel (DEVCR M1). The chrome is always above the chips. */
+     rail and the view cube, above the camera panel. The chrome is always above the chips. */
   --cube-face: 3rem;
 
   /* #290: the edge and corner areas on a face are this wide (the face's middle stays 2rem); a hair above the face. */
@@ -111,8 +111,8 @@
   display: none;
 }
 
-/* In fullscreen the notices stay with the stage, the page below is out of reach (#268, DEVCR R2 m2): the same element,
-   so an alert is not announced again and a focused Retry keeps the focus (DEVCR R3). They take at most half of the
+/* In fullscreen the notices stay with the stage, the page below is out of reach (#268): the same element,
+   so an alert is not announced again and a focused Retry keeps the focus. They take at most half of the
    height and scroll inside it, so the way out of fullscreen stays on screen. */
 .fullscreenRoot[data-fullscreen] .notices {
   max-block-size: 50%;
@@ -428,7 +428,7 @@
    the appearance never covers the panel – as tall as the stage at most (the appearance scrolls inside). It leaves the right side
    to the view cube and the camera panel, and takes pointer input only on its own controls: a drag beside them turns
    the model. Where the stage is too narrow for both, the rail ends above the opened camera panel (--rail-room,
-   railRoom.ts) and is painted above it, so an open "Vzhled" is never covered (VUI R2, DEVCR M1). */
+   railRoom.ts) and is painted above it, so an open "Vzhled" is never covered. */
 .rail {
   position: relative;
   z-index: var(--rail-layer);
@@ -560,7 +560,7 @@
    Its faces are buttons; faces turned away are hidden and take no clicks, the rest of its box lets drags through. A
    face seen head-on is 3rem (--cube-face on .stage, #287: 4rem before), the face nearest the viewer never smaller than
    3rem / √3 ≈ 28 px; a face seen at a steep angle can be a sliver: the accepted WCAG 2.5.8 exception – every face is
-   also in the tab order and has its key (VUI R2, DEVCR m4). No transitions: it follows the camera, which already
+   also in the tab order and has its key. No transitions: it follows the camera, which already
    respects reduced motion.
    #287: one compact block, the cube's box (6rem): "Výchozí pohled" and the toggle in its top corners. #302: no arrows
    around the cube (the faces, edges and corners are the way to every view); it starts folded, the block then being the
@@ -577,7 +577,7 @@
   --cube-step: calc(var(--cube-half) - var(--cube-edge) / 2);
 
   /* On the rail's layer and after it in the DOM: the caption of a focused face stays above an open "Vzhled", which
-     opens just below the cube on a phone (DEVCR R2 m2). */
+     opens just below the cube on a phone. */
   position: relative;
   z-index: var(--rail-layer);
   place-self: start end;
@@ -807,7 +807,7 @@
 }
 
 /* A low stage (fullscreen in a low window, 800 × 320): below the cube the caption lay over the top row of the opened
-   camera panel (#280, DEVCR m1). There it sits to the left of the cube's block, level with its bottom edge. Not on a
+   camera panel (#280). There it sits to the left of the cube's block, level with its bottom edge. Not on a
    narrow one, where it would not fit beside the cube. */
 @media (height < 22.5rem) and (width >= 30rem) {
   .cubeCaption {

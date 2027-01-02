@@ -177,7 +177,7 @@ export interface JobKindOptions {
   readonly onDead?: (job: JobDocument, error: unknown) => Promise<void>;
   /**
    * A handler still running this long after its timeout is stuck (it ignores its signal, which AS-07 forbids): an
-   * error-level `job-stuck` alert is logged once. Its slot stays taken (DEVCR M2) until it stops or the process restarts.
+   * error-level `job-stuck` alert is logged once. Its slot stays taken until it stops or the process restarts.
    * Default 2 × timeoutMs.
    */
   readonly stuckGraceMs?: number;
@@ -212,7 +212,7 @@ export interface QueueWorkerOptions {
   /**
    * stop(): after the grace the running handlers are aborted; this long more is given to those that honour the abort.
    * Handlers still running then are stuck: stop() returns anyway and leaves their jobs leased (no longer renewed), so
-   * another instance takes them over when the lease runs out (DEVCR n1).
+   * another instance takes them over when the lease runs out.
    */
   readonly abortWaitMs?: number;
 }
@@ -422,7 +422,7 @@ export class QueueWorker {
       for (const abandon of [...this.abandons]) abandon();
     }
     // Every write this instance has on the wire (lease renewals, outcomes) lands before stop() resolves, so "no longer
-    // renewed" holds exactly from then on (DEVCR r3-1). Bounded like the rest: a write cannot outlive abortWaitMs.
+    // renewed" holds exactly from then on. Bounded like the rest: a write cannot outlive abortWaitMs.
     const deadline = Date.now() + this.abortWaitMs;
     while (this.writes.size > 0 && Date.now() < deadline) {
       await Promise.race([
@@ -476,7 +476,7 @@ export class QueueWorker {
     const maxAttempts = job.maxAttempts ?? reg.maxAttempts;
     const jobs = this.db.collection<JobDocument>(JOBS_COLLECTION);
     // The attempt number is part of the lease: the same worker may run the job again (attempt n+2 after a takeover and
-    // a requeue) while a stale attempt still runs; owner and state then match, only the attempt tells them apart (n2).
+    // a requeue) while a stale attempt still runs; owner and state then match, only the attempt tells them apart.
     const mine = { _id: job._id, leaseOwner: this.owner, state: 'running' as const, attempts: job.attempts };
     if (job.attempts - (job.scanFailures ?? 0) > maxAttempts) {
       // Taken over after crashes more often than allowed: a job that kills its worker must not loop forever.
@@ -512,7 +512,7 @@ export class QueueWorker {
     this.aborts.add(abortShutdown);
     let leaseLost = false;
     // The lease is renewed until the handler has settled, even after a timeout: nobody else may start the job while
-    // this handler can still write (DEVCR M2).
+    // this handler can still write.
     const renew = setInterval(
       () =>
         void this.track(jobs.updateOne(mine, { $set: { leaseUntil: new Date(Date.now() + this.leaseMs) } }))
@@ -567,7 +567,7 @@ export class QueueWorker {
       this.abandons.delete(abandon);
     }
     if (abandoned) return; // stop() gave up on this handler: its job is left to lease expiry
-    // Decided only now that the handler has settled; the slot was held the whole time (DEVCR M2). An abort (timeout,
+    // Decided only now that the handler has settled; the slot was held the whole time. An abort (timeout,
     // shutdown, lost lease) decides the attempt even if the handler returned normally afterwards (but returnSettles).
     if (controller.signal.aborted && !(reg.returnSettles && outcome.ok))
       outcome = { ok: false, error: controller.signal.reason };
@@ -635,7 +635,7 @@ export class QueueWorker {
         },
       ),
     );
-    if (r.matchedCount === 0) return; // the job is no longer ours (lease taken over): its owner decides (DEVCR m1)
+    if (r.matchedCount === 0) return; // the job is no longer ours (lease taken over): its owner decides
     this.logger.warn(
       {
         'event.dataset': 'mish.queue',
@@ -672,7 +672,7 @@ export class QueueWorker {
         },
       ),
     );
-    // Not ours any more: no alert and no onDead for a job another worker is still running (DEVCR m1).
+    // Not ours any more: no alert and no onDead for a job another worker is still running.
     if (r.matchedCount === 0) return;
     // AS-02 + #96: dead-letter raises an alert; this line is what the alert matches.
     this.logger.error(

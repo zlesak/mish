@@ -51,7 +51,7 @@ export class SearchConsumer implements OnModuleInit, EventConsumer {
     const chapter = await this.chapters.getChapterForIndex(data.chapterId);
     // Gone meanwhile: its ChapterDeleted leaves the tombstone; the index never decides access anyway.
     if (chapter === null) return;
-    // liveEntry fits ENTRY_BUDGET (DEVCR-PV-11 MAJOR-1): the write cannot fail on size and leave the old text.
+    // liveEntry fits ENTRY_BUDGET: the write cannot fail on size and leave the old text.
     const entry = liveEntry(chapter, now);
     if (entry.partsOmitted)
       this.logger.warn(

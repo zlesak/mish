@@ -325,7 +325,7 @@ test('with JavaScript the app replaces the landing markup on another path (no la
   expect(await page.locator('body').ariaSnapshot()).not.toContain(texts.landing.lead.slice(0, 40));
 });
 
-// DEVCR-V5 MAJOR 1: TTFB and FCP of a remote route went to /unmatched because they arrive before the remote renders.
+// TTFB and FCP of a remote route went to /unmatched because they arrive before the remote renders.
 test('RUM: every event of a remote route carries its template; only a real 404 is /unmatched', async ({ page }) => {
   await page.addInitScript(() => {
     const sent: string[] = [];

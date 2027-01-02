@@ -1,4 +1,4 @@
-// The route table of an app comes from its route list (W14, DEVCR-V5 r2-1): every `<Route path>` the app renders is
+// The route table of an app comes from its route list (W14): every `<Route path>` the app renders is
 // an expression the e2e sweep can see (apps/shell/src/paths.ts, apps/<remote>/src/routes.ts), never a literal that no
 // list declares and nothing links to. Allowed without a list: index and layout routes (no path) and the catch-all "*".
 

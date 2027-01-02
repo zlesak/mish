@@ -168,7 +168,7 @@ describe('#452 Toggletip', () => {
   });
 });
 
-describe('#452 round 2: hover gap, outside click, Tab out, a panel that scrolls', () => {
+describe('#452: hover gap, outside click, Tab out, a panel that scrolls', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('the pointer may cross the gap from "?" to the panel without the panel closing (WCAG 1.4.13)', async () => {
@@ -273,7 +273,7 @@ describe('#452 round 2: hover gap, outside click, Tab out, a panel that scrolls'
   });
 });
 
-describe('#452 round 3: Tab out of a scrolling panel never loops, and skips hidden controls', () => {
+describe('#452: Tab out of a scrolling panel never loops, and skips hidden controls', () => {
   afterEach(() => vi.restoreAllMocks());
   const scrolling = () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
@@ -351,7 +351,7 @@ describe('#452 round 3: Tab out of a scrolling panel never loops, and skips hidd
   });
 });
 
-describe('#452 QA D1: a scroll never closes the help (WCAG 1.4.13: it stays until dismissed)', () => {
+describe('#452: a scroll never closes the help (WCAG 1.4.13: it stays until dismissed)', () => {
   it.each([
     ['the window', () => window],
     ['the document', () => document],

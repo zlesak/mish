@@ -1,4 +1,4 @@
-// Many files at once (DEVCR-M2-7 MAJOR 1, R30): one OBJ and seven textures dropped together in one tab. The server
+// Many files at once (R30): one OBJ and seven textures dropped together in one tab. The server
 // follows at most 5 operation streams per user; the form follows a few file checks over SSE and polls the rest, so
 // every row ends "bez virů" and none is reported interrupted.
 import { expect, test, type Page } from '@playwright/test';

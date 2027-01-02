@@ -13,18 +13,18 @@ import type { XapiStatement } from './xapi-schema';
  *   cannot be joined with each other (AN-061).
  * - **ids** are UUID v5 in a namespace derived from the same key (HMAC(export key, 'statements')): deterministic inside
  *   one export (an `answered` refers to its `completed`), different across exports, so an id is never a join key
- *   (AN-062, DEVCR-AN-1 M1).
+ *   (AN-062).
  * - a quiz `completed` becomes one `completed` plus one `answered` per question the learner answered (name
  *   `<statementId>/<questionId>`); a skipped question has no `answered` (nothing was answered), the completion still
  *   counts it in its score. Question ids are unique only inside their quiz, so the question IRI carries the quiz.
  * - no name, e-mail or anything else of the person: the stored record has none (AN-001, AN-002) and the strict schema
  *   (xapi-schema.ts) refuses any other actor field.
- * - **coarse time, no attempt, no key** (the user's decision on DEVCR-AN-9 MAJOR-1/2): `timestamp` is the UTC hour of
+ * - **coarse time, no attempt, no key** (the user's decision): `timestamp` is the UTC hour of
  *   `ts` (floored), durations are rounded to {@link DURATION_STEP_MS} (whole seconds), the attempt number `c.attempt`
  *   and the time of each question's last answer (`lastMs`) are not exported at all, and the quiz's answer key never
  *   leaves the system (correctness is `result.success`). The ids come from `statementId` – a random UUID v4, no time in
  *   it – hashed in the export key's namespace.
- * - **This does not make the export unlinkable** (DEVCR-AN-9 R2-MAJOR-1): whoever can read `assessment_attempts` or
+ * - **This does not make the export unlinkable**: whoever can read `assessment_attempts` or
  *   `assessment_results` (the operator, a backup) sees quiz, start/submit time and score of every attempt; the hour,
  *   the score and the duration in seconds of a `completed` match one attempt almost uniquely in a group of any size,
  *   and one matched row reveals the export pseudonym and so every row of that learner in the file. The export is
@@ -58,7 +58,7 @@ export function uuidV5(namespace: Buffer, name: string): string {
 
 /**
  * The step durations are rounded to (R80): whole seconds for now. One constant, so whole minutes (60_000) is a
- * one-line change if the user or the DPO asks for coarser data (DEVCR-AN-9 round 2).
+ * one-line change if the user or the DPO asks for coarser data.
  */
 export const DURATION_STEP_MS = 1000;
 
@@ -166,7 +166,7 @@ export function createXapiMapper(origin: string, exportKey: Buffer = randomBytes
             id: uuidV5(namespace, `${s._id}/${q.id}`),
             actor,
             verb: verb('answered'),
-            // No answer key (DEVCR-AN-9 MAJOR-2): `q.key` is never read here.
+            // No answer key: `q.key` is never read here.
             object: question,
             result: qResult,
             context: {

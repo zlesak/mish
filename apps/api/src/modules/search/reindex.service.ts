@@ -74,7 +74,7 @@ export class ReindexService implements OnModuleInit {
     await ctx.progress(null, 'INDEXING');
     for await (const chapter of this.chapters.iterateChaptersForIndex()) {
       ctx.signal.throwIfAborted();
-      // DEVCR-PV-11 MAJOR-1: one chapter that cannot be indexed is logged and counted, never the end of the run. It is
+      // One chapter that cannot be indexed is logged and counted, never the end of the run. It is
       // left out of `seen`, so the clean-up below removes its old entry: no outdated text stays searchable.
       try {
         const entry = liveEntry(chapter, new Date());

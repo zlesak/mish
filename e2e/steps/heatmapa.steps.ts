@@ -71,7 +71,7 @@ Given(
       { uv: [0.5, 0.5], students: 4, from: 25 },
     ]);
     // Stored synchronously by the ingest, but today: the daily cut-off (midnight Europe/Prague) leaves them out until
-    // tomorrow, so the owner's API shows nothing yet – not even the count (PV-9 round 3, DEVCR-PV-9 MAJOR-1).
+    // tomorrow, so the owner's API shows nothing yet – not even the count (PV-9).
     const api = await apiAs('alice');
     try {
       const body = (await (await api.get(heatmapPath(data))).json()) as Record<string, unknown>;
@@ -161,7 +161,7 @@ Then('mapa má nad obrázkem textury stejnou buňku jako tabulka', async ({ page
   expect(Math.max(contrastRatio(edge, '#ff0000'), contrastRatio(line, '#ff0000'))).toBeGreaterThanOrEqual(3);
   expect(contrastRatio(edge, line)).toBeGreaterThanOrEqual(3);
   // … and the screen shows them: one row of screenshot pixels through the cell's middle, from two cells left of it to
-  // two right. Anti-aliased lines (DEVCR-387 MAJOR-1) blurred into colours under 3:1 at 1x; crisp edges keep the
+  // two right. Anti-aliased lines blurred into colours under 3:1 at 1x; crisp edges keep the
   // tokens, so the first pixel visibly unlike the texture stands out from it at 3:1.
   const box = (await heatmap.locator('svg[data-heatmap-layer]').boundingBox())!;
   const unit = box.width / 32;
@@ -189,7 +189,7 @@ Then('mapa má nad obrázkem textury stejnou buňku jako tabulka', async ({ page
   const texture = row[0]!;
   expect(contrastRatio(texture, '#ff0000'), `texture ${texture}`).toBeLessThan(1.1);
   // The texture is a JPEG: its red band holds near-equal pixels (#fe0000, #fe0100 …), so the border is the first
-  // pixel visibly different from the texture, not merely unequal (DEVCR-387 round 2 MAJOR-2).
+  // pixel visibly different from the texture, not merely unequal.
   const border = row.find((px) => contrastRatio(px, texture) >= 1.2);
   expect(border, row.join(' ')).toBeDefined();
   expect(contrastRatio(texture, border!), `${texture} → ${border} in ${row.join(' ')}`).toBeGreaterThanOrEqual(3);
