@@ -212,7 +212,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 
 | # | Požadavek (zkráceně) | Jak splněno | Issue | Stav |
 |---|---|---|---|---|
-| 7.1.1 | V logu nejsou přihlašovací údaje a tokeny | Logger maskuje `Authorization` a těla s tokeny; nginx neloguje hlavičky; tokeny nikdy v URL (R16) | #17, #14 | návrh |
+| 7.1.1 | V logu nejsou přihlašovací údaje a tokeny | Logger maskuje `Authorization` a těla s tokeny; nginx z hlaviček zapisuje jen `Referer` (bez dotazu), `User-Agent` a `X-Forwarded-For`, nikdy `Authorization` ani cookie; cestu zapisuje bez dotazu jako app a u přihlašovacích cest píše do chybového logu jen kritická selhání brány samé, která nesou celý řádek požadavku (AUD-016); tokeny API nikdy v URL (R16) | #17, #14 | návrh |
 | 7.1.2 | V logu nejsou jiná citlivá data | Jen `sub`, ne jméno (AUD-007); obsah psaný uživatelem se neloguje (AUD-003); RUM bez osobních údajů (FE-07) | #17, #96 | návrh |
 | 7.1.3 | Logují se bezpečnostní události | Audit `mish.audit`: úspěchy zápisů, `denied`, `failure` (AUD-001–005, AUD-009); chyby validace jako `warn` | #17 | návrh |
 | 7.1.4 | Záznam má údaje pro časovou osu | ECS `@timestamp`, `trace.id`, `user.id`, `event.action`, `event.outcome` | #17 | návrh |
