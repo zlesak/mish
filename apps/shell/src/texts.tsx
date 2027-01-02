@@ -16,11 +16,13 @@ export const pageTexts = (path: string): string[] =>
     [paths.profile]: ['profile', 'study'],
     [paths.people]: ['people'],
     [paths.person]: ['people'],
+    [paths.useSummary]: ['usage'],
   })[path] ?? [];
 
 /** A catalogue that a page shows a failure of itself: the bar over the page offers no second retry for it. */
 export const ownFailure = (i18n: I18n, namespace: string) =>
-  ['landing', 'info', 'profile', 'study', 'dashboard', 'people'].includes(namespace) && !hasCatalog(i18n, namespace);
+  ['landing', 'info', 'profile', 'study', 'dashboard', 'people', 'usage'].includes(namespace) &&
+  !hasCatalog(i18n, namespace);
 
 /** For real-user monitoring: a catalogue that did not arrive is a file of the release that did not. */
 export const reportMissing = (faultCode?: string) =>

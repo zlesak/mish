@@ -73,10 +73,13 @@ describe('admin overview: no Moje studium (AN-6)', () => {
   });
 });
 
-describe('admin overview: finding a person (#1061)', () => {
+describe('admin overview: finding a person and the summary of use (#1061)', () => {
   it('links to the search', async () => {
     await loaded();
     expect(screen.getByRole('link', { name: i18n.t('dashboard:findPerson') }).getAttribute('href')).toBe('/people');
+    expect(screen.getByRole('link', { name: i18n.t('dashboard:useSummary') }).getAttribute('href')).toBe(
+      '/use-summary',
+    );
   });
 });
 

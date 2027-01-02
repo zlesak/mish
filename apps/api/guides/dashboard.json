@@ -141,7 +141,45 @@
       "id": "p9",
       "type": "paragraph",
       "data": {
-        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Správce má nad bloky odkaz <b>Najít osobu</b>: hledání podle jména nebo loginu, údaje osoby a co vlastní (viz návod <i>Odchod učitele</i>). Úvodní stránka na adrese / zůstává veřejná."
+        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Správce má nad bloky odkaz <b>Najít osobu</b>: hledání podle jména nebo loginu, údaje osoby a co vlastní (viz návod <i>Odchod učitele</i>). Vedle něj je <b>Souhrn užívání</b>. Úvodní stránka na adrese / zůstává veřejná."
+      }
+    },
+    {
+      "id": "h-use",
+      "type": "header",
+      "data": {
+        "text": "Souhrn užívání (správce)",
+        "level": 2
+      }
+    },
+    {
+      "id": "u-use",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Souhrn užívání</b> na Přehledu otevře anonymní počty za posledních 12 měsíců: publikovaný obsah a koncepty, lidi a studenty s dokončeným kvízem po měsících, dokončené pokusy, nejčtenější kapitoly a kurzy s průměrnou úspěšností. <b>Stáhnout CSV</b> uloží tatáž čísla do souboru pro Excel.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Lidé podle posledního požadavku</b> nejsou aktivní uživatelé po měsících: každý se počítá jen v měsíci, kdy byl v MISH naposledy.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Nejčtenější kapitoly vycházejí ze záznamů o učení, takže bez jejich sběru jsou prázdné, a nezapočítávají studenty s námitkou.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Počty lidí a pokusů jsou zaokrouhlené na desítky a pod 10 stojí „méně než 10“; pokusy a úspěšnost (na 5 %) se ukazují jen od 10 studentů. Počty obsahu jsou přesné. Žádná jména lidí v souhrnu nejsou. Čísla se obnovují nejvýš jednou za 5 minut.",
+            "meta": {},
+            "items": []
+          }
+        ]
       }
     },
     {

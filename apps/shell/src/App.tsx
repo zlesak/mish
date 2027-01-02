@@ -32,6 +32,10 @@ const PeoplePage = lazyOr<object>(() => loadPeople().then((m) => ({ default: m.P
 const loadPerson = () => import('./people/PersonPage');
 const PersonPage = lazyOr<object>(() => loadPerson().then((m) => ({ default: m.PersonPage })), PageFailed);
 
+// The admin's summary of use (#1061).
+const loadUsage = () => import('./usage/UsagePage');
+const UsagePage = lazyOr<object>(() => loadUsage().then((m) => ({ default: m.UsagePage })), PageFailed);
+
 // And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
 // No page has a loading boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until the
 // page is there (#827).
@@ -100,6 +104,16 @@ export function App() {
             <RequireRole role={pathRoles[paths.person]}>
               <WithTexts namespaces={pageTexts(paths.person)} code={loadPerson}>
                 <PersonPage />
+              </WithTexts>
+            </RequireRole>
+          }
+        />
+        <Route
+          path={paths.useSummary}
+          element={
+            <RequireRole role={pathRoles[paths.useSummary]}>
+              <WithTexts namespaces={pageTexts(paths.useSummary)} code={loadUsage}>
+                <UsagePage />
               </WithTexts>
             </RequireRole>
           }

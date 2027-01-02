@@ -20,6 +20,8 @@ export const paths = {
   /** The admin's search for a person and one person's page (#1061, AUTH-028). */
   people: '/people',
   person: '/people/:personId',
+  /** The admin's summary of use (#1061, AN-071). */
+  useSummary: '/use-summary',
 } as const;
 
 export const personHref = (personId: string) => `${paths.people}/${encodeURIComponent(personId)}`;
@@ -42,6 +44,7 @@ export const pathRoles = {
   [paths.dashboard]: 'student',
   [paths.people]: 'admin',
   [paths.person]: 'admin',
+  [paths.useSummary]: 'admin',
 } as const satisfies Record<string, 'student' | 'teacher' | 'admin'>;
 
 /** Sections of the information page (#39), the targets of the footer links and the documentation icon. */

@@ -1,0 +1,55 @@
+{
+  "title": "Souhrn užívání",
+  "period": "Anonymní počty za období {from} až {to}. Spočítáno {at}.",
+  "limit": "Počty lidí a pokusů jsou zaokrouhlené na desítky a úspěšnost na 5 %, aby z nich nešlo přesně vyčíst malé skupiny. „Méně než {min}“ může být i nula.",
+  "download": "Stáhnout CSV",
+  "loading": "Počítám souhrn",
+  "fileName": "souhrn-uzivani",
+  "fewer": "méně než {min}",
+  "fewerPeople": "méně než {min} lidí",
+  "fewerStudents": "méně než {min} studentů",
+  "content": {
+    "title": "Obsah",
+    "kind": "Druh",
+    "published": "Publikované",
+    "drafts": "Koncepty",
+    "chapters": "Kapitoly",
+    "models": "Modely",
+    "quizzes": "Kvízy",
+    "courses": "Kurzy"
+  },
+  "months": {
+    "title": "Po měsících",
+    "month": "Měsíc",
+    "lastRequest": "Lidé podle posledního požadavku",
+    "quizStudents": "Studenti s dokončeným kvízem",
+    "hint": "Každý člověk se počítá jen v měsíci svého posledního požadavku po přihlášení. Nejsou to aktivní uživatelé po měsících: kdo se vrátil později, v dřívějším měsíci chybí. Studenti s dokončeným kvízem se počítají v každém měsíci zvlášť. Lidé zahrnují i učitele a správce."
+  },
+  "attempts": {
+    "title": "Dokončené pokusy o kvízy za období"
+  },
+  "chapters": {
+    "title": "Nejčtenější kapitoly",
+    "name": "Kapitola",
+    "students": "Studenti",
+    "hint": "Kolik studentů si kapitolu otevřelo, podle záznamů o učení a bez studentů s námitkou. Nejvýš 10 kapitol. Počty jsou na desítky, pořadí blízkých kapitol je proto jen přibližné.",
+    "empty": "Žádnou kapitolu si v období podle záznamů neotevřelo aspoň {min} studentů.",
+    "off": "Záznamy o učení se teď nesbírají."
+  },
+  "courses": {
+    "title": "Kurzy",
+    "name": "Kurz",
+    "students": "Studenti s pokusem",
+    "attempts": "Pokusy",
+    "average": "Průměrná úspěšnost",
+    "averageColumn": "Průměrná úspěšnost (%)",
+    "hint": "Dokončené pokusy studentů o kvízy v kapitolách publikovaného kurzu, ať se k nim dostali kudykoli. Úspěšnost je průměr průměrů jednotlivých studentů. Kapitola může být ve více kurzech, pokusy kurzů se proto nesčítají.",
+    "empty": "Žádný publikovaný kurz.",
+    "truncated": "Jen prvních 200 kurzů podle názvu."
+  },
+  "error": {
+    "title": "Souhrn se nepodařilo načíst",
+    "text": "Zkontrolujte připojení a zkuste to znovu.",
+    "retry": "Zkusit znovu"
+  }
+}

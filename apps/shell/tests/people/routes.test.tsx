@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// /people and a person's page are the admin's alone (#1061, AUTH-028): the shell's own routes with its own guard.
+// /people, a person's page and the summary of use are the admin's alone (#1061, AUTH-028, AN-071): the shell's own routes with its own guard.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'people', 'study', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'people', 'usage', 'study', 'tour'] });
 });
 afterEach(() => {
   cleanup();
@@ -37,7 +37,7 @@ async function open(path: string, role: 'student' | 'teacher' | 'admin') {
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name }, { timeout: 10_000 });
 
-describe.each(['/people', '/people/alice-sub'])('%s', (path) => {
+describe.each(['/people', '/people/alice-sub', '/use-summary'])('%s', (path) => {
   it.each(['student', 'teacher'] as const)('a %s gets the 403 page', async (role) => {
     await open(path, role);
     expect(await heading(i18n.t('forbidden.title', { ns: 'shell' }))).toBeTruthy();
@@ -45,7 +45,8 @@ describe.each(['/people', '/people/alice-sub'])('%s', (path) => {
 
   it('the admin gets the page', async () => {
     await open(path, 'admin');
-    const title = path === '/people' ? 'people:search.title' : 'people:person.unknown.title';
+    const title =
+      { '/people': 'people:search.title', '/use-summary': 'usage:title' }[path] ?? 'people:person.unknown.title';
     expect(await heading(i18n.t(title))).toBeTruthy();
   });
 });
