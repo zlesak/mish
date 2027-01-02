@@ -183,6 +183,7 @@ export class CoursesService {
     // #449: Stav narrows only. It is ANDed with the access filter below, so a student's `draft` is an empty page.
     if (query.state !== undefined) base.push({ state: query.state });
     if (query.mine) base.push({ ownerIds: principal.sub });
+    if (query.ownerId !== undefined) base.push({ ownerIds: { $in: query.ownerId } });
     if (query.chapterId !== undefined) {
       // Only a chapter the caller may read narrows the list: else a student would learn which visible course holds a
       // chapter she cannot read (DEVCR-PV-3 MINOR-3). A teacher and the admin read every chapter (R35).

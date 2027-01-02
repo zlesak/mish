@@ -19,6 +19,9 @@ export const links = {
   course: (courseId: string) => `${courses}/${id(courseId)}`,
   newCourse: `${courses}/new`,
   joinCourse: `${courses}/join`,
+  /** Where a course's owners are changed. */
+  editCourse: (courseId: string) => `${courses}/${id(courseId)}/edit`,
+  group: (groupId: string) => `${courses}/groups/${id(groupId)}`,
   model: (modelId: string) => `${models}/${id(modelId)}`,
   /** A model with one of its areas chosen (#1001), by the area's name: the summary has no id of it. */
   modelArea: (modelId: string, areaName: string) => `${models}/${id(modelId)}?area=${encodeURIComponent(areaName)}`,

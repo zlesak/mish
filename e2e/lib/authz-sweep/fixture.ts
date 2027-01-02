@@ -775,7 +775,7 @@ export async function buildFixture(): Promise<Built> {
         'doc-image': docs.images,
         import: [{ kind: 'import', cls: 'new', id: '', target: null }],
       },
-      params: { searchTerm: SEARCH_TERM, anyQuiz: quizzes.alice.id, anyModel: seed.model },
+      params: { searchTerm: SEARCH_TERM, anyQuiz: quizzes.alice.id, anyModel: seed.model, anyPerson: subs.bart! },
       filters: {
         quizOf: {
           anonymous: quizzes.qa,
