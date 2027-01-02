@@ -161,6 +161,7 @@ describe('DeleteChapterDialog', () => {
 describe('EditorActionBar', () => {
   const props: EditorActionBarProps = {
     editing: true,
+    stayed: false,
     published: false,
     manages: true,
     dirty: false,

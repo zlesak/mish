@@ -542,6 +542,29 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('import.open') })));
   });
 
+  it('after a draft was stored here (CH-077): the same reload as before, with the keyboard on the import', async () => {
+    stored = { ...stored, state: 'draft' };
+    stream.final = succeeded('append');
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1/edit'));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
+    await waitFor(() => expect(editor.props).toBeDefined());
+    await areasRead();
+    await user.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await screen.findByRole('button', { name: t('editor.actions.show') });
+    await user.click(screen.getByRole('button', { name: t('import.open') }));
+    const dialog = await screen.findByRole('dialog', { name: t('import.target.title') });
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    stored = { ...stored, version: 4, content: { blocks: [h1('m1', 'Nová')] } };
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
+    const done = await screen.findByRole('dialog', { name: t('import.done.title') });
+    await user.click(within(done).getByRole('button', { name: t('import.close') }));
+    await waitFor(() => expect(editor.props!.initial).toEqual(stored['content']));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('import.open') })));
+    expect(screen.queryByText(t('editor.reloaded.title'))).toBeNull();
+  });
+
   it('the summary closed with Escape: the same reload (MINOR-1)', async () => {
     const { user, emit } = await importWithDraft('replace');
     await screen.findByRole('dialog', { name: t('import.done.title') });

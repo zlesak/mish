@@ -253,7 +253,7 @@ test(
     await expect(name()).toHaveValue(`${own.name} rozepsáno`);
     // After a save nothing is left to offer.
     await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
     await expect.poll(() => draftKeys(page)).toEqual([]);
   },
 );
@@ -326,7 +326,7 @@ test(
       await dialog.getByRole('combobox', { name: t.area.area, exact: true }).selectOption({ label: AREAS[0] });
       await dialog.getByRole('button', { name: t.mainArea.confirm, exact: true }).click();
       await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
-      await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}$`));
+      await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
       await openEditor(page, `/chapters/${chapter.id}/edit`);
       await expect(page.locator('[data-row="e1"]')).toContainText(AREAS[0]);
     } finally {

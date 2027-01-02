@@ -192,7 +192,7 @@ test(
     await offer.click();
     await expect(nameField(page)).toHaveValue(changed);
     await page.getByRole('button', { name: t.bar.saveDraft, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+    await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
     await expect.poll(() => draftKeys(page)).toEqual([]);
   },
 );
@@ -212,7 +212,7 @@ test(
     await nameField(page).fill(`${stored} první okno`);
     await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toHaveLength(2);
     await page.getByRole('button', { name: t.bar.saveDraft, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+    await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
     await expect.poll(() => draftKeys(page)).toHaveLength(1);
     await other.reload();
     await settle(other);
