@@ -17,6 +17,7 @@ import { DocsModule } from './modules/docs';
 import { FlagsModule } from './modules/flags';
 import { ModelsModule } from './modules/models';
 import { OperationsModule } from './modules/operations';
+import { PersonAccessModule } from './modules/person-access';
 import { PingModule } from './modules/ping';
 import { QuizzesModule } from './modules/quizzes';
 import { RumModule } from './modules/rum';
@@ -46,6 +47,7 @@ export class AppModule {
         ModelChapterAreaLinksModule,
         QuizzesModule,
         UsersModule,
+        PersonAccessModule,
         CoursesModule,
         SearchModule,
         DocsModule,

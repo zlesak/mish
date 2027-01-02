@@ -238,6 +238,10 @@ describe('a person for the admin (#1061, AUTH-028, AUD-013)', () => {
     expect(await found('ali .*')).toEqual([]);
     expect(await found('a l i c e zzz')).toEqual(['alice']);
     expect((await people('?q=%20a%20')).status).toBe(400);
+    // Spaces and repeats do not make the minimum: "a a" would find almost everybody.
+    for (const q of ['a a', 'a a a', 'ab ab'])
+      expect((await people(`?q=${encodeURIComponent(q)}`)).status, q).toBe(400);
+    expect((await people('?q=li%20wu')).status).toBe(200);
   });
 
   it('400 naming q or size: q missing or shorter than 3 characters, size above 50', async () => {
