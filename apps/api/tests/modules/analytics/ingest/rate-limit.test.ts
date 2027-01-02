@@ -1,4 +1,4 @@
-// LearningRateLimit on its own (AN-043, S5; DEVCR-AN-7 MAJOR-1): the sweep that bounds memory under a flood of users
+// LearningRateLimit on its own (AN-043, S5): the sweep that bounds memory under a flood of users
 // must remove expired windows only, so a user at the limit stays refused however many others send.
 import { describe, expect, it } from 'vitest';
 import { LearningRateLimit, SWEEP_ABOVE, eventCount } from '../../../../src/modules/analytics/ingest/rate-limit';
@@ -10,7 +10,7 @@ function limiter() {
 }
 
 describe('LearningRateLimit (AN-043)', () => {
-  it('MAJOR-1: past 1 000 tracked users the sweep keeps live windows – a user at 120 is still refused', () => {
+  it('past 1 000 tracked users the sweep keeps live windows – a user at 120 is still refused', () => {
     const { limit, clock } = limiter();
     expect(limit.take('full', 120)).toBeNull();
     clock.now = 1_000;
@@ -24,7 +24,7 @@ describe('LearningRateLimit (AN-043)', () => {
     expect(limit.take('u-0', 120)).toBe(31);
   });
 
-  it('MAJOR-1: windows that ended are swept (bounded memory) and their users start again from 0', () => {
+  it('windows that ended are swept (bounded memory) and their users start again from 0', () => {
     const { limit, clock } = limiter();
     for (let i = 0; i <= SWEEP_ABOVE; i++) limit.take(`u-${i}`, 120);
     clock.now = 59_999;

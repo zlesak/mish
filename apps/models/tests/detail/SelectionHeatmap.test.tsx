@@ -45,7 +45,7 @@ const { api, calls } = fakeApi({
   'GET /api/models/m1/files/f-cevy': () => new Response(new Blob(['x'], { type: 'image/png' })),
 });
 
-// Counts come only in bands (round 3, DEVCR-PV-9 MAJOR-1), higher band first as the server orders them.
+// Counts come only in bands, higher band first as the server orders them.
 const bandOf = (i: number) => (i < 5 ? '50+' : i < 10 ? '20-49' : i < 15 ? '10-19' : '5-9');
 const cells = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ x: i % 32, y: Math.floor(i / 32), learners: bandOf(i), areaId: null }));
@@ -102,7 +102,7 @@ describe('SelectionHeatmap in the model detail', () => {
   });
 
   it('the map layer and the table show the same cells: the busiest 20 first, all of them behind "show all"', async () => {
-    // DEVCR-PV-9 MINOR-1 (WCAG 1.1.1): the layer is aria-hidden and draws every cell, so every cell must be reachable
+    // WCAG 1.1.1: the layer is aria-hidden and draws every cell, so every cell must be reachable
     // in the table, and the alt text must not promise more than the table holds.
     heatmap = () => json(sufficient(25));
     // jsdom has no blob: URLs; with one the picture (and its alt) is drawn.
@@ -163,7 +163,7 @@ describe('SelectionHeatmap in the model detail', () => {
       await switchOn();
       await screen.findByRole('table', { name: t('heatmap.caption') });
       const layer = container.querySelector('svg[data-heatmap-layer]')!;
-      // DEVCR-387 MAJOR-1: at 1x the lines fell between pixels and were painted blurred (no pair at 3:1 on screen);
+      // At 1x the lines fell between pixels and were painted blurred (no pair at 3:1 on screen);
       // crisp edges paint them in the token colours themselves.
       expect(layer.getAttribute('shape-rendering')).toBe('crispEdges');
       const drawn = [...layer.querySelectorAll('rect')];
@@ -185,7 +185,7 @@ describe('SelectionHeatmap in the model detail', () => {
       for (const [i, cell] of cellRects.entries()) {
         const halo = halos[i]!;
         // Exactly the tokens proved at 3:1 on any texture colour (packages/tokens/tests/highlight.test.ts), not just
-        // any colour that happens to pass on red (DEVCR-387 MINOR-1: a red edge passed here, fails on a red-ish one).
+        // any colour that happens to pass on red (a red edge passed here, fails on a red-ish one).
         expect((cell as SVGElement).style.getPropertyValue('stroke')).toBe('var(--mish-color-heat-edge)');
         expect((halo as SVGElement).style.getPropertyValue('stroke')).toBe('var(--mish-color-heat-halo)');
         expect(halo.getAttribute('fill')).toBe('none');

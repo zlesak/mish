@@ -97,7 +97,7 @@ const stored = {
     },
   ],
 };
-/** DEVCR MAJOR-1 / NIT-3: a GLB that keeps its own texture (other textures only, one with areas) and a background. */
+/** A GLB that keeps its own texture (other textures only, one with areas) and a background. */
 const glbOwn = {
   ...stored,
   id: 'm8',
@@ -707,7 +707,7 @@ describe('#244 editing keeps the stored files', () => {
     expect(tree.relatedFiles.filter((n) => n.fileSenseType === 'MAIN_TEXTURE')).toHaveLength(1);
   });
 
-  it('MAJOR-1 / NIT-1 / NIT-3: a GLB keeping its own texture edits without a main texture; a name-only edit sends no files', async () => {
+  it('a GLB keeping its own texture edits without a main texture; a name-only edit sends no files', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m8/edit'));
     const name = await screen.findByRole('textbox', { name: t('form.name') });

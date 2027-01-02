@@ -3,9 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Model } from '../../src/scene/Model';
 import { ViewerController, type ViewerModel } from '../../src/scene/ViewerController';
 
-// Regression tests from the DEVCR-V3 review of W9 (probes P1, P2, P3, P7 by the reviewer, kept as written where
-// possible). F1: cancel / remove-while-loading abort only their own operations; F3: GPU resources of a replaced
-// object are freed; F2: no background is loaded through <img> (no Authorization header possible).
+// Regression tests for W9. Cancel / remove-while-loading abort only their own operations; GPU resources of a replaced
+// object are freed; no background is loaded through <img> (no Authorization header possible).
 
 vi.mock('../../src/scene/SceneSetup', async (importOriginal) => {
   const { SceneSetup } = await importOriginal<typeof import('../../src/scene/SceneSetup')>();
@@ -82,8 +81,8 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
 });
 
-describe('F1: cancel scope (models with textures)', () => {
-  it('P1 removing model A while an unrelated model B texture downloads must not abort B texture', async () => {
+describe('cancel scope (models with textures)', () => {
+  it('removing model A while an unrelated model B texture downloads must not abort B texture', async () => {
     fakeImages();
     const net = fakeFetch((url) => url.endsWith('/b/texture'));
     const { controller } = await viewer();
@@ -102,7 +101,7 @@ describe('F1: cancel scope (models with textures)', () => {
     expect(sceneOf(controller).modelManager.findModel('b')?.loadedMainTexture).toBeTruthy();
   });
 
-  it('P2 cancel while the main texture downloads also keeps the model from being drawn', async () => {
+  it('cancel while the main texture downloads also keeps the model from being drawn', async () => {
     fakeImages();
     const net = fakeFetch((url) => url.endsWith('/texture'));
     const { controller } = await viewer();
@@ -118,8 +117,8 @@ describe('F1: cancel scope (models with textures)', () => {
   });
 });
 
-describe('F3: GPU resources on A -> B -> A', () => {
-  it('P3 the first object of A is disposed when A is parsed again', async () => {
+describe('GPU resources on A -> B -> A', () => {
+  it('the first object of A is disposed when A is parsed again', async () => {
     fakeFetch();
     const { controller } = await viewer();
     const models: ViewerModel[] = [
@@ -149,7 +148,7 @@ describe('F3: GPU resources on A -> B -> A', () => {
   });
 });
 
-describe('F1: what a cancel leaves behind', () => {
+describe('what a cancel leaves behind', () => {
   it('a cancelled model stays unloaded until it is asked for again, then loads completely', async () => {
     fakeImages();
     let hold = true;
@@ -194,7 +193,7 @@ describe('F1: what a cancel leaves behind', () => {
   });
 });
 
-describe('F3: resource count over A -> B -> A -> B -> A', () => {
+describe('resource count over A -> B -> A -> B -> A', () => {
   it('only the objects of the current models hold geometries, materials and file textures', async () => {
     fakeImages();
     fakeFetch();
@@ -253,8 +252,8 @@ describe('F3: resource count over A -> B -> A -> B -> A', () => {
   });
 });
 
-describe('F2: no background through <img>', () => {
-  it('P7 a cube-map background is not offered any more: nothing loads, the spec is rejected', async () => {
+describe('no background through <img>', () => {
+  it('a cube-map background is not offered any more: nothing loads, the spec is rejected', async () => {
     const net = fakeFetch();
     const imageLoads: string[] = [];
     vi.spyOn(THREE.ImageLoader.prototype, 'load').mockImplementation(function (this: THREE.ImageLoader, url: string) {
@@ -275,8 +274,8 @@ describe('F2: no background through <img>', () => {
   });
 });
 
-describe('Re-review round 2: H1 base materials after A -> B -> A', () => {
-  it('H1 after A -> B -> A (re-parse), removing the main texture restores the file materials', async () => {
+describe('base materials after A -> B -> A', () => {
+  it('after A -> B -> A (re-parse), removing the main texture restores the file materials', async () => {
     fakeImages();
     fakeFetch();
     const { controller } = await viewer();
@@ -303,7 +302,7 @@ describe('Re-review round 2: H1 base materials after A -> B -> A', () => {
     expect(maps.every((m) => m !== main)).toBe(true);
   });
 
-  it('H1-control: same without A -> B -> A restores the file materials', async () => {
+  it('control: same without A -> B -> A restores the file materials', async () => {
     fakeImages();
     fakeFetch();
     const { controller } = await viewer();
@@ -323,7 +322,7 @@ describe('Re-review round 2: H1 base materials after A -> B -> A', () => {
   });
 });
 
-describe('Re-review round 2: H1 remembered file materials stay bounded', () => {
+describe('remembered file materials stay bounded', () => {
   it('after A -> B -> A -> B -> A, A remembers file materials only for the meshes it has now', async () => {
     fakeImages();
     fakeFetch();
@@ -346,8 +345,8 @@ describe('Re-review round 2: H1 remembered file materials stay bounded', () => {
   });
 });
 
-describe('Re-review round 2: H3 highlight textures', () => {
-  it('H3 a highlight result replaced by the next highlight is disposed', async () => {
+describe('highlight textures', () => {
+  it('a highlight result replaced by the next highlight is disposed', async () => {
     const model = new Model('m', '/m.obj');
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial());
     const group = new THREE.Group();
@@ -364,7 +363,7 @@ describe('Re-review round 2: H3 highlight textures', () => {
   });
 });
 
-describe('Re-review round 2: H3 keeps what is still needed', () => {
+describe('keeps what is still needed', () => {
   it('textures the model owns and the file texture kept for restoring are not disposed by a highlight', () => {
     const model = new Model('m', '/m.obj');
     const fileMap = new THREE.Texture();
@@ -387,8 +386,8 @@ describe('Re-review round 2: H3 keeps what is still needed', () => {
   });
 });
 
-describe('Re-review round 2: H4 abort listeners', () => {
-  it('H4 completed loads do not leave abort listeners on long-lived signals', async () => {
+describe('abort listeners', () => {
+  it('completed loads do not leave abort listeners on long-lived signals', async () => {
     fakeFetch();
     const { controller } = await viewer();
     const models: ViewerModel[] = [

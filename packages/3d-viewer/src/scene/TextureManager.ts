@@ -67,7 +67,7 @@ export function createMaskWorker(): Worker {
 export class TextureManager {
   /** Plain arrays of a geometry for the area focus, read once per geometry (#268). */
   private geometryData = new WeakMap<THREE.BufferGeometry, Omit<FocusMesh, 'name' | 'matrix'>>();
-  /** The focus still being computed for the last highlight; the next highlight cancels it (DEVCR-268 m1). */
+  /** The focus still being computed for the last highlight; the next highlight cancels it. */
   private pendingFocus: AbortController | null = null;
   /** The host handles failures itself: a failed texture download is logged at debug level (the landing stage, #295). */
   quiet = false;

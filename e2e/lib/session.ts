@@ -26,7 +26,7 @@ export async function signInFromShell(page: Page, user: TestUser, returnTo = '/'
 
 /**
  * The page has finished restoring the session and shows `user`'s account menu. The shell re-renders the account
- * button when the restore ends; clicking it earlier can hit the old element (DEVCR-V5 m3, WebKit).
+ * button when the restore ends; clicking it earlier can hit the old element (WebKit).
  */
 export async function expectSignedIn(page: Page, user: TestUser): Promise<void> {
   await settle(page);

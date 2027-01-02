@@ -278,14 +278,14 @@ describe('#268 the canvas announces every shortcut', () => {
   });
 });
 
-describe('#268 shortcuts anywhere in the stage (DEVCR m1, m2)', () => {
+describe('#268 shortcuts anywhere in the stage', () => {
   it('#268 with focus on a panel button the advertised keys work (camera, views, fullscreen)', async () => {
     const { container } = await viewer();
     const stage = container.querySelector('[data-tip-bounds]')!;
     await openCameraPanel();
     const button = await screen.findByRole('button', { name: 'Přiblížit' });
     button.focus();
-    // Each handled key is consumed: an arrow on a focused button must not also scroll the page (DEVCR R2 m1a).
+    // Each handled key is consumed: an arrow on a focused button must not also scroll the page.
     const handled = [
       press(button, '+'),
       press(button, 'ArrowLeft', { shiftKey: true }),
@@ -335,7 +335,7 @@ describe('#268 shortcuts anywhere in the stage (DEVCR m1, m2)', () => {
   });
 });
 
-describe('#268 fullscreen keeps the viewer’s own messages reachable (DEVCR R2 m2)', () => {
+describe('#268 fullscreen keeps the viewer’s own messages reachable', () => {
   const failScene = () => {
     const callbacks = scene.callbacks as unknown as {
       onError: (error: unknown, context: { modelId?: string }) => void;
@@ -374,7 +374,7 @@ describe('#268 fullscreen keeps the viewer’s own messages reachable (DEVCR R2 
     expect(stage.contains(retry)).toBe(false);
   });
 
-  it('#268 DEVCR R3: the notice is one element across fullscreen toggles (no re-announced alert, focus on Retry kept)', async () => {
+  it('#268: the notice is one element across fullscreen toggles (no re-announced alert, focus on Retry kept)', async () => {
     const { canvas, container } = await viewer();
     const root = container.querySelector('[data-fullscreen-root]')!;
     failScene();
@@ -393,7 +393,7 @@ describe('#268 fullscreen keeps the viewer’s own messages reachable (DEVCR R2 
     expect(document.activeElement).toBe(retry);
   });
 
-  it('#268 DEVCR R3: in native fullscreen the page is not inert, so the selection is announced once', async () => {
+  it('#268: in native fullscreen the page is not inert, so the selection is announced once', async () => {
     const request = vi.fn(function (this: HTMLElement) {
       return Promise.resolve();
     });
@@ -570,7 +570,7 @@ describe('VUI overlay controls in the scene', () => {
     expect([stage.scrollLeft, stage.scrollTop]).toEqual([0, 0]);
   });
 
-  it('VUI R2 (DEVCR M3): without WebGL the textures come before the areas and reports a choice', async () => {
+  it('without WebGL the textures come before the areas and reports a choice', async () => {
     const user = userEvent.setup();
     const onTextureChange = vi.fn();
     const { container } = await renderWithI18n(
@@ -591,7 +591,7 @@ describe('VUI overlay controls in the scene', () => {
     expect(onTextureChange).toHaveBeenCalledWith('parts2');
   });
 
-  it('VUI R2 (DEVCR m5): an Escape an inner control already took leaves the cube caption shown', async () => {
+  it('an Escape an inner control already took leaves the cube caption shown', async () => {
     await viewer();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
     const face = screen.getByRole('button', { name: 'Zepředu (anterior), Ant' });
@@ -609,7 +609,7 @@ describe('VUI overlay controls in the scene', () => {
 
   const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
-  describe('VUI R2 (DEVCR M1): the rail ends above the camera panel where they would overlap', () => {
+  describe('the rail ends above the camera panel where they would overlap', () => {
     const observers: Array<{ callback: () => void; targets: Element[] }> = [];
     const Original = globalThis.ResizeObserver;
     beforeEach(() => {
@@ -630,7 +630,7 @@ describe('VUI overlay controls in the scene', () => {
       globalThis.ResizeObserver = Original;
     });
 
-    it('VUI R3 (DEVCR n3): the observer is disconnected when the viewer goes away', async () => {
+    it('the observer is disconnected when the viewer goes away', async () => {
       const disconnect = vi.spyOn(globalThis.ResizeObserver.prototype, 'disconnect');
       const { unmount } = await viewer();
       const before = disconnect.mock.calls.length;
@@ -638,7 +638,7 @@ describe('VUI overlay controls in the scene', () => {
       expect(disconnect.mock.calls.length).toBeGreaterThan(before);
     });
 
-    it('VUI R2 measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
+    it('measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
       const { container } = await viewer();
       const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
       const rail = screen.getByTestId('specimen-panel').parentElement!;
@@ -699,7 +699,7 @@ describe('VUI overlay controls in the scene', () => {
     });
   });
 
-  it('VUI R2 the stylesheet: the rail is capped by the measured room and painted above the camera panel', () => {
+  it('the stylesheet: the rail is capped by the measured room and painted above the camera panel', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
     // The body of the first rule with exactly this selector – a plain text search, no pattern built from the selector.
     const rule = (selector: string) => {
@@ -871,7 +871,7 @@ describe('#452 the control help moved behind "?"', () => {
   });
 });
 
-describe('#452 round 3: Tab through a scrolling help never loops (DEVCR r2-m1)', () => {
+describe('#452: Tab through a scrolling help never loops', () => {
   afterEach(() => vi.restoreAllMocks());
   const helpButton = () => screen.getByRole('button', { name: 'Nápověda k ovládání' });
 

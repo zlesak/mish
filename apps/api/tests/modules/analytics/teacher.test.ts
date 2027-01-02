@@ -68,7 +68,7 @@ class FakeSources extends TeacherAnalyticsSources {
   }
   /**
    * A trap, not part of the port (PV-5, R87 amendment): study impact has no group / course filter. Should code ever ask
-   * for a filter's students again, it gets the DEVCR P1 groups (all 12 / all but key(1)) and the regression test below
+   * for a filter's students again, it gets the groups that differ by one student: (all 12 / all but key(1)) and the regression test below
    * sees the counts differ.
    */
   async studentKeys(filter: { groupId?: string; courseId?: string }) {
@@ -621,7 +621,7 @@ describe('getQuizStudyImpact (AN-029)', () => {
         .get(`/api/analytics/quizzes/qz1/study-impact?${q}`)
         .set(await alice());
 
-    it('DEVCR P1 as a regression: two groups that differ by one student give the same whole-quiz answer', async () => {
+    it('two groups that differ by one student give the same whole-quiz answer', async () => {
       await twelve();
       const whole = (await impact()).body;
       expect([whole.readers, whole.others]).toEqual([
@@ -629,7 +629,7 @@ describe('getQuizStudyImpact (AN-029)', () => {
         { count: 6, average: 50 },
       ]);
       // A filter the teacher controls (her group with / without one student) would difference that student's reading
-      // out (P1). The parameters are not in the contract: ignored like any unknown query parameter, never narrowing.
+      // out. The parameters are not in the contract: ignored like any unknown query parameter, never narrowing.
       for (const q of ['groupId=G-with-x', 'groupId=G-without-x', 'courseId=K-a', 'groupId=G-a&courseId=K-a']) {
         const res = await asked(q);
         expect(res.status, q).toBe(200);

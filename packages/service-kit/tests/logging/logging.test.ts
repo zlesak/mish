@@ -137,7 +137,7 @@ describe('audit stream mish.audit (R9, AUD-003)', () => {
     });
   });
 
-  it.each(['silent', 'error', 'warn'])('audit records are written even with LOG_LEVEL=%s (W4-2)', (level) => {
+  it.each(['silent', 'error', 'warn'])('audit records are written even with LOG_LEVEL=%s', (level) => {
     const { logger, lines } = captureLogger(level);
     const audit = new AuditLog(logger);
     logger.info('diagnostic line that this level drops');

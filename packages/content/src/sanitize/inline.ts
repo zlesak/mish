@@ -205,7 +205,7 @@ function appendText(children: InlineNode[], text: string): void {
 /** Parses inline HTML into the whitelisted tree. Never throws; anything not allowed is unwrapped or dropped. */
 export function parseInline(html: string): InlineNode[] {
   const root: InlineNode[] = [];
-  // Every lookup is O(1) per token (DEVCR-M2-2 MINOR-1): the innermost entry carries the insertion target, the kept
+  // Every lookup is O(1) per token: the innermost entry carries the insertion target, the kept
   // depth and whether a link is open; end tags find their entry through the positions of each open tag name.
   const stack: OpenEntry[] = [];
   const positions = new Map<string, number[]>();
@@ -292,7 +292,7 @@ export function parseInline(html: string): InlineNode[] {
 
 /**
  * Drops empty elements (except br) and merges adjacent text, so serialize → parse gives the same tree. A link or area
- * link whose text is blank is unwrapped (DEVCR-M2-2 MINOR-2): a button or link without a name fails a screen reader.
+ * link whose text is blank is unwrapped: a button or link without a name fails a screen reader.
  */
 function normalize(nodes: InlineNode[]): InlineNode[] {
   const out: InlineNode[] = [];

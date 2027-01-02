@@ -39,7 +39,7 @@ export function callbackCsp(template = path.join(repoRoot, 'infra/nginx/template
  * Which policy nginx gives a response (infra/nginx/templates/default.conf.template): the sign-in callback its own, the
  * shell's document (`location = /index.html`, reached by `/` and every client route through the fallback) the document
  * policy with 'wasm-unsafe-eval', every other file, root files like page-init.js and mf-manifest.json included, the
- * page policy (DEVCR-M2-12 MAJOR-2: by what is served, not by the extension).
+ * page policy (by what is served, not by the extension).
  */
 export function policyFor(pathname: string, servedFile: string, root: string): 'callback' | 'document' | 'page' {
   if (AUTH_CALLBACK.test(pathname)) return 'callback';

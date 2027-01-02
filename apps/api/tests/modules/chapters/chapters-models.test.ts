@@ -25,7 +25,7 @@ class NoTextSearchModule {}
 
 // Stage 3 (after M2-4): chapters with the *real* models module, no fake. Publishing asks the models module which
 // models are published (#47, R25), ChapterModelsChanged reaches the models usage projection through the outbox, and a
-// model in use cannot be deleted (MOD-010, R27). Also the gated /api/models JSON body limit (DEVCR-M2-4 MINOR-1).
+// model in use cannot be deleted (MOD-010, R27). Also the gated /api/models JSON body limit.
 
 const MODELS = 'models_models';
 const USAGE = 'models_usage';
@@ -309,7 +309,7 @@ describe('the picture of a chapter in the lists (#674)', () => {
   });
 });
 
-describe('gated JSON body limit of /api/models (DEVCR-M2-4 MINOR-1, T-B4)', () => {
+describe('gated JSON body limit of /api/models (T-B4)', () => {
   /** A createModel-shaped body over the default 100 kB (a long description, MOD-017). */
   const body = JSON.stringify({ name: 'Lebka', description: 'x'.repeat(300_000), files: [] });
   const post = (headers: Record<string, string>) =>

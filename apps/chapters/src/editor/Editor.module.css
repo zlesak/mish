@@ -216,7 +216,7 @@
   }
 }
 
-/* Why the last publish was refused (DEVCR MAJOR-2), above the choice of readers in the publish dialog. */
+/* Why the last publish was refused, above the choice of readers in the publish dialog. */
 .refusal {
   margin: 0;
   color: var(--mish-color-danger);

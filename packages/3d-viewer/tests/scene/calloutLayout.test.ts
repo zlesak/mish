@@ -340,7 +340,7 @@ describe('#302 layoutCallouts: chips do not jump while the model turns (MOD-025)
 });
 
 describe('#302 layoutCallouts: float rounding never drops a chip that fits', () => {
-  it('a lone chip near the right edge whose width is a long fraction is placed (DEVCR round 2)', () => {
+  it('a lone chip near the right edge whose width is a long fraction is placed', () => {
     const placed = layoutCallouts(
       [item('a', 892.4161448070855, 300, 139.7667621494116)],
       { width: 900, height: 560 },

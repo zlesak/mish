@@ -18,7 +18,7 @@ export function areaRef(modelId: string | undefined, textureId: string | undefin
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 /**
  * PNG, JPEG, WebP and GIF (D3, M2-11) by magic bytes; SVG (CH-027, D2) here only by size and canonical prefix (the
- * server's schema adds the whitelist check `checkSvgDataUrl`, DEVCR-M2-11 F7), at most MAX_SVG_BYTES, so a saved SVG
+ * server's schema adds the whitelist check `checkSvgDataUrl`), at most MAX_SVG_BYTES, so a saved SVG
  * is always one the whitelist wrote. Images are only ever shown through <img>.
  */
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'] as const;
@@ -54,7 +54,7 @@ function decodeBase64(base64: string): Uint8Array {
 }
 
 /**
- * The browser's SVG check (DEVCR-M2-11 F7): the size cap and the canonical prefix only. The whitelist itself
+ * The browser's SVG check: the size cap and the canonical prefix only. The whitelist itself
  * (`checkSvgDataUrl`, @mish/content/schema) runs on the server for every save and import, and an image is only ever
  * shown through <img>, where a browser runs no script and loads nothing; so the reader's route needs no XML parser.
  */
@@ -70,7 +70,7 @@ export function checkImageDataUrl(url: string): ImageUrlProblem | null {
   if (url.length > maxLength) return 'too-large';
   const match = DATA_URL.exec(url);
   if (!match) {
-    // An allowed type written another way (parameters, whitespace in the base64) is a format problem (DEVCR NIT-3).
+    // An allowed type written another way (parameters, whitespace in the base64) is a format problem.
     if (ALLOWED_TYPE_PREFIX.test(url)) return 'format';
     return /^data:image\/[^;,]*[;,]/i.test(url) ? 'type' : 'not-data-url';
   }

@@ -72,7 +72,7 @@ describe('write-step conditions (decision W7-B: cancellable, like not-in-use)', 
     }
   });
 
-  it('a read case is never sent to the write step: the allow cell must contain the missing condition (DEVCR m5)', () => {
+  it('a read case is never sent to the write step: the allow cell must contain the missing condition', () => {
     for (const op of ['getOperation', 'streamOperationEvents']) {
       const reads = cellCases(matrix, op, { writeStepConditions: ['cancellable'] });
       expect(reads.filter((c) => !c.expected.allowed && c.expected.status === 409)).toEqual([]);

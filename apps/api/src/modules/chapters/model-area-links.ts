@@ -99,8 +99,8 @@ export class ModelChapterAreaLinksImpl extends ModelChapterAreaLinks {
 
 /**
  * Provides ModelChapterAreaLinks app-wide. Global, so ModelsModule gets it without importing `chapters` (which imports
- * `models`): the dependencies stay one-way (chapters → models). Depends only on Mongo; AppModule imports it (V11-9,
- * decided by the orchestrator so chapters.module.ts stays untouched).
+ * `models`): the dependencies stay one-way (chapters → models). Depends only on Mongo; AppModule imports it (V11-9;
+ * registered there, so chapters.module.ts stays untouched).
  */
 @Global()
 @Module({

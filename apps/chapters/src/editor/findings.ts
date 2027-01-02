@@ -18,7 +18,7 @@ import { CONTENT_LIMITS, parseContent, utf8Length } from '@mish/content/schema';
 /**
  * What the save request carries besides the document (name ≤ 200 characters, description ≤ 2000, up to 200 subchapter
  * models, the envelope): about 20 kB at the very most. Kontrola keeps this much of the 2 MiB request free, so a document
- * it accepts never reaches nginx's or the app's 413 (DEVCR-V11-6 MAJOR-2).
+ * it accepts never reaches nginx's or the app's 413.
  */
 export const REQUEST_ENVELOPE_BYTES = 32 * 1024;
 
@@ -211,7 +211,7 @@ export function serverFindings(
   mainAreas: readonly MainArea[] = [],
 ): EditorFinding[] {
   return (errors ?? []).map((error) => {
-    // The stored-size refusal (2 MiB once images are ids, R58) is the document's, not a block's (DEVCR-V11-5 R2-1).
+    // The stored-size refusal (2 MiB once images are ids, R58) is the document's, not a block's.
     if (error.params?.['reason'] === 'document-too-large')
       return { severity: 'error' as const, code: 'DOCUMENT_TOO_LARGE' };
     const index = /^\/content\/blocks\/(\d+)/.exec(error.pointer ?? '')?.[1];

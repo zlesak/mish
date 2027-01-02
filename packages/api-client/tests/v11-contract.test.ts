@@ -53,7 +53,7 @@ describe('R60–R62 groups and the join code (V11-7)', () => {
     expect(Object.keys(CreateGroupJoinCodeBody.shape)).toEqual(['validFrom', 'validTo']);
   });
 
-  it('group name and description are bounded (DEVCR-V11-1 M2: hostile input up front)', () => {
+  it('group name and description are bounded (hostile input up front)', () => {
     expect(CreateGroupBody.safeParse({ name: 'x'.repeat(200) }).success).toBe(true);
     expect(CreateGroupBody.safeParse({ name: 'x'.repeat(201) }).success).toBe(false);
     expect(CreateGroupBody.safeParse({ name: 'G', description: 'x'.repeat(2001) }).success).toBe(false);
@@ -91,7 +91,7 @@ describe('R55 dashboard data (V11-10)', () => {
 
 describe('R63 impact preview (V11-9)', () => {
   it('takes the proposed files tree and lists questions by number and reason, never the area colour', () => {
-    // PV-7 (MOD-031, MINOR-4 of PV-6): the preview also takes the manual area mapping the save will send.
+    // PV-7 (MOD-031, PV-6): the preview also takes the manual area mapping the save will send.
     expect(Object.keys(PreviewModelImpactBody.shape)).toEqual(['files', 'areaMapping']);
     type Question = ModelImpact['quizzes'][number]['questions'][number];
     expectTypeOf<Question>().toHaveProperty('reason');
@@ -99,7 +99,7 @@ describe('R63 impact preview (V11-9)', () => {
   });
 });
 
-describe('#234 review follow-ups of v1.1 (additive)', () => {
+describe('#234 follow-ups of v1.1 (additive)', () => {
   it('the new problem codes are in the enum; a user grant carries only the user’s display name', () => {
     expect(Object.values(ChapterProblemCode)).toEqual(
       expect.arrayContaining(['IMAGE_QUOTA_EXCEEDED', 'GROUP_LIMIT_REACHED', 'CHAPTER_TOO_LARGE']),

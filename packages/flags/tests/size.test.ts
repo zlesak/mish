@@ -6,7 +6,7 @@ import { FLAGS } from '../src/flags.js';
 
 /**
  * The shell loads @mish/flags/web (with the OpenFeature web SDK) on every route, so it counts against the shared-JS
- * budget per route (W8, nfr.md; raised to 245 kB for the web SDK, user decision in M1 round 2, W10 updates nfr.md).
+ * budget per route (W8, nfr.md; raised to 245 kB for the web SDK, user decision in M1, W10 updates nfr.md).
  * Bundled and minified with React external (shared singleton), gzip -9 like the route budgets.
  */
 const FLAGS_WEB_GZIP_BUDGET = 9_000;

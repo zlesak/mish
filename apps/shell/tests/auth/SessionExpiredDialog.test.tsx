@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // Each test imports a fresh @mish/auth (vi.resetModules); on a loaded machine (turbo runs every package at once, a busy
-// Docker VM) the first import can take seconds, which is not a failure of the code under test (DEVCR-V4 MINOR-5).
+// Docker VM) the first import can take seconds, which is not a failure of the code under test.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
@@ -15,7 +15,7 @@ import { freshAuth, tokensFor } from '../auth';
 let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
-  // DEVCR-V4 MINOR-5: the dialog and notice load their @mish/ui modules lazily; compile them once up front so the
+  // The dialog and notice load their @mish/ui modules lazily; compile them once up front so the
   // first findByRole does not race a cold transform under a loaded machine (turbo runs every package at once).
   await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/button'), import('@mish/ui/notification')]);
 }, 60_000);
@@ -140,7 +140,7 @@ describe('session expired mid-form (#64)', () => {
     expect(environment.popupSignin).not.toHaveBeenCalled();
   });
 
-  it('DEVCR-V4 MINOR-3: on a protected page with the popup blocked, "Later" keeps the page and the form; an inline prompt signs in again', async () => {
+  it('on a protected page with the popup blocked, "Later" keeps the page and the form; an inline prompt signs in again', async () => {
     const { results, environment, client } = await setup('alice', { protectedPage: true });
     environment.popupSignin.mockRejectedValueOnce(new Error('popup blocked'));
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'koncept učitelky' } });

@@ -14,7 +14,7 @@ export interface Ending {
   resultId: string | undefined;
   /** Numbers of questions whose last answer the closed attempt does not hold (ASM-063); empty or absent = none. */
   uncounted?: number[];
-  /** Why they are missing: the time ran out (default), or the attempt was submitted elsewhere (DEVCR NIT-3). */
+  /** Why they are missing: the time ran out (default), or the attempt was submitted elsewhere. */
   reason?: LostReason;
 }
 

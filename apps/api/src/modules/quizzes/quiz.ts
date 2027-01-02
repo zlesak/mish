@@ -297,7 +297,7 @@ const questionInput = z.discriminatedUnion('type', [
   z.object({
     ...base,
     type: z.literal('OPEN_TEXT'),
-    // Not an R42 limit (main 30. 11.): the contract's maxLength as a shape rule.
+    // Not an R42 limit: the contract's maxLength as a shape rule.
     placeholder: z.string().max(500).optional(),
     requireDiacritics: z.boolean().optional(),
     // R40: exactMatch is required, a missing value is 400.

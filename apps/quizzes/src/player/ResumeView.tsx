@@ -70,7 +70,7 @@ export function ResumeView({
   });
   const { attemptId, quizId } = initial;
 
-  // The end dialog's chunk (QuizPlayerPage, lazy) is fetched now, while there is a connection (DEVCR MINOR-3).
+  // The end dialog's chunk (QuizPlayerPage, lazy) is fetched now, while there is a connection.
   useEffect(() => {
     // eslint-disable-next-line mish/no-dropped-rejection -- only fetched ahead; the dialog loads it again when shown
     void import('./EndingDialog').catch(() => undefined);
@@ -82,7 +82,7 @@ export function ResumeView({
   useEffect(() => {
     let cancelled = false;
     let lastCheck = Number.NEGATIVE_INFINITY;
-    /** The server has said what it holds at least once: from then on the status shows only what it said (MAJOR-1). */
+    /** The server has said what it holds at least once: from then on the status shows only what it said. */
     let compared = false;
     /** The attempt is closed: the page takes over (lost answers, the end dialog or the result). */
     const closed = (attempt: Attempt) => {
@@ -124,7 +124,7 @@ export function ResumeView({
           if (cancelled) return;
           countdown.sync(saved, playerClock.now());
           // The server keeps only a higher clientSeq (ASM-054): a lower one back means it still lacks this answer, a
-          // higher one that another tab's newer answer is there (not waiting, but not this one sent – MINOR-1).
+          // higher one that another tab's newer answer is there (not waiting, but not this one sent).
           if (saved.savedSeq < q.seq) continue;
           delivered += 1;
           const sent = saved.savedSeq === q.seq ? 1 : 0;

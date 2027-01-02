@@ -90,7 +90,7 @@ describe('FILE-022 OBJ checks (#44: no references outside the uploaded files)', 
     expect(inspectObj('v 0 0 0\n').map((f) => f.code)).toEqual(['FILE_CORRUPTED', 'OBJ_WITHOUT_TEXTURE_COORDS']);
     expect(inspectObj('v 0 0 0\nf 1 1 1\n')).toEqual([{ code: 'OBJ_WITHOUT_TEXTURE_COORDS', severity: 'warning' }]);
   });
-  it('NIT 3: a NUL byte anywhere (a valid text head on a binary tail) is a damaged file', () => {
+  it('a NUL byte anywhere (a valid text head on a binary tail) is a damaged file', () => {
     const nul = String.fromCharCode(0);
     expect(inspectObj(`v 0 0 0\nvt 0 0\nf 1 1 1\n${nul}${nul}binary`).map((f) => f.code)).toContain('FILE_CORRUPTED');
   });

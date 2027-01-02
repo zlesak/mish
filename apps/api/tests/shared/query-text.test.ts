@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { literalRegex, queryText } from '../../src/shared/query-text';
 
-// The one regex escaper of the API (DEVCR-M2-9 MINOR-1): text from a query is matched literally, and no control
+// The one regex escaper of the API: text from a query is matched literally, and no control
 // character reaches a Mongo $regex raw (Mongo refuses a pattern with an embedded NUL → it used to be a 500).
 describe('literalRegex', () => {
   it('matches the text literally: metacharacters lose their meaning (SRC-002)', () => {

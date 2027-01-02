@@ -312,7 +312,7 @@ describe('OutboxRelay (AS-04, T-B3-04)', () => {
     await relay.stop();
   });
 
-  it('P-R1: a duplicate key from the consumer’s own write is a failed delivery: retried, then dead-lettered with the alert (DEVCR M3)', async () => {
+  it('P-R1: a duplicate key from the consumer’s own write is a failed delivery: retried, then dead-lettered with the alert', async () => {
     await t.db.collection('effects').insertOne({ _id: 'taken' as never });
     await writeModel('m1');
     const log = captureLogger();

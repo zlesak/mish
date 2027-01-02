@@ -588,7 +588,7 @@ describe('#268 area focus through the mask worker', () => {
     expect(focusRequest.sampling).toEqual({ flipY: true, wrapU: false, wrapV: false });
     expect(focusRequest.view).toEqual(VIEW);
 
-    // DEVCR-268 m1: the highlight operation is over before the focus – the next area's highlight never waits for it.
+    // The highlight operation is over before the focus – the next area's highlight never waits for it.
     const result = await pending;
     expect(result?.focus).toBeInstanceOf(Promise);
     expect(state.worker!.terminate).not.toHaveBeenCalled();
@@ -664,7 +664,7 @@ describe('#268 area focus through the mask worker', () => {
     manager.cancelPendingFocus(); // nothing pending: no-op
   });
 
-  it('the scene signal (dispose) stops a pending focus: worker terminated, no focus (DEVCR-268 m2)', async () => {
+  it('the scene signal (dispose) stops a pending focus: worker terminated, no focus', async () => {
     const root = new THREE.Group();
     root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
     const model = texturedModel(root);

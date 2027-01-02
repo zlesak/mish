@@ -305,7 +305,7 @@ describe('the SRC rules of search, through both paths (searchChapters and listCh
 
 // ---------------------------------------------------------------------------------------------------------- access
 
-describe('DEVCR-M2-9 MINOR-1: a control character in q is 400, never 500', () => {
+describe('a control character in q is 400, never 500', () => {
   it('searchChapters?q with a NUL or ESC → 400 REQUEST_INVALID (parameter q); a tab is whitespace', async () => {
     await createChapter('Lebka', 'mozek');
     await deliver();
@@ -771,9 +771,9 @@ describe('PV-11 (#53): snippets per subchapter, after the access filter, at most
   });
 });
 
-// ------------------------------------------------------------------- PV-11 round 2 (DEVCR MAJOR-1, MINOR-2, NIT-2)
+// ------------------------------------------------------------------- PV-11
 
-describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex goes on past a failure', () => {
+describe('PV-11: a valid 2 MiB chapter is indexed within budget; reindex goes on past a failure', () => {
   const now = () => new Date();
   const chapterDoc = (id: string, name: string, content: unknown, extra: Record<string, unknown> = {}) => ({
     _id: id as never,
@@ -794,7 +794,7 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
     accessGrants: [],
     ...extra,
   });
-  /** Paragraphs of `unit` repeated, as large as a valid stored chapter may be (DEVCR probe-size.mjs). */
+  /** Paragraphs of `unit` repeated, as large as a valid stored chapter may be. */
   function bigContent(unit: string, marker: string) {
     const para = unit.repeat(Math.ceil(1000 / unit.length));
     const blocks: unknown[] = [{ id: 'h1', type: 'header', data: { text: 'Velká', level: 1 } }];
@@ -912,7 +912,7 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
     expect(log.lines().findLast((l) => l['event.action'] === 'search-reindex-done')?.['search.failed']).toBe(1);
   });
 
-  it('MINOR-2: an index entry older than the chapter gives no snippets (never stale text)', async () => {
+  it('an index entry older than the chapter gives no snippets (never stale text)', async () => {
     const id = await createChapter('Lebka', 'Mozeček starý');
     await deliver();
     const put = await http()
@@ -945,7 +945,7 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
     expect(fresh.snippets.map((s: { text: string }) => s.text)).toEqual(['Mozeček nový']);
   });
 
-  it('MINOR-3: the server sends one segment per subchapter, so a long subchapter does not crowd out the next ones', async () => {
+  it('the server sends one segment per subchapter, so a long subchapter does not crowd out the next ones', async () => {
     const words = (n: number) => Array.from({ length: n }, (_, i) => `kost${i}`).join(' ');
     const content = {
       blocks: [
@@ -963,7 +963,7 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
     expect(snippets.get('c-long')!.map((s) => s.subchapterId)).toEqual(['h', 'i']);
   });
 
-  it('NIT-2: SnippetService reads only the chapters it is given, at their version', async () => {
+  it('SnippetService reads only the chapters it is given, at their version', async () => {
     await index().insertMany(
       ['a', 'b'].map((id) =>
         liveEntry({ id, name: id, state: 'draft', version: 1, content: { blocks: [para('kost')] } as never }, now()),

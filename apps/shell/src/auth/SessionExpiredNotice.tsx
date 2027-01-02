@@ -13,7 +13,7 @@ const loadParts = () =>
 type Parts = Awaited<ReturnType<typeof loadParts>>;
 
 /**
- * The user closed the re-login dialog on a protected page (DEVCR-V4 MINOR-3): the page and its form stay, and this
+ * The user closed the re-login dialog on a protected page: the page and its form stay, and this
  * notice offers the re-login in a popup again. No redirect, which would drop what the user typed.
  */
 export function SessionExpiredNotice() {

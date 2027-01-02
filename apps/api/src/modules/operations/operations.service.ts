@@ -432,7 +432,7 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       await job.fence(within);
       return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), within)).modifiedCount === 1;
     } else {
-      // Fenced (DEVCR M2): the outcome of an attempt commits only while this worker still holds the job's lease, so a
+      // Fenced: the outcome of an attempt commits only while this worker still holds the job's lease, so a
       // stale attempt (lease lost) never overwrites what the attempt that took over decides.
       modified = await withTransaction(job.client, async (session) => {
         await job.fence(session);

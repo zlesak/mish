@@ -161,7 +161,7 @@ export const ListQuizzesQueryParams = zod.object({
         .max(listQuizzesQueryChapterIdOneMax)
         .regex(listQuizzesQueryChapterIdOneRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       zod
         .array(
@@ -171,7 +171,7 @@ export const ListQuizzesQueryParams = zod.object({
             .max(listQuizzesQueryChapterIdTwoItemMax)
             .regex(listQuizzesQueryChapterIdTwoItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .max(listQuizzesQueryChapterIdTwoMax),
@@ -188,7 +188,7 @@ export const ListQuizzesQueryParams = zod.object({
         .max(listQuizzesQueryModelIdOneMax)
         .regex(listQuizzesQueryModelIdOneRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       zod
         .array(
@@ -198,7 +198,7 @@ export const ListQuizzesQueryParams = zod.object({
             .max(listQuizzesQueryModelIdTwoItemMax)
             .regex(listQuizzesQueryModelIdTwoItemRegExp)
             .describe(
-              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
             ),
         )
         .max(listQuizzesQueryModelIdTwoMax),
@@ -252,7 +252,7 @@ export const ListQuizzesResponse = zod
               .regex(listQuizzesResponseTwoElementsItemOneIdRegExp)
               .optional()
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
             name: zod.string().nullish().describe('Název entity.'),
             creatorId: zod
@@ -1168,7 +1168,7 @@ export const CreateQuizResponse = zod
       .regex(createQuizResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -1937,7 +1937,7 @@ export const GetQuizResponse = zod
       .regex(getQuizResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -3247,7 +3247,7 @@ export const UpdateQuizResponse = zod
       .regex(updateQuizResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -3973,7 +3973,7 @@ export const GetQuizSummaryResponse = zod
       .regex(getQuizSummaryResponseOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -4236,7 +4236,7 @@ export const GetQuizWithAnswersResponse = zod
       .regex(getQuizWithAnswersResponseOneOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -4947,7 +4947,7 @@ export const PublishQuizResponse = zod
       .regex(publishQuizResponseOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -5107,7 +5107,7 @@ export const UnpublishQuizResponse = zod
       .regex(unpublishQuizResponseOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod
@@ -5277,7 +5277,7 @@ export const ChangeQuizOwnerResponse = zod
       .regex(changeQuizOwnerResponseOneIdRegExp)
       .optional()
       .describe(
-        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
       ),
     name: zod.string().nullish().describe('Název entity.'),
     creatorId: zod

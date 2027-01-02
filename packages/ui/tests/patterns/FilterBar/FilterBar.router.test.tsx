@@ -1,4 +1,4 @@
-// DEVCR M2-3-1: the filter bar under the shell's real router. react-router 7 wraps every navigation in
+// The filter bar under the shell's real router. react-router 7 wraps every navigation in
 // React.startTransition (BrowserRouter default), so a search box controlled by the URL would jump its caret to the
 // end, and keys typed before the router re-renders would each add a history entry.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';

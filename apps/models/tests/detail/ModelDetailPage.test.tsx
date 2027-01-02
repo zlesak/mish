@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The detail as its owner sees it (DEVCR-M2-7 MAJOR 3): actions, the version-conflict dialog and unpublishing with
+// The detail as its owner sees it: actions, the version-conflict dialog and unpublishing with
 // its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
 import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

@@ -21,7 +21,7 @@ describe('safeReturnTo (open-redirect guard)', () => {
     'data:text/html,x',
     'models',
     '',
-    // DEVCR-V4 MAJOR-1: dot segments resolve to a protocol-relative path.
+    // Dot segments resolve to a protocol-relative path.
     '/a/..//evil.com',
     '/..//evil.com',
     '/%2e%2e//evil.com',

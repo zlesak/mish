@@ -14,7 +14,7 @@ s `event.dataset: mish.rum` (ADR 0004 R23, FE-07). Nic neukládá do databáze.
    je `413` dřív, než se přečte.
 2. **Celková pojistka objemu logu** (`RumRateLimit`): nejvýš 3 000 **událostí** (= řádků `mish.rum`) za
    minutu pro celý proces; dávka, která se do zbytku rozpočtu nevejde, dostane celá `429` s `Retry-After`,
-   nic se nezapíše, jedno varování za okno. Počítají se události, ne dávky (DEVCR-V4 F6: 600 dávek × 20
+   nic se nezapíše, jedno varování za okno. Počítají se události, ne dávky (600 dávek × 20
    událostí by bylo 12 000 řádků za minutu). Je to **pojistka proti zahlcení logů, ne limit po IP**: jeden
    klient ji může vyčerpat a do konce okna RUM pro všechny zastavit – přijato, data jsou orientační. Limit po IP
    je **`limit_req zone=rum`** v nginx na `location ~* ^/api/rum/?$` (20 r/s, burst 100 na IP;
@@ -35,7 +35,7 @@ požadavek, který skončil jinak než 2xx/3xx, a to bez nich: čas, metodu a ce
 
 ## Co se zapisuje (FE-07)
 
-Jen pole s **uzavřeným formátem** (rozhodnutí main k DEVCR-V4 F4): šablona routy (`mish.rum.route`; statický
+Jen pole s **uzavřeným formátem**: šablona routy (`mish.rum.route`; statický
 segment = slova z malých písmen spojená jednou pomlčkou, max. 30 znaků, např. `/moje-studium`; číslice, velká
 písmena, `--` a pomlčka na kraji = `400` – kolektor posílá šablony z routeru, tohle je pojistka na serveru), remote
 (`mish.rum.remote`: jen `shell`, remoty z `tools/mf-config` nebo `Other`, jinak `400`), verze vydání (`400`, není-li to verze), rodina a hlavní verze

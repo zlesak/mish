@@ -100,7 +100,7 @@ export class ChapterStore {
     /** A handover is not a change of the chapter: `updated` stays (the version moves). */
     keepUpdated = false,
   ): Promise<ChapterDocument> {
-    // DEVCR-M2-5 MINOR-2: the stored document must fit Mongo's BSON limit; check the document this write would leave.
+    // The stored document must fit Mongo's BSON limit; check the document this write would leave.
     const projected = { ...before, ...set, accessGrants: [...before.accessGrants, ...pushGrants] };
     const budget = set.content === undefined ? OTHER_WRITE_BSON_BUDGET : CONTENT_WRITE_BSON_BUDGET;
     if (BSON.calculateObjectSize(projected) > budget) throw new TransactionAbort(DOCUMENT_TOO_LARGE);

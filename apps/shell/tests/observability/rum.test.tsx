@@ -5,7 +5,7 @@ import type { RumOptions } from '@mish/rum';
 
 type Metric = Parameters<Parameters<NonNullable<RumOptions['observeVitals']>>[0]>[0];
 
-// Fresh modules per test (vi.resetModules): slow on a loaded machine (DEVCR-V4 MINOR-5).
+// Fresh modules per test (vi.resetModules): slow on a loaded machine.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 const RELEASE = '2026.11.28-abcdef1';

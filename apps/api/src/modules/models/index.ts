@@ -14,7 +14,7 @@ export {
   type SnapshotTransaction,
 } from './ports';
 /**
- * JSON body limit of createModel / updateModel, sized for the worst case of MOD-017 (DEVCR-M2-4 MINOR-1): a
+ * JSON body limit of createModel / updateModel, sized for the worst case of MOD-017: a
  * `description` of 250 000 characters that are each 3 bytes in UTF-8 (750 000 bytes; JSON keeps them unescaped) plus
  * the name, the student description and the file tree, with room to spare: 800 KiB. nginx allows 1 MiB on this path.
  */

@@ -228,8 +228,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
       await sleep(50);
     }
 
-    // Heartbeat: a request that runs longer than lockMs (a 150 MB upload) keeps its key; only a dead one loses it
-    // (DEVCR m2). Writes below are fenced by the token, so a request whose key was taken over changes nothing.
+    // Heartbeat: a request that runs longer than lockMs (a 150 MB upload) keeps its key; only a dead one loses it. Writes below are fenced by the token, so a request whose key was taken over changes nothing.
     const mine = { _id: id, state: 'pending' as const, lockToken: token };
     let beating: Promise<unknown> | undefined;
     const heartbeat = setInterval(

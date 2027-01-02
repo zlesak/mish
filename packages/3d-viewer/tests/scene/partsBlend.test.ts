@@ -134,7 +134,7 @@ describe('createPartsBlend', () => {
     expect(t.worker.requests).toHaveLength(1);
   });
 
-  it('R1 (review): a highlight in over-main frees the coverage; cleared, the coverage drawn has its bytes', async () => {
+  it('a highlight in over-main frees the coverage; cleared, the coverage drawn has its bytes', async () => {
     const t = setup();
     t.model.applyTexture(t.parts);
     t.blend.sync();
@@ -154,7 +154,7 @@ describe('createPartsBlend', () => {
     expect(now.image.data).toHaveLength(32 * 8 * 4);
   });
 
-  it('R2 (review): over → as it is → over while keying: only the current keying counts, the stale one is ignored', async () => {
+  it('over → as it is → over while keying: only the current keying counts, the stale one is ignored', async () => {
     const t = setup();
     t.model.applyTexture(t.parts);
     t.blend.sync();

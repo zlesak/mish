@@ -12,7 +12,7 @@ export interface QueuedOperation {
 }
 
 /**
- * Runs operations one after another and holds the cancel scopes of the loading ones (DEVCR-V3 F1). A failed operation
+ * Runs operations one after another and holds the cancel scopes of the loading ones. A failed operation
  * does not stop the queue; a cancelled one is not reported.
  */
 export class LoadQueue {

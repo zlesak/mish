@@ -198,7 +198,7 @@ export const TallTarget: Story = {
 
 /**
  * The same on a phone (the bubble always docked, as below 480 px): while the step's scroll brings the list up, the
- * bubble stays at the bottom; it never flashes to the top and back (#474 review r1).
+ * bubble stays at the bottom; it never flashes to the top and back (#474).
  */
 export const TallTargetPhone: Story = {
   render: () => <TallList dockBelow={100_000} />,

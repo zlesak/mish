@@ -1,7 +1,7 @@
 import type { ClientSession, Db } from 'mongodb';
 
 /**
- * The own write's side of the issue projections' guard (QZ-049, CH-039, PV-8; DEVCR-PV-8 MAJOR-1). A write that counts
+ * The own write's side of the issue projections' guard (QZ-049, CH-039, PV-8). A write that counts
  * an entity's problems reads the models' areas; a model event's consumer recomputes every entity it finds over the
  * model. A write that **adds** an entity to a model (create, or an update that now uses the model) is invisible to a
  * consumer running at the same time, so the two would touch no common document and both commit – the consumer

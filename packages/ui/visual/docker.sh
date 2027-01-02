@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the visual tests in the official Playwright image, the same one CI uses, so screenshots match pixel for pixel.
 # Always linux/amd64 (what GitHub's ubuntu-latest runs): the arm64 variant of the same tag renders shadows and the
-# dialog scrim differently, so baselines from an Apple-silicon host without --platform fail in CI (DEVCR-V2 W6-1).
+# dialog scrim differently, so baselines from an Apple-silicon host without --platform fail in CI.
 # On arm64 hosts this runs under emulation (Colima/Docker Desktop with Rosetta or QEMU), ~1-2 minutes.
 # Build Storybook first (pnpm --filter @mish/ui build-storybook). Pass Playwright arguments through, e.g.
 #   pnpm --filter @mish/ui test-visual:docker --update-snapshots

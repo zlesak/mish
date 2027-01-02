@@ -43,7 +43,7 @@ function placeRow(row: HTMLElement, stage: HTMLElement, panel: DOMRect | undefin
 
 /**
  * Caps the left rail (comboboxes, appearance) so it ends above the camera panel when the two share the stage's width
- * (VUI R2, DEVCR M1: an open "Vzhled" at 640–700 px lay under the opened panel – 1280 px at 200 % zoom is 640 px). The
+ * (an open "Vzhled" at 640–700 px lay under the opened panel – 1280 px at 200 % zoom is 640 px). The
  * cap is the `--rail-room` property the stylesheet reads; the appearance then scrolls inside the rail. Where the panel
  * is clear of the rail (a wide stage, a folded panel) or the rail has no box (narrow layout: `display: contents`, the
  * panel below the model) there is no cap.

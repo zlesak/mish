@@ -186,7 +186,7 @@ export class CoursesService {
     if (query.ownerId !== undefined) base.push({ ownerIds: { $in: query.ownerId } });
     if (query.chapterId !== undefined) {
       // Only a chapter the caller may read narrows the list: else a student would learn which visible course holds a
-      // chapter she cannot read (DEVCR-PV-3 MINOR-3). A teacher and the admin read every chapter (R35).
+      // chapter she cannot read. A teacher and the admin read every chapter (R35).
       if (!(await this.readable(principal, [query.chapterId])).has(query.chapterId))
         return { total: 0, page: query.page, elements: [] };
       base.push({ chapterIds: query.chapterId });

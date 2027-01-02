@@ -32,7 +32,7 @@ import { apiFetch } from '../fetcher.ts';
 /**
  * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
  * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
- * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
+ * registruje statické route před route s `{…Id}`.
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$
@@ -1019,7 +1019,7 @@ export type QuizResultsOverviewQuestionsItem = {
   type: QuestionType;
   /**
    * Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
-   * Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (DEVCR M3-1 NIT 5, main 30. 11.).
+   * Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené.
    * @minimum 0
    */
   resultCount: number;
@@ -1069,7 +1069,7 @@ export type QuizResultsOverviewQuestionsItem = {
   timedOutShare?: number;
   /**
    * **Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech, bez zkušebních pokusů
-   * učitelů a správců, #383) vždy `[]` (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:
+   * učitelů a správců, #383) vždy `[]` (žádný detail). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:
    * `itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při
    * hledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků
    * (`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz

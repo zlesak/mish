@@ -192,7 +192,7 @@ export class UploadsService implements OnModuleInit {
 
   /**
    * A file-check that could not be done (clamd down the whole time): the file is given up, deleted and `failed`, so
-   * createModel answers UPLOAD_UNKNOWN instead of FILE_SCAN_PENDING for 24 h (DEVCR NIT 1). A file already checked
+   * createModel answers UPLOAD_UNKNOWN instead of FILE_SCAN_PENDING for 24 h. A file already checked
    * stays.
    */
   private async giveUp(db: Db, id: ObjectId): Promise<void> {
@@ -279,7 +279,7 @@ export class UploadsService implements OnModuleInit {
       expiresAt: upload.expiresAt.toISOString(),
     };
     const outcome = { resource: { type: 'model-upload' as const, id: ctx.payload.uploadId }, result };
-    // Clean: only now may a model use the file. Fenced, so a stale attempt cannot mark it (W7 DEVCR M2).
+    // Clean: only now may a model use the file. Fenced, so a stale attempt cannot mark it.
     await this.fenced(ctx, async (session) => {
       await uploads.updateOne({ _id: id, state: 'checking' }, { $set: { state: 'clean', fileType } }, { session });
       await ctx.succeed(session, outcome);

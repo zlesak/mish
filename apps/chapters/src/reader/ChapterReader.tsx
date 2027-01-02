@@ -421,7 +421,7 @@ function Reading({
   const viewer = useViewer();
   const [params] = useSearchParams();
   const { hash } = useLocation();
-  // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
+  // Name and description are plain text: rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
   const steps = useSteps(chapter);
   // #847, CH-068: a link in the text may name a section of another subchapter, with no `?subchapter=` or, as a bare
@@ -524,7 +524,7 @@ function Reading({
       </div>
     ) : models.isError && !models.data ? (
       // The batch failed (outage, network): not "not available" (that says the model is gone), but an error
-      // the reader can retry; the text stays readable (DEVCR-M2-8 MINOR 2).
+      // the reader can retry; the text stays readable.
       <div className={slot.notice}>
         <Notification
           tone="danger"

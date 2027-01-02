@@ -38,13 +38,13 @@ export function mountTemplateOf(matches: readonly RouteMatchLike[]): string {
 }
 
 let current: RumRoute = { route: UNMATCHED, remote: 'shell' };
-/** A real page has published its template, or the wait ran out (DEVCR-V5 MAJOR 1). */
+/** A real page has published its template, or the wait ran out. */
 let settled = false;
 const held: (() => void)[] = [];
 /** At most this many events wait for the first page (web-vitals sends each metric once per page load). */
 export const MAX_HELD = 20;
 
-/** The route of the page that loaded (the first one that settled): where load metrics belong (DEVCR-V5 MINOR 2). */
+/** The route of the page that loaded (the first one that settled): where load metrics belong. */
 let loaded: RumRoute | undefined;
 /** Set while a load metric is queued: the collector reads the route synchronously, so it gets this one. */
 let pinned: RumRoute | undefined;
@@ -90,8 +90,8 @@ export function settleRumRoute(): void {
  * Publishes the template of the page being shown. Called by ShellPage, which every shell page and every remote page
  * renders inside its matched route, so the chain includes the remote's own routes (same react-router singleton). A
  * loading placeholder publishes its mount point provisionally; a real page publishes its template and releases the
- * events held until then. A page shown at a remote's mount point instead of the remote (the remote failed to load,
- * DEVCR-V5 MINOR 3) publishes the mount point, not `/unmatched`.
+ * events held until then. A page shown at a remote's mount point instead of the remote (the remote failed to load)
+ * publishes the mount point, not `/unmatched`.
  */
 export function useRumRoute(remote: string, placeholder: boolean, atMountPoint = false): void {
   const { matches } = use(UNSAFE_RouteContext);

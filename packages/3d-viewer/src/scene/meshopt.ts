@@ -4,7 +4,7 @@ import type { MeshoptDecoder } from 'meshoptimizer/decoder';
 export const MESHOPT_EXTENSION = 'EXT_meshopt_compression';
 /**
  * Both names of the extension: `EXT_` and the ratified `KHR_meshopt_compression`, which GLTFLoader decodes with the
- * same decoder (DEVCR-M2-6 F3) – whichever the conversion tool writes.
+ * same decoder – whichever the conversion tool writes.
  */
 export const MESHOPT_EXTENSIONS: ReadonlySet<string> = new Set([MESHOPT_EXTENSION, 'KHR_meshopt_compression']);
 
@@ -48,7 +48,7 @@ export function gltfExtensionsUsed(data: ArrayBuffer): string[] {
  * compiles WebAssembly when the module is evaluated, which the page CSP allows only once Meshopt models are served
  * (M2-12 adds `'wasm-unsafe-eval'`); a scene with a plain GLB or OBJ never loads it.
  *
- * Retry (DEVCR-M2-6 N1): a chunk that failed to *download* is imported again by the next call, so "Zkusit znovu" can
+ * Retry: a chunk that failed to *download* is imported again by the next call, so "Zkusit znovu" can
  * succeed. A decoder whose wasm the CSP *blocked* cannot: the browser keeps the evaluated module with its rejected
  * `ready`, so every retry fails the same way until the page is reloaded with a CSP that allows it. A success is kept.
  */

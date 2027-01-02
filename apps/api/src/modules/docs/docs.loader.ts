@@ -8,7 +8,7 @@ const roleConditions = (readable: boolean) => ({ 'entry-role': readable, 'not-en
 
 /**
  * A token without any MISH role matches no cell, so the engine would answer 403 for an existing guide and 404 for an
- * unknown one (an existence oracle, DEVCR M2-14a MINOR 8). Such a caller gets "not found" for everything.
+ * unknown one (an existence oracle). Such a caller gets "not found" for everything.
  */
 const hasRole = (principal: Principal) => principal.roles.size > 0;
 

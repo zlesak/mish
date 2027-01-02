@@ -91,7 +91,7 @@ describe('FilterBar', () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it('NITs: Escape on the open Filtry button closes the panel; the panel is named; chips keep list semantics', async () => {
+  it('Escape on the open Filtry button closes the panel; the panel is named; chips keep list semantics', async () => {
     render(
       <FilterBar
         {...baseBar({
@@ -206,7 +206,7 @@ describe('#241 FileRow anchor and highlight ("Přejít na soubor")', () => {
   });
 });
 
-describe('FileRow and the progress announcements (#44, DEVCR M2-3-2)', () => {
+describe('FileRow and the progress announcements (#44)', () => {
   it('the progress live region of an uploading row is not inside aria-busy; a checking row is busy', () => {
     render(
       <FileList>
@@ -228,7 +228,7 @@ describe('FileRow and the progress announcements (#44, DEVCR M2-3-2)', () => {
   });
 });
 
-describe('FileList announces file states (DEVCR M2-3-4, R2-1, R2-2)', () => {
+describe('FileList announces file states', () => {
   type Status = 'uploading' | 'checking' | 'clean' | 'blocked';
   const list = (rows: { status: Status; label: string }[]) => (
     <FileList label="Soubory">
@@ -251,7 +251,7 @@ describe('FileList announces file states (DEVCR M2-3-4, R2-1, R2-2)', () => {
     expect(messages()).toEqual(['femur.obj: nahrává se', 'femur.obj: kontroluje se…', 'femur.obj: bez virů']);
   });
 
-  // Reviewer's probe (R2-1): the board and the story put the percent into statusLabel ("nahrávám 62 %").
+  // The board and the story put the percent into statusLabel ("nahrávám 62 %").
   it('one upload from 0 to 100 % is one "uploading" announcement; the percent steps stay with Progress', () => {
     const uploading = (p: number) => (
       <FileList>
@@ -271,7 +271,7 @@ describe('FileList announces file states (DEVCR M2-3-4, R2-1, R2-2)', () => {
     expect([...region.children].map((c) => c.textContent)).toEqual(['a.jpg: nahrávám 0 %']);
   });
 
-  it('an edit form with existing files says nothing at page load (R2-2)', () => {
+  it('an edit form with existing files says nothing at page load', () => {
     const { container } = render(
       <FileList>
         {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -396,7 +396,7 @@ describe('SelectDialog', () => {
     isOpen: true,
   };
 
-  it('focuses the search field on open; reopening resets the search, also on the server (DEVCR M2-3-3)', async () => {
+  it('focuses the search field on open; reopening resets the search, also on the server', async () => {
     const onSearchChange = vi.fn();
     const { rerender } = render(<SelectDialog {...props} onSelect={() => {}} onSearchChange={onSearchChange} />);
     const searchbox = () => screen.getByRole('searchbox', { name: 'Hledat model' });

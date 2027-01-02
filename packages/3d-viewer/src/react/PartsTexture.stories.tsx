@@ -28,7 +28,7 @@ const jpegAreas: ViewerArea[] = [
 
 /**
  * The bands of sample_bands.png with yellow, pale and blue discs in the white, painted on a canvas (smooth edges) and
- * saved as a JPEG of quality 0.6 – the fringe and ringing of a real areas texture (QA of #455), made in the browser.
+ * saved as a JPEG of quality 0.6 – the fringe and ringing of a real areas texture (#455), made in the browser.
  */
 async function jpegBands(size: number): Promise<string> {
   const canvas = new OffscreenCanvas(size, size);
@@ -125,7 +125,7 @@ export const PartsTextureOverMain: Story = {
 /**
  * The same at 2048² (`sample_bands_2k.png` over `sample_main_2k.png`): the sphere samples them *minified*, through
  * mipmaps, as a real 4096² areas texture is drawn on a real canvas. A key of the filtered colour would leave a light
- * line along every area's edge here (the #455 review); the premultiplied coverage leaves none.
+ * line along every area's edge here (#455); the premultiplied coverage leaves none.
  */
 export const PartsTextureOverMainMinified: Story = {
   ...PartsTextureOverMain,
@@ -135,8 +135,8 @@ export const PartsTextureOverMainMinified: Story = {
 /**
  * A JPEG areas texture (quality 0.6, 2048², made in the browser: `jpegBands`) over `sample_main_2k.png`, at the default
  * view: the JPEG's pale fringe around every area and its ringing specks in the white must not show over the main
- * texture (QA of #455: a pale hairline along yellow and blue areas), and the pale areas must be drawn whole, not
- * see-through along their edges (review r4). The runner checks every pixel over the main texture against a mix of an
+ * texture (#455: a pale hairline along yellow and blue areas), and the pale areas must be drawn whole, not
+ * see-through along their edges. The runner checks every pixel over the main texture against a mix of an
  * area's colour and the main texture there.
  */
 export const PartsTextureOverMainJpeg: Story = {

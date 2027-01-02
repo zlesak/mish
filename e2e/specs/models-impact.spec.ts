@@ -114,7 +114,7 @@ test(
         `/quizzes/${created.id}/edit`,
       );
       await expect(dialog).toContainText(texts.models.form.impact.textureIds);
-      // The dialog has no serious or critical axe violation, light and dark (DEVCR-V11-9 NIT-4).
+      // The dialog has no serious or critical axe violation, light and dark.
       for (const scheme of ['light', 'dark'] as const) {
         await switchColorScheme(page, scheme, { reducedMotion: 'reduce' });
         const axe = await new AxeBuilder({ page })

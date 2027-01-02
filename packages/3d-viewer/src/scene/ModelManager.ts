@@ -149,7 +149,7 @@ export class ModelManager {
   /**
    * Forgets a model entirely (registration, downloaded bytes and its textures): the user deleted its file, or a new
    * version replaces it. Call after {@link removeModel}, which takes its object out of the scene. Disposing frees the
-   * main and the other textures (area masks) too, not only the map on the material (DEVCR-M2-6 F2).
+   * main and the other textures (area masks) too, not only the map on the material.
    */
   forgetModel(modelId: string): void {
     const model = this.findModel(modelId);
@@ -242,10 +242,10 @@ export class ModelManager {
   private replaceObject(model: Model, loaded: THREE.Object3D): void {
     if (model.modelLoader && model.modelLoader !== loaded) {
       // The file was parsed anew (it was replaced), so the previous object is
-      // garbage – but its GPU buffers stay in the renderer until disposed (DEVCR-V3 F3).
+      // garbage – but its GPU buffers stay in the renderer until disposed.
       this.scene?.remove(model.modelLoader);
       // Only the replaced meshes: the new object's file materials were captured while its main texture was applied
-      // and must survive, or removing the main texture would not restore them (DEVCR-V3 H1).
+      // and must survive, or removing the main texture would not restore them.
       discard(model.modelLoader, model);
     }
     model.modelLoader = loaded;
@@ -315,7 +315,7 @@ export class ModelManager {
     onProgress?: ProgressCallback,
   ): Promise<THREE.Object3D> {
     onProgress?.(50, 'parsing-model');
-    // A GLB that declares more geometry than a tab can hold (an original served unconverted, DEVCR-M3-3 NIT-1) ends
+    // A GLB that declares more geometry than a tab can hold (an original served unconverted) ends
     // in the error state before GLTFLoader allocates anything for it.
     try {
       assertGlbWithinBudget(source.data);

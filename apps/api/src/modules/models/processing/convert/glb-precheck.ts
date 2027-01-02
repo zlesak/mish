@@ -1,4 +1,4 @@
-// Pre-check of an uploaded GLB before @gltf-transform/core reads it (DEVCR-M2-12 MAJOR-1, MAJOR-1b). Runs in the
+// Pre-check of an uploaded GLB before @gltf-transform/core reads it. Runs in the
 // conversion worker: erasable TypeScript only (see obj-geometry.ts).
 //
 // gltf-transform allocates typed arrays from what the JSON declares (accessor counts, Meshopt decoded sizes, fallback
@@ -100,7 +100,7 @@ export function planGlb(source: Uint8Array): GlbPlan {
   }
   if (!isObj(json)) return fail('JSON chunk is not an object');
 
-  // Extensions (DEVCR-M2-12 round 3b, G2): the library runs an extension's read hooks only for names in
+  // Extensions: the library runs an extension's read hooks only for names in
   // extensionsUsed, so the allowlist of that list (and of extensionsRequired) decides what may be re-coded.
   for (const key of ['extensionsUsed', 'extensionsRequired']) {
     const names = json[key];
@@ -246,7 +246,7 @@ export function planGlb(source: Uint8Array): GlbPlan {
 
   // ------------------------------------------------------------------------------------------------------- images
   // Each image is sliced out of the BIN on read, concatenated into the new BIN on write and copied twice more by
-  // writeBinary (× 4, G1). One image per bufferView: images sharing one view would be copied once per image.
+  // writeBinary (× 4). One image per bufferView: images sharing one view would be copied once per image.
   const images = list(json, 'images');
   if (images.length > MAX_IMAGES) return { kind: 'unchanged', reason: `more than ${MAX_IMAGES} images` };
   const imageViews = new Set<number>();

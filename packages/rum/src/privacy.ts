@@ -9,7 +9,7 @@
  * A static segment is lowercase words joined by single hyphens (`moje-studium`), at most 30 characters; a parameter
  * is `:name`. Digits, upper case, dots, underscores, double or edge hyphens are refused: digits are what makes IDs and
  * slugs risky (`/users/jan-novak2`, `/chapters/6650f1a2b3c4d`). The collector sends router templates anyway; this is
- * the server-side backstop (main's decision, W12 round 2b).
+ * the server-side backstop (W12).
  */
 const SEGMENT = '(?:(?=[a-z-]{1,30}(?:/|$))[a-z]+(?:-[a-z]+)*|:[a-z][a-zA-Z0-9]{0,30})';
 const TEMPLATE = new RegExp(`^/(?:${SEGMENT}(?:/${SEGMENT})*)?$`);
@@ -26,7 +26,7 @@ const ERROR_TYPE = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
 const ID_LIKE = /[0-9a-f]{12,}|\d{4,}/i;
 
 /**
- * Who renders the route: the shell or one of the Module Federation remotes. A closed set (round 3); the remotes are
+ * Who renders the route: the shell or one of the Module Federation remotes. A closed set; the remotes are
  * `remoteNames` of tools/mf-config, copied here because that module is Node-only, and privacy.test.ts checks the two
  * lists are equal. A new remote fails that test until it is added here.
  */
@@ -62,7 +62,7 @@ const URL_CHARS = `[^\\s"'<>]`;
 const RULES: readonly (readonly [RegExp, string])[] = [
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[token]'],
   [/\b(Bearer|Basic)\s+\S+/gi, '$1 [token]'],
-  // Credentials in a query pair written into the text (round 3, best effort); the rest of the query goes with them.
+  // Credentials in a query pair written into the text (best effort); the rest of the query goes with them.
   [/\b(access_token|refresh_token|id_token|token|code|key|secret|password)=[^\s"'<>]*/gi, '$1=[redacted]'],
   [new RegExp(`\\b[a-z][a-z0-9+.-]*://${URL_CHARS}*`, 'gi'), '[url]'],
   [new RegExp(`(^|[\\s"'(=])/${URL_CHARS}*\\?${URL_CHARS}*`, 'g'), '$1[url]'],

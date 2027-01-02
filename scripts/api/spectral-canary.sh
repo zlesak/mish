@@ -3,7 +3,7 @@
 # directory, plants one mutant and fails unless Spectral reports exactly what the rule is for. The real tree is never
 # touched.
 #  1. Only operations marked x-mish-public may go without x-mish-roles, x-mish-permission and a 401 response; the
-#     exemption is per operation, not per file (DEVCR-V4 F3): an ordinary operation added to rum.yaml without the three.
+#     exemption is per operation, not per file: an ordinary operation added to rum.yaml without the three.
 #  2. A response a student can get never carries a quiz answer key (#73, AUTH-025): QuickChapter gains
 #     quizzes[].answers, which every student-callable chapter read and search returns.
 #  2b. The same rule finds the key by the schema's x-mish-answer-key marker, not by name: QuickChapter gains a field
@@ -15,9 +15,9 @@
 #  7. (R47) the key may be revealed only where the allow-list says: Attempt gains a hint with x-mish-answer-key-reveal.
 #  8. (R47) the reveal marker is what lets correctAnswer through: without it getQuizResult carries the key.
 #  9. (ADR 0006) a question's `key` must hold a marked key schema: OrderingQuestionWithKey.key becomes a bare object.
-# 10. (R47, DEVCR-M3-1 NIT 1) the reveal lets through only CorrectAnswer: correctAnswer pointing at QuizWithAnswers.
+# 10. (R47) the reveal lets through only CorrectAnswer: correctAnswer pointing at QuizWithAnswers.
 # 11. (ADR 0007) x-mish-status marks a contract described ahead and has only the value planned: a typo `plannned`.
-# 12. (ADR 0008 R76, DEVCR-AN-1 M3) an area name the student should have picked is the key in his terms: WeakSpot gains
+# 12. (ADR 0008 R76) an area name the student should have picked is the key in his terms: WeakSpot gains
 #     an `areaHint` holding LearningArea without the R47 reveal, which getMyLearningSummary then returns.
 # 13. (ADR 0009 R88, R50) the texture key is an area id: a texture question's letters gain `areaId` – caught by name
 #     now that TextureClickAnswerKey no longer has a property called areaColor.
@@ -93,7 +93,7 @@ if [[ $status -eq 0 ]] || ! grep -Eq 'mish-student-no-answer-key.*QuickChapter.*
 fi
 echo "spectral canary: the answer key in a student's response was reported (exit $status)"
 
-# --- 2b. the answer key is found by identity, not by name (DEVCR-M2-1 MAJOR 1) --------------------------------------
+# --- 2b. the answer key is found by identity, not by name --------------------------------------
 # TextureClickAnswerKey is a key schema; the schema is
 # marked x-mish-answer-key and the marker must survive the $ref into a field with an innocent name.
 rm -rf "$dir"
@@ -121,7 +121,7 @@ if [[ $status -eq 0 ]] || ! grep -Eq 'mish-student-no-answer-key.*schema marked 
 fi
 echo "spectral canary: an answer-key schema under an innocent name was reported (exit $status)"
 
-# --- 3. an x-mish-answer-key: false exemption outside the allow-list (M2-1 re-review NIT A) -------------------------
+# --- 3. an x-mish-answer-key: false exemption outside the allow-list ------------------------------------------------
 rm -rf "$dir"
 dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
 copy_tree "$dir"
@@ -145,7 +145,7 @@ if [[ $status -eq 0 ]] || ! grep -Eq 'mish-answer-key-markers.*QuizHint\.propert
 fi
 echo "spectral canary: an exemption outside the allow-list was reported (exit $status)"
 
-# --- 4. a new answer-key schema without the marker (M2-1 re-review NIT B) ---------------------------------------------
+# --- 4. a new answer-key schema without the marker --------------------------------------------------------------------
 rm -rf "$dir"
 dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/spectral-canary.XXXXXX")"
 copy_tree "$dir"

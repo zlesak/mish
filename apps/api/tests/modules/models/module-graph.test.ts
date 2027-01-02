@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// V11-9 (orchestrator, 1. 12.): `models` owns ports that `quizzes`, `chapters` and `assessment` implement from their
+// V11-9: `models` owns ports that `quizzes`, `chapters` and `assessment` implement from their
 // own @Global modules, because all three import `models`. This proves the backend module graph (imports between
 // apps/api/src/modules/<module> folders, test files excluded) stays acyclic, so a reverse import cannot sneak in.
 

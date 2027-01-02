@@ -17,7 +17,7 @@ export function clearLocalData(
 ): Promise<void> {
   let factory: Pick<IDBFactory, 'deleteDatabase'> | undefined;
   try {
-    // Read here, not as a default parameter: the getter itself throws where storage is denied (DEVCR-V11-3 MAJOR-1).
+    // Read here, not as a default parameter: the getter itself throws where storage is denied.
     factory = idb ?? globalThis.indexedDB;
   } catch {
     return Promise.resolve(); // no storage, so nothing of the user's is kept here

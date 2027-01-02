@@ -556,8 +556,8 @@ describe('the entries after a save the form stays on (afterSave)', () => {
   });
 });
 
-// DEVCR-model-files round 1: a GLB that keeps its own texture (only OTHER_TEXTUREs) and an API-only background image.
-describe('#244 round 2: stored GLB own texture and background images keep their roles', () => {
+// A GLB that keeps its own texture (only OTHER_TEXTUREs) and an API-only background image.
+describe('#244: stored GLB own texture and background images keep their roles', () => {
   const glbOwn = (withCsv: boolean) => ({
     id: 's-glb',
     name: 'femur.glb',
@@ -573,7 +573,7 @@ describe('#244 round 2: stored GLB own texture and background images keep their 
     ],
   });
 
-  it('MAJOR-1: a stored GLB with textures but no main texture starts in "additional"; unchanged = the stored tree', () => {
+  it('a stored GLB with textures but no main texture starts in "additional"; unchanged = the stored tree', () => {
     for (const tree of [glbOwn(false), glbOwn(true)]) {
       const stored = storedEntries(tree);
       const mode = storedMode(tree);
@@ -595,7 +595,7 @@ describe('#244 round 2: stored GLB own texture and background images keep their 
     );
   });
 
-  it('NIT-3: a stored background image keeps its role, is never the main texture, and an unchanged tree stays equal', () => {
+  it('a stored background image keeps its role, is never the main texture, and an unchanged tree stays equal', () => {
     const tree = {
       ...storedFemur(),
       relatedFiles: [

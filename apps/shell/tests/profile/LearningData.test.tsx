@@ -205,7 +205,7 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     const panel = await section();
     expect(within(panel).getByText(t('objection.since', { date: '11. 12. 2026' }))).toBeTruthy();
     expect(within(panel).getByRole('status').textContent).toBe(message('objection.saved'));
-    // the collection line no longer says the browser sends (DEVCR-AN-8 #2)
+    // the collection line no longer says the browser sends
     expect(within(panel).getByText(t('collection', { state: 'objection' }))).toBeTruthy();
     expect(within(panel).queryByText(t('collection', { state: 'all' }))).toBeNull();
   });

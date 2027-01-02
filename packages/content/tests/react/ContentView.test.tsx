@@ -85,7 +85,7 @@ describe('ContentView', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
-  it('shows an SVG only through <img>, never inline; the browser checks size and canonical prefix (CH-027, D2, F7)', () => {
+  it('shows an SVG only through <img>, never inline; the browser checks size and canonical prefix (CH-027, D2)', () => {
     const toUrl = (s: string) => `data:image/svg+xml;base64,${Buffer.from(s, 'utf8').toString('base64')}`;
     const svgImage = (id: string, svg: string) => ({
       id,
@@ -170,7 +170,7 @@ describe('images by id (R58) and internal links (R59)', () => {
     const onNavigate = vi.fn();
     // Registered on the document, i.e. after React's own listener at the root: the click it sees is the one the
     // renderer left alone, so `defaultPrevented` tells whether the link was taken over (a handler on the anchor itself
-    // would run first and hide that, DEVCR-V11-6 MAJOR-1).
+    // would run first and hide that).
     const seen: boolean[] = [];
     const watch = (event: Event) => {
       seen.push(event.defaultPrevented);
@@ -285,9 +285,8 @@ describe('VO-04: no dangerouslySetInnerHTML in the package, and the lint rule ap
   }, 60_000);
 });
 
-// DEVCR-M2-2 round 2
-describe('review round 2', () => {
-  it('MINOR-2: no button or link without an accessible name, even for blank link text', () => {
+describe('accessible names of links', () => {
+  it('no button or link without an accessible name, even for blank link text', () => {
     const mark = (inner: string) =>
       `<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a1">${inner}</mark>`;
     const { container } = render(
@@ -319,12 +318,12 @@ describe('review round 2', () => {
     ['/chapters/x', null],
     ['#sec', null],
     ['mailto:a@example.org', null],
-  ])('NIT-1: %s gets rel=%s', (href, rel) => {
+  ])('%s gets rel=%s', (href, rel) => {
     const { container } = render(<ContentView content={doc(p('p', `<a href="${href}">x</a>`))} />);
     expect(container.querySelector('a')?.getAttribute('rel') ?? null).toBe(rel);
   });
 
-  it('NIT-5: blocks that skipped the schema are skipped, not thrown on', () => {
+  it('blocks that skipped the schema are skipped, not thrown on', () => {
     const broken = [
       null,
       1,

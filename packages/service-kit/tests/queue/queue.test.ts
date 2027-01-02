@@ -490,7 +490,7 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect(() => w.register('y', async () => undefined)).toThrow(/twice/);
   });
 
-  it('P-Q1: a handler that ignores its signal past the timeout keeps its slot: never two attempts at once (DEVCR M2)', async () => {
+  it('P-Q1: a handler that ignores its signal past the timeout keeps its slot: never two attempts at once', async () => {
     const w = worker();
     let running = 0;
     let peak = 0;
@@ -517,7 +517,7 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect((await jobs().findOne({ _id: id! }))?.failures[0]?.error).toMatch(/JobTimeoutError/);
   });
 
-  it('P-Q2: a failing last attempt whose lease another worker took over: no dead-letter, no alert, no onDead (DEVCR m1)', async () => {
+  it('P-Q2: a failing last attempt whose lease another worker took over: no dead-letter, no alert, no onDead', async () => {
     const log = captureLogger();
     const w = worker({ owner: 'A' }, log);
     let onDead = 0;
@@ -536,7 +536,7 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect(log.lines().filter((l) => l['event.action'] === 'dead-letter')).toEqual([]);
   });
 
-  it('a failing attempt whose lease was taken over does not requeue the job either (DEVCR m1)', async () => {
+  it('a failing attempt whose lease was taken over does not requeue the job either', async () => {
     const log = captureLogger();
     const w = worker({ owner: 'A' }, log);
     const id = await queue.enqueue({ kind: 'k', payload: {} });
@@ -592,9 +592,9 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect((await jobs().findOne())?.state).toBe('succeeded');
   });
 
-  it('N1: a handler that never settles raises a job-stuck alert, keeps its slot, and stop() still returns after its grace (DEVCR n1)', async () => {
+  it('a handler that never settles raises a job-stuck alert, keeps its slot, and stop() still returns after its grace', async () => {
     const log = captureLogger();
-    // Lease renewals take 120 ms (a slow runner or VM, DEVCR r3-1): one is usually in flight when stop() is called.
+    // Lease renewals take 120 ms (a slow runner or VM): one is usually in flight when stop() is called.
     const w = new QueueWorker(t.client, slowRenewals(t.db, 120), log.logger, {
       pollMs: 10,
       leaseMs: 300,

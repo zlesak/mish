@@ -128,7 +128,7 @@ describe('followOperation (R16 fetch stream, W7 closed rules)', () => {
     expect(authFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('DEVCR-V4 MINOR-4: a server that always answers closed{expired} gets one immediate reconnect, then refresh + backoff', async () => {
+  it('a server that always answers closed{expired} gets one immediate reconnect, then refresh + backoff', async () => {
     const controller = new AbortController();
     authFetch.mockImplementation(async () => sse('event: closed\ndata: {"reason":"expired"}\n\n'));
     sleep.mockImplementation(async () => {
@@ -160,7 +160,7 @@ describe('followOperation (R16 fetch stream, W7 closed rules)', () => {
     expect(authFetch).toHaveBeenCalledTimes(1);
   });
 
-  it('DEVCR-V4 MINOR-4R: the initial snapshot on every connect (same id) is no progress; expired loops stay bounded', async () => {
+  it('the initial snapshot on every connect (same id) is no progress; expired loops stay bounded', async () => {
     const controller = new AbortController();
     authFetch.mockImplementation(async () =>
       sse(`id: 5\nevent: operation\ndata: ${op('running', 40)}\n\n`, 'event: closed\ndata: {"reason":"expired"}\n\n'),

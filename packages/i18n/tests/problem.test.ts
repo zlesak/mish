@@ -64,7 +64,7 @@ describe('problem texts from the catalog (KD-02)', () => {
   });
 
   // A problem without params (nginx's 413 page turned into FILE_TOO_LARGE, a gateway, an older server) still gets a
-  // complete sentence: no ICU placeholder may reach the user (DEVCR-M2-1 MINOR 2).
+  // complete sentence: no ICU placeholder may reach the user.
   it.each(['cs', 'en'] as const)('%s: every ProblemCode has a complete text without params', async (language) => {
     const instance = await createI18n({ language });
     for (const code of problemCodes) {
@@ -84,7 +84,7 @@ describe('problem texts from the catalog (KD-02)', () => {
     );
   });
 
-  // M2-1 re-review NIT C: a problem with only some of the params a text uses must not show the raw ICU template.
+  // A problem with only some of the params a text uses must not show the raw ICU template.
   it.each(['cs', 'en'] as const)(
     '%s: partial params fall back to the generic sentence, never the template',
     async (language) => {

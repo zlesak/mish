@@ -365,7 +365,7 @@ export class GroupsService {
     if (current.source !== 'manual') return err(GROUP_SYNCED);
     const known = await this.users.profiles(userIds);
     // R61, S7: members are added from the searchStudents population; a teacher or admin answers like an unknown user,
-    // so the detail never shows their login and the answer is no oracle for "is a teacher" (DEVCR-V11-7 NIT 2).
+    // so the detail never shows their login and the answer is no oracle for "is a teacher".
     const unknown = userIds.flatMap((id, i) =>
       known.get(id)?.student === true ? [] : [{ pointer: `/userIds/${i}`, code: 'USER_UNKNOWN' }],
     );

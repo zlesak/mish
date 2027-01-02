@@ -227,7 +227,7 @@ describe('MF-01 @mish/ui entry points', () => {
   it('reads the role from the call, not from text (mutants)', () => {
     const call = (args: string) => `const shared = sharedSingletons(${args});\n`;
     expect(sharedSingletonsRoles(call("pkg, { role: 'remote' }"))).toEqual(['remote']);
-    // A remote that forgot its role, with the expected text left in a comment (DEVCR-V2 R2-W6-1).
+    // A remote that forgot its role, with the expected text left in a comment.
     expect(sharedSingletonsRoles(`// sharedSingletons(pkg, { role: 'remote' })\n${call('pkg')}`)).toEqual([undefined]);
     expect(sharedSingletonsRoles(call("pkg, { role: 'host' }"))).toEqual(['host']);
     expect(sharedSingletonsRoles(call('pkg, options'))).toEqual([undefined]);
@@ -242,7 +242,7 @@ describe('MF-01 @mish/ui entry points', () => {
   });
 });
 
-// DEVCR-V5 MAJOR 3: resolving the host's singleton entries (sharedSingletons → resolveWorkspaceEntry) needs every
+// Resolving the host's singleton entries (sharedSingletons → resolveWorkspaceEntry) needs every
 // workspace singleton whose export points into dist/ to be built. The guards' test task has no ^build (the apps are
 // dependencies only to mark the guards affected), so each such package must be an explicit build dependency, or a
 // fresh clone (CI runs test before build) fails depending on the task order.

@@ -449,7 +449,7 @@ describe('monthly rollup (R70, R73)', () => {
     });
   });
 
-  it('AN-052 (P1): 5 learners in a closed month, 1 with an objection → 4 learners: no row, the marker has no counts', async () => {
+  it('AN-052: 5 learners in a closed month, 1 with an objection → 4 learners: no row, the marker has no counts', async () => {
     const five = learners(5, 'objecting');
     await statements().insertMany(five.map((k) => quizCompletion(k, 'quiz-obj', 1)));
     await t.db

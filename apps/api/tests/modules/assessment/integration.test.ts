@@ -1,4 +1,4 @@
-// Stage 2 (PLAN-M3 §2.3, DEVCR-M3-5 stage-2 checklist): assessment over the REAL quizzes module. Quizzes are created,
+// Stage 2 (PLAN-M3 §2.3): assessment over the REAL quizzes module. Quizzes are created,
 // published, changed, unpublished, handed over and deleted over HTTP by their owner and the admin; the events reach the
 // owner projection through the real outbox relay. Only the quizzes module's own neighbours (models, chapters, users)
 // are fakes. The canary KANAREK-1 is in the key and in the model's name, and never reaches the student.

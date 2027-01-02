@@ -435,7 +435,7 @@ describe('useLocalDraft', () => {
     expect(store.data.size).toBe(0);
   });
 
-  it('#234 NIT-3: reverting every edit deletes the record written before, so it is not offered stale next time', async () => {
+  it('#234: reverting every edit deletes the record written before, so it is not offered stale next time', async () => {
     const store = createMemoryStore();
     const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
     await act(() => vi.advanceTimersByTimeAsync(100));
@@ -447,7 +447,7 @@ describe('useLocalDraft', () => {
     expect(store.data.size).toBe(0);
   });
 
-  it('#234 NIT-3: a restored draft whose edits are all reverted afterwards is deleted too', async () => {
+  it('#234: a restored draft whose edits are all reverted afterwards is deleted too', async () => {
     const store = createMemoryStore();
     await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'rozepsáno' } });
     const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
@@ -460,7 +460,7 @@ describe('useLocalDraft', () => {
     expect(store.data.size).toBe(0);
   });
 
-  it('#234 NIT-3: reverting before the first write cancels the write; a clean editor deletes nothing it never wrote', async () => {
+  it('#234: reverting before the first write cancels the write; a clean editor deletes nothing it never wrote', async () => {
     const store = createMemoryStore();
     await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'rozepsáno' } });
     const del = vi.spyOn(store, 'delete');

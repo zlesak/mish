@@ -102,7 +102,7 @@ describe('runMigrations (fixture migrations)', () => {
   });
 });
 
-// DEVCR-V4 M2: a lock left by a start that died mid-migration must not keep any release from starting.
+// A lock left by a start that died mid-migration must not keep any release from starting.
 describe('runMigrations (the lock)', () => {
   const slow = (ms: number, n: number) =>
     `module.exports = { up: async (db) => { await new Promise((r) => setTimeout(r, ${ms}));
@@ -160,7 +160,7 @@ describe('runMigrations (the lock)', () => {
     expect((await runMigrations({ url, lockWaitMs: 1_000 })).length).toBeGreaterThan(0);
   });
 
-  // DEVCR-V4 r2-n3: round-1 code created a TTL index (300 s) on the lock; it would delete a renewed lease.
+  // Older code created a TTL index (300 s) on the lock; it would delete a renewed lease.
   it('drops the TTL index older code put on the lock collection', async () => {
     const { url, name } = database();
     await lockOf(name).createIndex({ createdAt: 1 }, { expireAfterSeconds: 300 }, undefined);

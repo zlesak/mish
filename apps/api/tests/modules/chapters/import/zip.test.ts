@@ -187,14 +187,14 @@ describe('a normal archive reads back', () => {
   });
 });
 
-describe('review fixes (DEVCR-M2-11)', () => {
-  it('F3 / MAJOR-2: compressed bytes are charged too (declares 0, streams 2 MiB of empty blocks) → tooLarge', async () => {
+describe('limits on the bytes read', () => {
+  it('compressed bytes are charged too (declares 0, streams 2 MiB of empty blocks) → tooLarge', async () => {
     const zip = buildZip([{ name: 'p.html', raw: emptyDeflate(2 * MiB), declaredSize: 0, crc: 0 }]);
     const archive = await ZipArchive.open(bufferSource(zip), { ...IMPORT_LIMITS, readTotalBytes: MiB });
     expect(await reason(archive.read(archive.entries.get('p.html')!, MiB))).toBe('tooLarge');
   });
 
-  it('F3: under the read budget the same empty stream reads as 0 bytes, and each read is charged again', async () => {
+  it('under the read budget the same empty stream reads as 0 bytes, and each read is charged again', async () => {
     const zip = buildZip([{ name: 'p.html', raw: emptyDeflate(400 * 1024), declaredSize: 0, crc: 0 }]);
     const archive = await ZipArchive.open(bufferSource(zip), { ...IMPORT_LIMITS, readTotalBytes: MiB });
     const entry = archive.entries.get('p.html')!;
@@ -203,7 +203,7 @@ describe('review fixes (DEVCR-M2-11)', () => {
     expect(await reason(archive.read(entry, MiB))).toBe('tooLarge');
   });
 
-  it('NIT-3: a failed read leaves no abort listener on the operation signal', async () => {
+  it('a failed read leaves no abort listener on the operation signal', async () => {
     // Failures inside the stream: broken deflate data, and inflating past the declared size.
     const broken = await open(buildZip([{ name: 'a', raw: Buffer.from([0xff, 0xff, 0xff]), declaredSize: 5 }]));
     const lying = await open(
@@ -215,7 +215,7 @@ describe('review fixes (DEVCR-M2-11)', () => {
     expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
   });
 
-  it('NIT-4: an end record count of 0xffff says tooManyFiles', async () => {
+  it('an end record count of 0xffff says tooManyFiles', async () => {
     expect(await reason(open(buildZip([ok], { declaredCount: 0xffff })))).toBe('tooManyFiles');
   });
 });

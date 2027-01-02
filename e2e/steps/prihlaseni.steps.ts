@@ -66,7 +66,7 @@ When('se přihlásí z menu účtu jako {string}', async ({ page }, user: TestUs
   await expectSignedIn(page, user);
 });
 
-/** Sign-in on the Keycloak form the page was sent to; done once the app shows the user's account menu (m3). */
+/** Sign-in on the Keycloak form the page was sent to; done once the app shows the user's account menu. */
 const signInOnForm = async ({ page }: { page: Page }, user: TestUser) => {
   await signIn(page, user);
   await expectSignedIn(page, user);
@@ -76,7 +76,7 @@ When('přihlásí se na přihlašovacím formuláři jako {string}', signInOnFor
 
 When('se na přihlašovacím formuláři přihlásí neexistující uživatel', async ({ page }) => {
   // A user name no realm has and a low-entropy fake password: nothing real, and Keycloak's brute-force protection
-  // cannot lock alice or bart for the scenarios running next to this one (DEVCR-V5 m2). Keycloak answers an unknown
+  // cannot lock alice or bart for the scenarios running next to this one. Keycloak answers an unknown
   // user exactly like a wrong password.
   await expect(signIn(page, 'nikdo-takovy', 'chybne-heslo')).rejects.toThrow(/Keycloak rejected nikdo-takovy/);
 });

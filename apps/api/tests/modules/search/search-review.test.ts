@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-// The reviewer's tests for M2-9 (DEVCR-M2-9, wt/runs-m2/DEVCR-M2-9.md), taken over as regressions: access probes,
-// token attacks, order and idempotence, query hardening and the reindex clean-up guard (MINOR-2).
+// Regressions for M2-9: access probes, token attacks, order and idempotence, query hardening and the reindex
+// clean-up guard.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -157,7 +157,7 @@ for (const file of ['common.yaml', 'chapter.yaml']) {
   });
 }
 
-// ===================================================================================== DEVCR M2-9 adversarial tests
+// ===================================================================================== M2-9 adversarial tests
 
 const chapters = () => t.db.collection('chapters');
 const page = async (qs: string, who = bart) => {
@@ -185,7 +185,7 @@ const handle = async (e: EventEnvelope) => {
   }
 };
 
-describe('DEVCR access: a student cannot find, count or infer hidden chapters', () => {
+describe('access: a student cannot find, count or infer hidden chapters', () => {
   it('draft, ungranted, expired-grant and not-yet-valid grant: nothing in either path, total 0, with every filter combo', async () => {
     const draft = await createChapter('Koncept', 'zirafa tajemstvi');
     const ungranted = await createChapter('Bez', 'zirafa tajemstvi');
@@ -252,7 +252,7 @@ describe('DEVCR access: a student cannot find, count or infer hidden chapters', 
   });
 });
 
-describe('DEVCR consumer order and idempotence (direct)', () => {
+describe('consumer order and idempotence (direct)', () => {
   it('an older ChapterUpdated after a newer one, and an update after delete, change nothing', async () => {
     const id = await createChapter('Poradi', 'prvni');
     await deliver();
@@ -299,7 +299,7 @@ describe('DEVCR consumer order and idempotence (direct)', () => {
   });
 });
 
-describe('DEVCR query hardening', () => {
+describe('query hardening', () => {
   it('regex metacharacters, a NUL byte, a backtracking pattern and many words: 200 or 400, never 500', async () => {
     await createChapter('Retezec', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     await deliver();
@@ -325,7 +325,7 @@ describe('DEVCR query hardening', () => {
   });
 });
 
-describe('DEVCR reindex clean-up keeps entries the consumer wrote during the rebuild', () => {
+describe('reindex clean-up keeps entries the consumer wrote during the rebuild', () => {
   it('a chapter created (and indexed by the consumer) while the reindex runs is still found afterwards', async () => {
     await createChapter('Stara', 'puvodni');
     await deliver();

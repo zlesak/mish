@@ -87,7 +87,7 @@ export class ModelImpactPreview {
   /**
    * The textures of a proposed tree before ids (previewModelImpact, updateModel with areaMapping): the tree is checked
    * like updateModel checks it (the caller's own checked uploads, FILE-005; checking → 409 FILE_SCAN_PENDING) and its
-   * CSVs are read straight from the uploads, at most MAX_PREVIEW_CSV_FILES distinct ones (DEVCR-V11-9 MAJOR-1).
+   * CSVs are read straight from the uploads, at most MAX_PREVIEW_CSV_FILES distinct ones.
    */
   private async proposedTextures(
     doc: ModelDocument,

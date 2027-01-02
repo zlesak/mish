@@ -9,7 +9,7 @@ export interface HealthCheck {
 
 /**
  * The answer of the anonymous readiness probe: only UP/DOWN per dependency. Why a check failed goes to the log, never
- * to the response (W4-4).
+ * to the response.
  */
 export interface Readiness {
   readonly status: 'UP' | 'DOWN';

@@ -188,7 +188,7 @@ describe('#455 the scene in each mode', () => {
 
       await t.subject.applyMaskToMainTexture('m1', null, null);
       if (mode === 'over-main') {
-        // The coverage Model freed for the highlight is drawn again from its bytes – the areas stay (review r2).
+        // The coverage Model freed for the highlight is drawn again from its bytes – the areas stay.
         expect(t.blending()).toBe(true);
         const cover = t.meshMaterials()[0]!.map as THREE.DataTexture;
         expect(cover).toBeInstanceOf(THREE.DataTexture);

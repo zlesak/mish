@@ -165,35 +165,32 @@ describe('checkAreaColors (#43)', () => {
     expect(checkAreaColors(image, [area('#ff0000'), area('#eb0000')])).toEqual([]);
   });
 
-  it.each([60, 75])(
-    'DEVCR M2-14a MAJOR 1: a small area inside a large one 20 apart, real JPG q%i, counts as present',
-    (quality) => {
-      // 1024 × 1024 (the reviewer's probe): B #2060c0 800², A #2060d4 40² inside it (0.15 %). JPG leaves B's halo 9–24 from A around A; the
-      // halo is not flat, A's own pixels are, so A is present (the viewer highlights nearly all of A).
-      const size = 1024;
-      const data = Buffer.alloc(size * size * 4, 255);
-      const paint = (x0: number, y0: number, w: number, color: string) => {
-        // A row at a time: a pixel at a time took seconds on a busy machine (#873).
-        const row = Buffer.alloc(w * 4, Buffer.from([...rgbOf(color), 255]));
-        for (let y = y0; y < y0 + w; y++) data.set(row, (y * size + x0) * 4);
-      };
-      paint(100, 100, 800, '#2060c0');
-      paint(500, 500, 40, '#2060d4');
-      const decoded = jpeg.decode(jpeg.encode({ data, width: size, height: size }, quality).data, {
-        useTArray: true,
-        formatAsRGBA: true,
-      });
-      let highlighted = 0;
-      for (let y = 500; y < 540; y++)
-        for (let x = 500; x < 540; x++) {
-          const p = (y * size + x) * 4;
-          const color = (decoded.data[p]! << 16) | (decoded.data[p + 1]! << 8) | decoded.data[p + 2]!;
-          if (channelDistance(color, 0x2060d4) <= AREA_COLOR_TOLERANCE) highlighted++;
-        }
-      expect(highlighted).toBeGreaterThan(1500);
-      expect(checkAreaColors(decoded, [area('#2060c0', 'B'), area('#2060d4', 'A')])).toEqual([]);
-    },
-  );
+  it.each([60, 75])('a small area inside a large one 20 apart, real JPG q%i, counts as present', (quality) => {
+    // 1024 × 1024: B #2060c0 800², A #2060d4 40² inside it (0.15 %). JPG leaves B's halo 9–24 from A around A; the
+    // halo is not flat, A's own pixels are, so A is present (the viewer highlights nearly all of A).
+    const size = 1024;
+    const data = Buffer.alloc(size * size * 4, 255);
+    const paint = (x0: number, y0: number, w: number, color: string) => {
+      // A row at a time: a pixel at a time took seconds on a busy machine (#873).
+      const row = Buffer.alloc(w * 4, Buffer.from([...rgbOf(color), 255]));
+      for (let y = y0; y < y0 + w; y++) data.set(row, (y * size + x0) * 4);
+    };
+    paint(100, 100, 800, '#2060c0');
+    paint(500, 500, 40, '#2060d4');
+    const decoded = jpeg.decode(jpeg.encode({ data, width: size, height: size }, quality).data, {
+      useTArray: true,
+      formatAsRGBA: true,
+    });
+    let highlighted = 0;
+    for (let y = 500; y < 540; y++)
+      for (let x = 500; x < 540; x++) {
+        const p = (y * size + x) * 4;
+        const color = (decoded.data[p]! << 16) | (decoded.data[p + 1]! << 8) | decoded.data[p + 2]!;
+        if (channelDistance(color, 0x2060d4) <= AREA_COLOR_TOLERANCE) highlighted++;
+      }
+    expect(highlighted).toBeGreaterThan(1500);
+    expect(checkAreaColors(decoded, [area('#2060c0', 'B'), area('#2060d4', 'A')])).toEqual([]);
+  });
 
   it(`the most frequent colour must be within ${AREA_COLOR_TOLERANCE} per channel, like the viewer's mask`, () => {
     const flat = { noisy: 0, ring: 0 };

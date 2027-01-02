@@ -352,7 +352,7 @@ describe('MOD-019 impact dialog in the model form', () => {
     },
   );
 
-  it('MOD-019 (DEVCR NIT-4): only chapter links affected → no text about questions and attempts', async () => {
+  it('MOD-019: only chapter links affected → no text about questions and attempts', async () => {
     impactAnswer = () => json({ ...NOTHING, chapters: [{ chapterId: 'ch-1', name: 'Mozek', links: 1 }] });
     const user = await replaceFiles();
     await user.click(screen.getByRole('button', { name: t('form.save') }));
@@ -411,7 +411,7 @@ describe('PV-7: relinked and removed areas in the impact dialog (MOD-031, MOD-03
   }
   const section = (dialog: HTMLElement, title: string) => within(dialog).getByRole('region', { name: title });
 
-  it('MOD-032 (S5): a recolour opens the dialog and lists the area as relinked; a new texture file alone is one count line (NIT-3)', async () => {
+  it('MOD-032 (S5): a recolour opens the dialog and lists the area as relinked; a new texture file alone is one count line', async () => {
     impactAnswer = () =>
       json({
         ...NOTHING,
@@ -433,7 +433,7 @@ describe('PV-7: relinked and removed areas in the impact dialog (MOD-031, MOD-03
     expect(dialog.textContent).not.toContain(t('form.impact.mainTexture'));
   });
 
-  it('NIT-3: areas relinked by a new texture file only save straight away, without a dialog', async () => {
+  it('areas relinked by a new texture file only save straight away, without a dialog', async () => {
     impactAnswer = () => json({ ...NOTHING, relinked: [relinked('a-lal', 'texture'), relinked('a-krk', 'texture')] });
     const user = await replaceFiles('m7');
     await user.click(screen.getByRole('button', { name: t('form.save') }));
@@ -518,7 +518,7 @@ describe('PV-7: relinked and removed areas in the impact dialog (MOD-031, MOD-03
     expect(body<Record<string, unknown>>(calls('PUT', '/api/models/m7')[0]!)).not.toHaveProperty('areaMapping');
   });
 
-  it('MINOR-4: a failed preview with the assignment keeps the lists, says so, and the save still sends the assignment', async () => {
+  it('a failed preview with the assignment keeps the lists, says so, and the save still sends the assignment', async () => {
     impactAnswers = [
       () =>
         json({
@@ -538,7 +538,7 @@ describe('PV-7: relinked and removed areas in the impact dialog (MOD-031, MOD-03
     ]);
   });
 
-  it('DEVCR-PV-6 MINOR-3: making another texture the main one warns that its questions and links break', async () => {
+  it('making another texture the main one warns that its questions and links break', async () => {
     impactAnswer = () =>
       json({
         ...NOTHING,

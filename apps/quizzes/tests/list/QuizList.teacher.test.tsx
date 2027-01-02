@@ -125,7 +125,7 @@ describe('quizzes listing for a teacher (#91)', () => {
     await vi.waitFor(() => expect(listCalls().at(-1)!.searchParams.get('ownerId')).toBe('alice-sub'));
   });
 
-  it('M3-12 (DEVCR-M3-7b NIT 7): the "Filtry" panel has Stav for a teacher and offers the chapters; a choice goes to the URL', async () => {
+  it('M3-12: the "Filtry" panel has Stav for a teacher and offers the chapters; a choice goes to the URL', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/quizzes'));
     await screen.findByRole('link', { name: 'Pánev' });

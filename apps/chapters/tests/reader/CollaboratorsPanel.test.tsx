@@ -246,7 +246,7 @@ describe('ADR 0010 R106, O6 (#394): the right in the row and the co-author’s r
     const name = new RegExp(t('collaborators.right.label', { name: 'Dana Učitelová' }));
     await user.click(within(list).getByRole('button', { name }));
     await user.click(await screen.findByRole('option', { name: t('collaborators.right.option.edit') }));
-    // Titled as a failed change of right, not as a failed add (#394 QA).
+    // Titled as a failed change of right, not as a failed add (#394).
     const notice = await screen.findByRole('group', { name: t('collaborators.changeFailed') });
     await waitFor(() => expect(document.activeElement).toBe(notice));
     expect(notice.textContent).toContain(t('collaborators.changeFailed'));

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { validateExportInput } from '../../../../src/modules/analytics/export/export-input';
 
 // R80: the period of a research export is at most 13 calendar months (analytics.yaml LearningExportInput). The months
-// are counted on the wall clock each bound names in its own offset (DEVCR-AN-9 MINOR-1).
+// are counted on the wall clock each bound names in its own offset.
 
 const code = (from: string, to: string) => {
   const r = validateExportInput({ from, to });

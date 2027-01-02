@@ -83,7 +83,7 @@ export function orphanCleanupTask(now: () => Date = () => new Date()): CleanupTa
         }
       }
       // 4. Chunks without a file document: a stream cut before GridFS wrote its `.files` entry (a crash or an abort
-      //    that slipped past the stream's own cleanup, DEVCR MAJOR-1). The file id is the ObjectId made when the
+      //    that slipped past the stream's own cleanup). The file id is the ObjectId made when the
       //    upload started, so its time says how old the upload is; younger than IN_FLIGHT may still be streaming
       //    (uploads are cut after MODEL_UPLOAD_MAX_DURATION_S, well below it).
       const chunkIds = await db

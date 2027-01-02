@@ -165,7 +165,7 @@ describe('checks right after a file is dropped (#44, #43)', () => {
     expect(errors[10]).toEqual({ code: 'CSV_COLOR_DUPLICATE_MORE', severity: 'error' });
   });
 
-  it('the whole CSV is decoded strictly like on the server: a windows-1250 byte past 64 KiB is refused (MINOR 4)', async () => {
+  it('the whole CSV is decoded strictly like on the server: a windows-1250 byte past 64 KiB is refused', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => `#${i.toString(16).padStart(6, '0')};Oblast ${i}`).join('\n');
     const late = new Uint8Array([0x0a, 0x23, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3b, 0x9a, 0x65, 0x72, 0x76]); // "#ffffff;Šerv" in cp1250
     const result = await checkPickedFile(file('oblasti.csv', [rows, late]));

@@ -208,7 +208,7 @@ const chapterLinks = new FakeChapterLinks();
 })
 class FakePortsModule {}
 
-// Small limit in this file (above the 1 MiB CSV limit, K2); the 150 MB edge is in models-clamd.test.ts.
+// Small limit in this file (above the 1 MiB CSV limit); the 150 MB edge is in models-clamd.test.ts.
 const MAX_BYTES = 6 * 1024 * 1024;
 let t: TestDatabase;
 let app: INestApplication;
@@ -247,7 +247,7 @@ beforeAll(async () => {
     .overrideProvider(OwnerDirectory)
     .useValue(owners)
     .compile();
-  // The production app settings (body limits, prefix): DEVCR-M2-4 MINOR-1 tests the JSON limit through them.
+  // The production app settings (body limits, prefix): the JSON limit is tested through them.
   app = configureApp(ref.createNestApplication({ logger: false }));
   await app.listen(0, '127.0.0.1');
 });
@@ -1100,7 +1100,7 @@ describe('createModel + model-processing (R30, MOD-001..007, FILE-001..005, FILE
   });
 });
 
-describe('model-processing is fenced (W7 DEVCR M2: a stale attempt commits nothing)', () => {
+describe('model-processing is fenced (W7: a stale attempt commits nothing)', () => {
   it('an attempt that lost its lease does not switch the model', async () => {
     const m = await cleanUpload('alice-sub', 'organ.glb');
     const doc = await seedModel({
@@ -2217,7 +2217,7 @@ describe('models: every matrix cell over HTTP (generated; student / teacher / da
   });
 });
 
-// ------------------------------------------------------------------------------------------- round 2 (DEVCR-M2-4)
+// ------------------------------------------------------------------------------------------- deleting, deadlines and interrupted uploads
 
 const chunks = () => t.db.collection<{ files_id: ObjectId }>(`${FILES_BUCKET}.chunks`);
 /** Chunks of an upload still running or cut: a stored file (a conversion of an earlier test may end late) has its document. */
@@ -2315,7 +2315,7 @@ describe('the parts of a model upload', () => {
   });
 });
 
-describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
+describe('an aborted upload leaves no chunks (AS-06, T-B4-04)', () => {
   afterEach(() => vi.restoreAllMocks());
 
   const watch = (hooks?: Parameters<typeof watchUpload>[2]) => watchUpload(app.get(UploadsService), 'receive', hooks);
@@ -2423,7 +2423,7 @@ describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)
   });
 });
 
-describe('MINOR-1: the JSON body limit of /api/models (through configureApp)', () => {
+describe('the JSON body limit of /api/models (through configureApp)', () => {
   it('a description of 250 000 three-byte characters (MOD-017 worst case) passes; a larger body is 413', async () => {
     const m = await cleanUpload('alice-sub', 'organ.glb');
     const worst = await http()
@@ -2455,7 +2455,7 @@ describe('MINOR-1: the JSON body limit of /api/models (through configureApp)', (
   });
 });
 
-describe('MINOR-2: a released old-tree upload is never reusable (DEVCR P4, K4)', () => {
+describe('a released old-tree upload is never reusable', () => {
   it('after a replacement the old uploads are released terminally; a new model cannot reserve them', async () => {
     const { id, uploads: old } = await createModel();
     const fresh = await cleanUpload('alice-sub', 'new.glb', glb(96));
@@ -2494,7 +2494,7 @@ describe('MINOR-2: a released old-tree upload is never reusable (DEVCR P4, K4)',
   });
 });
 
-describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
+describe('a failed first processing keeps the usage invariant', () => {
   async function failingModel(withUsage: boolean) {
     const m = await cleanUpload('alice-sub', 'organ.glb');
     const tex = await cleanUpload('alice-sub', 'detail.jpg');
@@ -2592,7 +2592,7 @@ describe('#733: listModels searches names by the folded key', () => {
   });
 });
 
-describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part of the name (model.yaml)', () => {
+describe('listModels?creatorName is a case-insensitive part of the name (model.yaml)', () => {
   it('nováková, Alice and NOVÁKOVÁ find Alice’s model, not Dana’s; regex characters are literal', async () => {
     const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
     await seedModel({ name: 'D', creatorName: 'Dana Dvořáková' });
@@ -2703,7 +2703,7 @@ describe('creatorName of a new model comes from the known users (M2-9)', () => {
   });
 });
 
-describe('DEVCR-M2-9 MINOR-1: a control character in a model list query is 400, never 500', () => {
+describe('a control character in a model list query is 400, never 500', () => {
   it('listModels name / searchText with a NUL → 400 REQUEST_INVALID naming the parameter', async () => {
     for (const parameter of ['name', 'searchText']) {
       const res = await http()
@@ -2715,8 +2715,8 @@ describe('DEVCR-M2-9 MINOR-1: a control character in a model list query is 400, 
   });
 });
 
-describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
-  it('P8: a foreign upload still checking is 422 UPLOAD_UNKNOWN and its name never leaks', async () => {
+describe('guards without a test', () => {
+  it('a foreign upload still checking is 422 UPLOAD_UNKNOWN and its name never leaks', async () => {
     scanner.mode = 'unavailable';
     const res = await upload('dana-sub', 'secret-name.glb', glb());
     expect(res.status).toBe(202);
@@ -2730,7 +2730,7 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
     expect(JSON.stringify(r.body)).not.toContain('secret-name');
   });
 
-  it('K2: an areas CSV over 1 MiB is refused (FILE_TOO_LARGE, maxMegabytes 1) and deleted', async () => {
+  it('an areas CSV over 1 MiB is refused (FILE_TOO_LARGE, maxMegabytes 1) and deleted', async () => {
     const row = '#aabbcc;Lalok\n';
     const big = Buffer.from(row.repeat(Math.ceil((1024 * 1024 + 1) / row.length)));
     const res = await upload('alice-sub', 'big.csv', big);
@@ -2740,7 +2740,7 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
     await cleanUpload('alice-sub', 'ok.csv', Buffer.from(row.repeat(1000)));
   });
 
-  it('K10: updateModel with files while a replacement is processing is 409 MODEL_PROCESSING', async () => {
+  it('updateModel with files while a replacement is processing is 409 MODEL_PROCESSING', async () => {
     const n = await cleanUpload('alice-sub', 'n.glb', glb(90));
     const doc = await seedModel({
       pending: { files: { uploadId: n, fileSenseType: 'MODEL' }, operationId: 'op-busy' },
@@ -2762,7 +2762,7 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
     expect(audited.filter((l) => l['event.action'] === 'update')).toEqual([]);
   });
 
-  it('K5: a file-check attempt that lost its lease does not mark the upload clean', async () => {
+  it('a file-check attempt that lost its lease does not mark the upload clean', async () => {
     const res = await upload('alice-sub', 'organ.glb', glb(), key());
     await settle(res.body.id);
     const id = new ObjectId(res.body.resource.id);
@@ -2787,8 +2787,8 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
   });
 });
 
-describe('NITs', () => {
-  it('NIT 1: the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
+describe('the scan outage and deleting during a replacement', () => {
+  it('the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
     scanner.mode = 'unavailable';
     const { kinds } = app.get(QueueWorker) as unknown as {
       kinds: Map<string, { backoffBaseMs: number; scanRetry: object }>;
@@ -2818,7 +2818,7 @@ describe('NITs', () => {
     expect(create.status).toBe(422);
   });
 
-  it('NIT 2: deleting a model during a replacement also deletes the pending replacement file', async () => {
+  it('deleting a model during a replacement also deletes the pending replacement file', async () => {
     const n = await cleanUpload('alice-sub', 'n.glb', glb(90));
     const doc = await seedModel({
       pending: { files: { uploadId: n, fileSenseType: 'MODEL' }, operationId: 'op-busy' },
@@ -2834,9 +2834,9 @@ describe('NITs', () => {
   });
 });
 
-// ------------------------------------------------------------------------------------------- round 3 (DEVCR-M2-4 R2)
+// ------------------------------------------------------------------------------------------- a model without files
 
-describe('R2-MINOR-1: a model without files never becomes ready or publishable', () => {
+describe('a model without files never becomes ready or publishable', () => {
   const failedDraft = () =>
     seedModel({
       processingState: 'processing',
@@ -2909,7 +2909,7 @@ describe('R2-MINOR-1: a model without files never becomes ready or publishable',
   });
 });
 
-describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)', () => {
+describe('the upload deadline cuts a trickling upload', () => {
   it('an upload slower than MODEL_UPLOAD_MAX_DURATION_S is cut and leaves no chunk', async () => {
     const options = app.get<{ MODEL_UPLOAD_MAX_DURATION_S: number }>(MODELS_OPTIONS);
     const saved = options.MODEL_UPLOAD_MAX_DURATION_S;
@@ -3212,7 +3212,7 @@ describe('V11-9: older trees of a model a quiz uses (MOD-020, MOD-021, FILE-028,
     expect(snapshots.calls.filter((c) => c.startsWith('dana-sub') || c.startsWith('carol-sub'))).toHaveLength(2);
   });
 
-  it('FILE-028 (DEVCR NIT-1): a teacher or an admin gets 404 for a foreign file id through a model they may read', async () => {
+  it('FILE-028: a teacher or an admin gets 404 for a foreign file id through a model they may read', async () => {
     const mine = await seedModel({ state: 'published' });
     const other = await seedModel({ state: 'published', name: 'Cizí', ownerId: 'dana-sub' });
     const otherOlder = await retainedFile(other._id.toHexString());
@@ -3319,7 +3319,7 @@ describe('PV-6: stable texture and area ids across a replacement (MOD-029…MOD-
     expect(log.lines().some((l) => l['event.action'] === 'model.relink' && l['mish.entity.id'] === id)).toBe(false);
   });
 
-  it('DEVCR MAJOR-1: a label rename of kept files keeps every id; a later re-upload pairs by the file name', async () => {
+  it('a label rename of kept files keeps every id; a later re-upload pairs by the file name', async () => {
     const { id, doc, uploads } = await createModel();
     const detail = doc.otherTextures[0]!;
     const kept = (label: string) => ({
@@ -3389,7 +3389,7 @@ describe('PV-6: stable texture and area ids across a replacement (MOD-029…MOD-
     expect(audit).toMatchObject({ 'event.dataset': 'mish.audit', 'event.outcome': 'success', 'user.id': 'alice-sub' });
   });
 
-  it('PV-7 (MINOR-4): the preview with areaMapping counts the mapped area as kept; an invalid one is 422', async () => {
+  it('PV-7: the preview with areaMapping counts the mapped area as kept; an invalid one is 422', async () => {
     const { id, doc } = await createModel();
     const detail = doc.otherTextures[0]!;
     const [lalok, krk] = detail.areas;
@@ -3785,7 +3785,7 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
   });
 
   it(
-    'MOD-019 (DEVCR MAJOR-1): one 1 MiB CSV under 64 × 64 nodes is read once; more than 64 distinct CSVs is 422',
+    'MOD-019: one 1 MiB CSV under 64 × 64 nodes is read once; more than 64 distinct CSVs is 422',
     { timeout: ciMs(20_000) },
     async () => {
       const { id } = await createModel();
@@ -4706,7 +4706,7 @@ describe('PV-14: the anatomical orientation of a model (MOD-034, R94, #296)', ()
     expect((await detail(id)).body.orientation).toBeNull();
   });
 
-  it('DEVCR-PV-14 MINOR-2 (d13): updateModel with files stores the orientation too, at once (like the name)', async () => {
+  it('updateModel with files stores the orientation too, at once (like the name)', async () => {
     const { id, doc } = await createModel();
     const replacement = await cleanUpload('alice-sub', 'new.glb', glb(96));
     const res = await put(id, {
@@ -4716,7 +4716,7 @@ describe('PV-14: the anatomical orientation of a model (MOD-034, R94, #296)', ()
       orientation: { front: '+x', up: '-y' },
     });
     expect(res.status, JSON.stringify(res.body)).toBe(202);
-    // Written with the metadata, before the replacement switches (NIT-2: intended, like the name).
+    // Written with the metadata, before the replacement switches (intended, like the name).
     expect(await models().findOne({ _id: doc._id })).toMatchObject({
       orientation: { front: '+x', up: '-y' },
       pending: { files: { uploadId: replacement } },

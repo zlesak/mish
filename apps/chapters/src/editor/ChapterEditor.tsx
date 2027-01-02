@@ -186,7 +186,7 @@ function ChapterEditorForm(props: FormProps) {
   const mode = preview.open ? 'preview' : 'edit';
   const [open, setOpen] = useState<Open>(null);
   // #248, CRS-023: who a draft is published for, chosen in the publish dialog (it starts from the chapter's access).
-  // A refused publish starts from the refused choice, never silently from "all signed-in" (DEVCR MAJOR-2).
+  // A refused publish starts from the refused choice, never silently from "all signed-in".
   const [choice, setChoice] = useState<PublishChoice>(props.choice ?? DEFAULT_CHOICE);
   const [choiceProblem, setChoiceProblem] = useState<ChoiceProblem | null>(null);
   // The chapter's access as the dialog read it; null: not confirmable (PublishAccess says why).

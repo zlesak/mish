@@ -20,7 +20,7 @@ export class ObjInspector {
   private texCoords = 0;
   private readonly external: number[] = [];
   private readonly libraries: number[] = [];
-  /** A NUL byte: the type sniff saw only the first 64 KiB, the rest is binary (DEVCR-M2-4 NIT 3). */
+  /** A NUL byte: the type sniff saw only the first 64 KiB, the rest is binary. */
   private binary = false;
 
   feed(chunk: string): void {

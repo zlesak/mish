@@ -9,7 +9,7 @@ describe('rolesFromClaims', () => {
     expect([...rolesFromClaims({ resource_access: { mish: { roles: ['admin'] } } })]).toEqual([]);
     expect([...rolesFromClaims({})]).toEqual([]);
     expect([...rolesFromClaims({ realm_access: { roles: 'admin' } })]).toEqual([]);
-    // Client roles under any client key are ignored, also next to an empty realm role list (W4-6).
+    // Client roles under any client key are ignored, also next to an empty realm role list.
     expect([
       ...rolesFromClaims({
         realm_access: { roles: [] },

@@ -304,7 +304,7 @@ function segmentHitsBox(a: { x: number; y: number }, b: { x: number; y: number }
   return false;
 }
 
-describe('#454 DEVCR r1: the near half, the weights and the lines’ distances', () => {
+describe('#454: the near half, the weights and the lines’ distances', () => {
   const W = 1000;
   const H = 700;
   const outline = disk(W, H, 500, 350, 200);
@@ -399,7 +399,7 @@ describe('#454 DEVCR r1: the near half, the weights and the lines’ distances',
     expect(linesMeet(line({ x: 50, y: 60 }, { x: 50, y: 4 }), a, GAP)).toBe(true);
   });
 
-  it('N2: at rest a second layout with the first as `previous` changes nothing (300 scenes with chrome)', () => {
+  it('at rest a second layout with the first as `previous` changes nothing (300 scenes with chrome)', () => {
     let seed = 4542;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let changed = 0;

@@ -150,7 +150,7 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   // v1.1 (ADR 0007 R58): chapter images (FILE-023, FILE-024).
   IMAGE_INVALID: { status: 422, type: '/problems/image-invalid', title: 'Image invalid' },
   IMAGE_TOO_LARGE: { status: 422, type: '/problems/image-too-large', title: 'Image too large' },
-  // #234 (review follow-ups of v1.1): unused chapter images per uploader (FILE-029), groups per owner (CRS-021), a
+  // #234 (follow-ups of v1.1): unused chapter images per uploader (FILE-029), groups per owner (CRS-021), a
   // chapter save over the request limit (CH-033; nginx answers the same body for its own 413).
   IMAGE_QUOTA_EXCEEDED: { status: 422, type: '/problems/image-quota-exceeded', title: 'Image quota exceeded' },
   GROUP_LIMIT_REACHED: { status: 422, type: '/problems/group-limit-reached', title: 'Group limit reached' },

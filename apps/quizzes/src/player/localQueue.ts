@@ -91,7 +91,7 @@ export function toReplay(entries: QueuedAnswers, saved: readonly SavedAnswer[]):
 /**
  * ASM-063: local answers the closed attempt does not hold – what the server has for that question (saved or submitted)
  * is not this answer. A cleared (empty) local answer is held whenever the server has no answer or an empty one: the
- * result is "unanswered" either way and a result item of an empty answer carries `answer: null` (#250, DEVCR NIT-2).
+ * result is "unanswered" either way and a result item of an empty answer carries `answer: null` (#250).
  * Returns question ids.
  */
 export function notCounted(
@@ -105,7 +105,7 @@ export function notCounted(
 export const entriesList = (entries: QueuedAnswers) =>
   Object.entries(entries).map(([questionId, q]) => ({ questionId, answer: q.answer }));
 
-/** One answer as read back: a positive safe-integer seq and an answer object with its type (DEVCR NIT-4). */
+/** One answer as read back: a positive safe-integer seq and an answer object with its type. */
 function isQueuedAnswer(value: unknown): value is QueuedAnswer {
   if (typeof value !== 'object' || value === null) return false;
   const q = value as { seq?: unknown; answer?: unknown };
@@ -185,7 +185,7 @@ export class AttemptQueue {
     this.key = queueKey(base.userId, base.attemptId, base.tabId);
   }
 
-  /** No write has failed (the offline banner may say the browser keeps the answers, DEVCR NIT-2). */
+  /** No write has failed (the offline banner may say the browser keeps the answers). */
   get healthy(): boolean {
     return !this.failed;
   }

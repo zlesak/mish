@@ -1,6 +1,6 @@
 // AssessmentPublicApi.runningAttemptModelVersion (AN-7, AN-044, ADR 0008 R77): the analytics ingest keeps a browser
 // `area-select` in a quiz only while the caller has a running attempt of that quiz on that model and texture, and
-// records the model version the attempt shows (its snapshot), not the one published now (DEVCR-AN-7 MINOR-2).
+// records the model version the attempt shows (its snapshot), not the one published now.
 import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
 import { JOBS_COLLECTION } from '@mish/service-kit';
@@ -49,7 +49,7 @@ describe('AssessmentPublicApi.runningAttemptModelVersion (AN-044)', () => {
     expect(await running('bart', 'quiz-2', 'm1', 't1')).toBeNull();
   });
 
-  it('MINOR-2: the version is the one frozen in the attempt, even after the model was republished', async () => {
+  it('the version is the one frozen in the attempt, even after the model was republished', async () => {
     await start('bart');
     // A republish changes what getModelForQuiz says now; the running attempt keeps its snapshot (R45).
     await h.t.db.collection(ATTEMPTS_COLLECTION).updateOne(

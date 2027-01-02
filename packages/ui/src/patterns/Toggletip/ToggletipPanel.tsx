@@ -36,7 +36,7 @@ export function ToggletipPanel({
   return (
     /* No `onOpenChange`: every way to close is the button's own (a press, Escape, a press outside, Tab or the focus
        out, a hover leave). React Aria's non-modal popover asks to close on any scroll of an ancestor of the trigger
-       too – even the one the browser makes to bring a focused "?" into view (QA D1; WCAG 1.4.13: it stays until
+       too – even the one the browser makes to bring a focused "?" into view (WCAG 1.4.13: it stays until
        dismissed). The panel is positioned in the document, so a page scroll carries it along with "?". Its Escape is
        left to the button's document listener (it consumes the key, so an enclosing fullscreen stays). */
     <Popover

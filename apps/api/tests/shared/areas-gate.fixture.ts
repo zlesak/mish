@@ -1,7 +1,7 @@
 import type { ModelsPublicApi } from '../../src/modules/models';
 
 /**
- * Test helper (PV-8, DEVCR-PV-8 MAJOR-1): holds the `getAreas` call made from the frame `marker` (an own write's count,
+ * Test helper (PV-8): holds the `getAreas` call made from the frame `marker` (an own write's count,
  * inside its transaction) until `release()`, returning the areas as they were when called. Everything else passes.
  * Lets a test run a model event's consumer while the write's transaction is still open.
  */

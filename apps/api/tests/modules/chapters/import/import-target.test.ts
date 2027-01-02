@@ -503,7 +503,7 @@ describe('CH-040 at the start: who, which chapter, which version (nothing is sto
   });
 
   it("dana into alice's chapter with an old version → 403, not 409: no currentVersion of a foreign chapter", async () => {
-    // DEVCR-PV-12 P3: the permission is decided before the version.
+    // The permission is decided before the version.
     const before = await aliceChapter({ publish: true });
     const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode: 'append' }, { sub: 'dana' });
     expect(res.status).toBe(403);
@@ -512,7 +512,7 @@ describe('CH-040 at the start: who, which chapter, which version (nothing is sto
   });
 
   it('target fields after the file do not count: with mainModelId first it is a new chapter of the sender', async () => {
-    // DEVCR-PV-12 P1 (decision 8): the archive is streamed, later fields are ignored – never a write into alice's.
+    // Decision 8: the archive is streamed, later fields are ignored – never a write into alice's.
     const before = await aliceChapter();
     const res = await http()
       .post('/api/chapters/imports/moodle')
@@ -616,7 +616,7 @@ describe('S9: checked again when the result is written', () => {
     expect(after.content).toEqual(before.content);
     expect(after.ownerId).toBe('bob');
     expect(await archives().countDocuments()).toBe(0);
-    // Audited like the refusal at the start (DEVCR-PV-12 P8): who, which action, which chapter.
+    // Audited like the refusal at the start: who, which action, which chapter.
     const denied = log
       .lines()
       .find((l) => l['event.outcome'] === 'denied' && l['user.id'] === 'alice' && l['mish.entity.id'] === before._id);
@@ -654,7 +654,7 @@ describe('S9: checked again when the result is written', () => {
   });
 
   it('a job that lost its lease writes nothing into the chapter (the worker fence of the save)', async () => {
-    // DEVCR-PV-12 NIT 4: another worker took the job over while this attempt was validating the result.
+    // Another worker took the job over while this attempt was validating the result.
     const before = await aliceChapter();
     let tookOver = false;
     scanner.during = async () => {

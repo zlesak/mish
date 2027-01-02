@@ -110,7 +110,7 @@ describe('RUM collector (FE-07)', () => {
     expect(beacon?.body).not.toHaveProperty('remote');
   });
 
-  it('round 3: a remote outside the known set is sent as Other', async () => {
+  it('a remote outside the known set is sent as Other', async () => {
     const t = setup();
     t.goTo({ route: '/chapters', remote: 'jan-novak-1985' });
     t.vital('LCP', 1);

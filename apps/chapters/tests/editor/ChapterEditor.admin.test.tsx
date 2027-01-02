@@ -6,7 +6,7 @@ import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 
-// DEVCR-M2-10 MAJOR 1: an admin (carol, role `admin` only, D2) edits someone else's chapter (chapter.edit-others, D1),
+// An admin (carol, role `admin` only, D2) edits someone else's chapter (chapter.edit-others, D1),
 // so the edit route lets an admin past the teacher guard; creating stays teacher-only (chapter.create: admin deny).
 // The test's RequireRole stand-in wraps its page in `data-require-role`: the shell's real guard would show 403 there.
 vi.mock('../../src/editor/content', () => ({

@@ -47,9 +47,9 @@ export default defineConfig({
   ],
   source: { define: scanDefine() },
   html: { template: './index.html' },
-  // Every shared fallback is one self-contained chunk (prototype finding, zlesak/mish#5), except the React Aria code
+  // Every shared fallback is one self-contained chunk (zlesak/mish#5), except the React Aria code
   // common to several @mish/ui entries (hostSplitChunks): without splitting every @mish/ui entry would carry its own
-  // copy of React Aria (W6 mutant M7: 132.8 kB instead of 76.3 kB on a listing route).
+  // copy of React Aria (W6: 132.8 kB instead of 76.3 kB on a listing route).
   splitChunks: hostSplitChunks,
   performance: {
     // The interface fonts (body 400/600, headings 600/700, latin subset) are fetched with the HTML, not only once the CSS

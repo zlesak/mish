@@ -19,7 +19,7 @@ import { GroupsService } from './groups.service';
  * checkOrder step "load" for /groups/{groupId}/**: the group and the facts the matrix needs (group-owner, group-manual).
  * A group the caller may not know about (another teacher's, CRS-019, Q14 B) is not loaded: 404 NOT_FOUND, the same
  * answer as for a group that does not exist (access.ts `visibleTo`). Because the guard then never reaches its own
- * denial, the loader writes the `denied` audit record itself (AUD-005, DEVCR-V11-7 MAJOR-2): only the group's id,
+ * denial, the loader writes the `denied` audit record itself (AUD-005): only the group's id,
  * never its name. A group that does not exist is a plain 404 without a record, as everywhere else.
  */
 @Injectable()

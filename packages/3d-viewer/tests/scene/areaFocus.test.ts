@@ -169,7 +169,7 @@ describe('#268 area focus: target on the surface', () => {
     expect(focus.normal).toEqual([0, 0, 1]);
   });
 
-  it('a mirrored mesh (world matrix with a negative determinant) keeps its outward normal (DEVCR M1)', () => {
+  it('a mirrored mesh (world matrix with a negative determinant) keeps its outward normal', () => {
     // three renders a mirrored mesh with the winding flipped (front face CW), so its visible front is unchanged.
     const mirrorX = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     const flat = computeAreaFocus({

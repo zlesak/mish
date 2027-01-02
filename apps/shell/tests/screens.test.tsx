@@ -39,7 +39,7 @@ const wrap = (node: React.ReactNode, path = '/') => (
 );
 
 describe('mode switch in the header (#61)', () => {
-  // DEVCR-V5 NIT 1: a toggle button keeps one name; only aria-pressed changes (not "Switch to light mode, pressed").
+  // A toggle button keeps one name; only aria-pressed changes (not "Switch to light mode, pressed").
   it('one fixed name, aria-pressed follows dark mode, the choice is remembered', async () => {
     const { ThemeToggle } = await import('../src/layout/ThemeToggle');
     render(wrap(<ThemeToggle />));

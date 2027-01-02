@@ -68,7 +68,7 @@ export const SEED_MODELS: readonly SeedModel[] = [
 
 /**
  * The chapter picture: a small schematic drawing as a PNG file. The seed uploads it (`uploadChapterImage`) and the
- * chapter block carries the returned `imageId` (CH-033, R58; a data URL in a chapter save is refused, #234 T4).
+ * chapter block carries the returned `imageId` (CH-033, R58; a data URL in a chapter save is refused, #234).
  * seed.ts checks that the stored chapter has an id and no data URL (V11-11 Done-list mutant). Its `alt` is required
  * content, not decoration: the e2e sweep fails a content image without a text (M2-14 mutant).
  */

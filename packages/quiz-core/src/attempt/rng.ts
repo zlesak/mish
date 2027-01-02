@@ -1,4 +1,4 @@
-// Randomness is a parameter (AR-05). SECURITY (DEVCR MAJOR-4, main 30. 11., overrides the R41 note "seed from
+// Randomness is a parameter (AR-05). SECURITY (overrides the R41 note "seed from
 // attemptId"): whoever knows the generator's input can recompute the plan and undo every shuffle, which gives back the
 // author order = the ordering key. The server therefore passes a CSPRNG-backed Rng, e.g.
 //   () => crypto.randomInt(2 ** 32) / 2 ** 32

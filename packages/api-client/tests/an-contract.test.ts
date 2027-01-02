@@ -56,7 +56,7 @@ describe('R74/R76 the student about herself (AN-6, AN-8)', () => {
     expectTypeOf<LearningSummary['quizAverages'][number]>().not.toHaveProperty('percentile');
     // An area is named, never given by its colour (the colour is the answer key, R47).
     expectTypeOf<LearningArea>().not.toHaveProperty('color');
-    // The area is behind the R47 reveal (DEVCR-AN-1 M3): a nested LearningArea, not loose fields of the recommendation.
+    // The area is behind the R47 reveal: a nested LearningArea, not loose fields of the recommendation.
     type AreaRecommendation = Extract<LearningSummary['recommendations'][number], { kind: 'model-area' }>;
     expectTypeOf<AreaRecommendation['area']>().toEqualTypeOf<LearningArea>();
     expectTypeOf<AreaRecommendation>().not.toHaveProperty('areaName');
@@ -78,14 +78,14 @@ describe('R75 teacher aggregates (AN-4, AN-5)', () => {
     expectTypeOf<ChapterReach>().toHaveProperty('sufficient');
     // R91: below 5 learners not even the chapter count (0 included).
     expectTypeOf<ChapterReach['learnerCount']>().toEqualTypeOf<number | null>();
-    // Homogeneity (DEVCR-AN-1 M4): a count is withheld when either side has fewer than 5 students.
+    // Homogeneity: a count is withheld when either side has fewer than 5 students.
     expectTypeOf<ChapterReach['subchapters'][number]['completed']>().toEqualTypeOf<number | null>();
     expectTypeOf<ChapterReach['subchapters'][number]['opened']>().toEqualTypeOf<number | null>();
     expectTypeOf<QuizStudyImpact['readers']>().toEqualTypeOf<{ count: number; average: number } | null>();
     expectTypeOf<ModelProblemAreas['areas'][number]['areaName']>().toEqualTypeOf<string | null>();
   });
 
-  it('subgroup averages shown next to individual scores are 5-point bands, never exact (DEVCR-AN-1 R2-M1)', () => {
+  it('subgroup averages shown next to individual scores are 5-point bands, never exact', () => {
     const impact = (average: number) => ({
       quizId: 'q-1',
       chapterId: 'ch-1',

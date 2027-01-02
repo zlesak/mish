@@ -285,7 +285,7 @@ describe('Idempotency-Key (OPS-006)', () => {
     expect(indexes).toContainEqual(expect.objectContaining({ key: { createdAt: 1 }, expireAfterSeconds: 86_400 }));
   });
 
-  it('P-I1: a live request slower than lockMs keeps its key (heartbeat): the retry waits and replays, one write (DEVCR m2)', async () => {
+  it('P-I1: a live request slower than lockMs keeps its key (heartbeat): the retry waits and replays, one write', async () => {
     writes.delayMs = 700; // lockMs is 300 here
     const first = post('key-0010-abcdef', { name: 'Brain' });
     await new Promise((r) => setTimeout(r, 400));

@@ -13,7 +13,7 @@ export const RESULTS_COLLECTION = 'assessment_results';
 /** Projection quizId → ownerId (R49), fed by QuizChanged / QuizDeleted. */
 export const QUIZ_OWNERS_COLLECTION = 'assessment_quiz_owners';
 
-/** R52: accepted answer saves per attempt; over it 422 ANSWER_INVALID / ATTEMPT_WRITE_LIMIT (main 30. 11., k6 may tune). */
+/** R52: accepted answer saves per attempt; over it 422 ANSWER_INVALID / ATTEMPT_WRITE_LIMIT (k6 may tune). */
 export const ATTEMPT_WRITE_LIMIT = 2000;
 
 export type AttemptState = 'in-progress' | 'submitted' | 'closed';

@@ -240,7 +240,7 @@ describe('result filter by group (R87, ASM-067, Q14 B)', () => {
     });
   });
 
-  it('a group or course that does not exist: a plain 404 without an audit record (as GroupLoader, N1)', async () => {
+  it('a group or course that does not exist: a plain 404 without an audit record (as GroupLoader)', async () => {
     for (const q of ['groupId=G-nobody', 'courseId=K-nobody']) {
       const res = await get(`/api/results?${q}`, alice);
       expect([res.status, res.body.code], q).toEqual([404, 'NOT_FOUND']);

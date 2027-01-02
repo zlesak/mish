@@ -1,4 +1,4 @@
-// Routes of the sweeps (W14, DEVCR-V5 M2): the apps' route lists expanded into pages to visit (`listedRoutes`: the
+// Routes of the sweeps (W14): the apps' route lists expanded into pages to visit (`listedRoutes`: the
 // shell's paths.ts and each remote's routes.ts under its base path, parameters through their `example`), and the
 // helpers the sweep uses to check coverage. Every listed route is visited; the app's links (page content and the open
 // account menu) are followed as a supplement, and a linked route that matches no listed template (`routeTemplateOf`)
@@ -164,7 +164,7 @@ export async function linksOnPage(page: Page): Promise<string[]> {
 
 /**
  * App routes the account menu links to. Its items exist only while it is open (lazy @mish/ui/menu), so a crawl of
- * the closed page never sees them (DEVCR-V5 M2: a page linked only from the menu).
+ * the closed page never sees them (a page linked only from the menu).
  */
 export async function accountMenuLinks(page: Page, trigger: string | RegExp): Promise<string[]> {
   const menu = await openAccountMenu(page, trigger);

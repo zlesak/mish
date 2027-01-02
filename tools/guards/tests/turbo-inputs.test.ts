@@ -1,4 +1,4 @@
-// #489 (DEVCR r1): the guards read files of other workspaces, which turbo does not hash for this package by default. A
+// #489: the guards read files of other workspaces, which turbo does not hash for this package by default. A
 // change there must rerun the guards instead of replaying a cached pass, so every file they read is an input of the
 // test task in tools/guards/turbo.json. One file of each kind a guard reads is checked here; a new kind of file read
 // by a guard belongs in both lists.
@@ -33,6 +33,13 @@ const READ_BY_GUARDS: Record<string, string> = {
   'infra/nginx/snippets/headers-page.conf': 'csp-react-aria (the page CSP)',
   'pnpm-lock.yaml': 'csp-react-aria (the installed React Aria)',
   'scripts/docs/capture-screenshots.mjs': 'eslint-mutants (the scripts pass the linter, #883)',
+  'e2e/specs/scene.spec.ts': 'comment-labels (the e2e folders, #535)',
+  'e2e/playwright.config.ts': 'comment-labels (#535)',
+  'apps/api/migrations/20261201000500-chapter-images.cjs': 'comment-labels (#535)',
+  'apps/shell/rsbuild.prerender.config.ts': 'comment-labels (#535)',
+  'packages/ui/rsbuild.config.ts': 'comment-labels (#535)',
+  'packages/3d-viewer/.storybook/test-runner.ts': 'comment-labels (#535)',
+  'packages/ui/visual/docker.sh': 'comment-labels (#535)',
   'perf/smoke.js': 'eslint-mutants (the scripts pass the linter, #883)',
   'package.json': 'release-build (the build:release script, #514)',
   'apps/chapters/function-limits.txt': 'function-limits (the lists, #533)',
@@ -76,7 +83,7 @@ describe('#489: the guards rerun when a file they read changes', () => {
     expect(uncovered(narrowed, STRAY_IN_SRC)).toEqual(['e2e/src/stray.spec.ts']);
   });
 
-  it('mutant (#500 DEVCR MAJOR-1): without the test-file globs a test outside src/ and tests/ is reported', () => {
+  it('mutant (#500): without the test-file globs a test outside src/ and tests/ is reported', () => {
     const narrowed = testInputs().filter((input) => !/\*\.(test|spec)\.\*$/.test(input));
     expect(uncovered(narrowed)).toContain('packages/i18n/scripts/pseudo.test.ts');
   });

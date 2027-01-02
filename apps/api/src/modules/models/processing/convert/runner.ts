@@ -56,7 +56,7 @@ export class ConversionRunner {
   }
 
   /**
-   * The timeout counts from this call, the wait for the slot included (DEVCR-M2-12 MINOR-3): with several
+   * The timeout counts from this call, the wait for the slot included: with several
    * model-processing jobs at once, a queued conversion must not push its job past the queue's job timeout. One that
    * waited the whole timeout ends TIMEOUT without starting.
    */

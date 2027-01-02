@@ -87,7 +87,7 @@ describe('useChapterSearch takes ?q= from the URL (PV-11)', () => {
     expect(result.current.query).toBe('trochanter');
   });
 
-  it('DEVCR MINOR-1: a query of several words highlights each word, as the API and the snippets match them', async () => {
+  it('a query of several words highlights each word, as the API and the snippets match them', async () => {
     const root = {
       current: chapterDom(['Úvod o trochanteru'], ['Chocholík a dál', 'velký trochanter a malý CHOCHOLIK']),
     };
@@ -106,7 +106,7 @@ describe('useChapterSearch takes ?q= from the URL (PV-11)', () => {
     ).toEqual(['trochanter']);
   });
 
-  it('NIT-B: words only for ?q=; what the reader types in its own box is searched as one phrase', async () => {
+  it('words only for ?q=; what the reader types in its own box is searched as one phrase', async () => {
     const root = { current: chapterDom(['Srdce a cévy', 'a tak dál, srdce a cévy znovu']) };
     expect(occurrencesIn(root.current, 'srdce a cévy').map((o) => o.range.toString())).toEqual([
       'Srdce a cévy',

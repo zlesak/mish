@@ -344,7 +344,7 @@ describe('uploadChapterImage', () => {
     expect(res.body.bytes).toBe(stored.length);
   });
 
-  it('MAJOR-4: a phone photo (Orientation 6) keeps only its orientation; the stored size is the display size', async () => {
+  it('a phone photo (Orientation 6) keeps only its orientation; the stored size is the display size', async () => {
     const res = await upload(makeJpeg(16, 8, { insert: [exifOrientationApp1(6)] }));
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ width: 8, height: 16 });
@@ -704,7 +704,7 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
     expect((await images().findOne({ _id: id }))!.chapterIds.sort()).toEqual([a.body.id, d.body.id].sort());
   });
 
-  it('CH-033 (#234 T4): a data URL image block is refused with 422 CONTENT_INVALID on the block, never converted; nothing scanned or stored', async () => {
+  it('CH-033 (#234): a data URL image block is refused with 422 CONTENT_INVALID on the block, never converted; nothing scanned or stored', async () => {
     const url = dataUrl('image/jpeg', makeJpeg(8, 8, { insert: [exifApp1()] }));
     const res = await createChapter([imageBlock('i1', { url }), imageBlock('i2', { url })]);
     expect(res.status, JSON.stringify(res.body)).toBe(422);
@@ -721,7 +721,7 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
     expect(scanner.scans).toBe(0);
   });
 
-  it('CH-033 (#234 T4): the same on update (a data URL next to a valid id is refused, the chapter stays as it was); every kind of data URL, malformed or not', async () => {
+  it('CH-033 (#234): the same on update (a data URL next to a valid id is refused, the chapter stays as it was); every kind of data URL, malformed or not', async () => {
     const id = await uploaded();
     const created = await createChapter([imageBlock('i1', { imageId: id })]);
     const chapterId = created.body.id as string;
@@ -748,7 +748,7 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
     expect(scanner.scans).toBe(1); // only the upload of `id`
   });
 
-  it('MAJOR-2: an imported SVG (import stores it canonical) is served as image/svg+xml with the sandbox CSP, nosniff, attachment; a script never reaches storage', async () => {
+  it('an imported SVG (import stores it canonical) is served as image/svg+xml with the sandbox CSP, nosniff, attachment; a script never reaches storage', async () => {
     const svg = sanitizeSvg(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2"/></svg>',
     )!;
@@ -771,7 +771,7 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
     expect(refused.body.errors[0]).toMatchObject({ params: { reason: 'image-unsafe-svg' } });
   });
 
-  it('MAJOR-2: a raster image is served inline without the SVG policy', async () => {
+  it('a raster image is served inline without the SVG policy', async () => {
     const got = await download(await uploaded());
     expect(got.headers['content-disposition']).toBe('inline');
     expect(got.headers['content-security-policy']).toBeUndefined();
@@ -813,7 +813,7 @@ describe('chapter save with images (CH-033, FILE-027)', () => {
     expect(await images().countDocuments()).toBe(0);
   });
 
-  it('MAJOR-1: a request that fits 2 MiB but not once the images carry their size → 422 document-too-large, before any image is stored', async () => {
+  it('a request that fits 2 MiB but not once the images carry their size → 422 document-too-large, before any image is stored', async () => {
     const id = await uploaded();
     const pictures = Array.from({ length: 40 }, (_, i) => imageBlock(`i${i}`, { imageId: id }));
     // Code blocks up to a request of 2 MiB - 300 B: the 40 pictures gain `width`/`height` once resolved, ~1 kB more.

@@ -29,7 +29,7 @@ export interface OidcPort {
 
 /**
  * A request of a page that another user signed in on (the re-login, or another tab): it is never sent (or re-sent),
- * least of all with the other user's token (DEVCR-V4 MAJOR-2).
+ * least of all with the other user's token.
  */
 export class SessionUserChangedError extends Error {
   constructor() {
@@ -213,7 +213,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
 
   /** S9 (R57, R65): drafts and queued answers of this user leave the browser with the session. */
   const forget = () =>
-    // Bounded inside clearLocalData. A synchronous throw counts as a failure too (DEVCR-V11-3 MAJOR-1): a failure must
+    // Bounded inside clearLocalData. A synchronous throw counts as a failure too: a failure must
     // not keep the user signed in.
     Promise.resolve()
       .then(() => options.clearLocalData?.())
@@ -251,7 +251,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   let signingOut: Promise<boolean> | undefined;
 
   async function leave(stillWanted?: () => Promise<boolean>): Promise<boolean> {
-    // The end-session URL first: if Keycloak cannot be reached the session stays as it was (DEVCR-V4 NIT 2), with what
+    // The end-session URL first: if Keycloak cannot be reached the session stays as it was, with what
     // the browser keeps, and the caller tells the user; requests never go out half signed-out.
     const ask = async () => (await port()).signoutUrl(tokens?.idToken);
     let url = await ask();
@@ -300,7 +300,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   /**
    * Refreshes with the refresh token. Only `invalid_grant` ends the session (expired → re-login dialog). A transient
    * failure keeps the tokens, which are still valid, and retries with backoff until `exp`; then the session has ended
-   * too (DEVCR-V4 MINOR-2: a Keycloak restart must not ask every user to sign in again).
+   * too (a Keycloak restart must not ask every user to sign in again).
    */
   function refresh(): Promise<TokenSet | undefined> {
     const refreshToken = tokens?.refreshToken;
@@ -540,7 +540,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     dismissReauthentication() {
       tokens = undefined;
       clearTimeout(refreshTimer);
-      // Not anonymous (DEVCR-V4 MINOR-3): a protected page would leave for Keycloak and the form would be lost.
+      // Not anonymous: a protected page would leave for Keycloak and the form would be lost.
       if (state.status === 'expired' || state.status === 'signed-in') {
         setState({ status: 'expired', user: state.user, dismissed: true });
       }

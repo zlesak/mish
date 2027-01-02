@@ -215,7 +215,7 @@ describe('getModelForQuiz (R43, S3)', () => {
   });
 });
 
-describe('getChapterNames (QZ-004, chapters public API, main 30. 11.)', () => {
+describe('getChapterNames (QZ-004, chapters public API)', () => {
   it('names existing chapters, leaves missing ids out, refuses more than the bound', async () => {
     await t.db.collection('chapters').insertOne({ _id: 'ch-a', name: 'Mozek', state: 'draft' } as never);
     const api = app.get(ChaptersPublicApi);
@@ -452,7 +452,7 @@ describe('stored problems of quizzes and chapters after a model change (QZ-049, 
     });
   });
 
-  // DEVCR-PV-8 MINOR-1: the events each consumer subscribes to, delivered by the relay (not `handle()` called directly).
+  // The events each consumer subscribes to, delivered by the relay (not `handle()` called directly).
   it('ModelUnpublished and ModelPublished reach the quizzes (MODEL_NOT_PUBLISHED is a finding of the detail)', async () => {
     const model = await seedModel('Lebka', 'published');
     const quizId = await createQuiz(model);

@@ -197,8 +197,7 @@ describe('checkImageDataUrl', () => {
   });
 });
 
-// DEVCR-M2-2 round 2
-describe('cost stays linear in the number of open tags (MINOR-1)', () => {
+describe('cost stays linear in the number of open tags', () => {
   // Growth from n to 4n, not milliseconds (tests/scaling.ts). The quadratic builder grew ~16× here; the absolute
   // ceiling is only a sanity check for a hang (the quadratic builder took 8 s for 50 000 <span> on a fast laptop).
   const CEILING_MS = 20_000;
@@ -220,7 +219,7 @@ describe('cost stays linear in the number of open tags (MINOR-1)', () => {
   );
 });
 
-describe('a link or area link without text is unwrapped (MINOR-2)', () => {
+describe('a link or area link without text is unwrapped', () => {
   const mark = (inner: string) =>
     `<mark class="texture-link" data-model-id="m1" data-texture-id="t1" data-area-id="a-1">${inner}</mark>`;
   it.each([
@@ -235,18 +234,18 @@ describe('a link or area link without text is unwrapped (MINOR-2)', () => {
   });
 });
 
-describe('review nits', () => {
-  it('NIT-2: an href a URL parser cannot read is dropped', () => {
+describe('unparsable and odd input', () => {
+  it('an href a URL parser cannot read is dropped', () => {
     expect(safeHref('//')).toBeNull();
     expect(safeHref('//<code')).toBeNull();
     expect(sanitizeInline('<a href="//">x</a>')).toBe('x');
   });
-  it('NIT-3: whitespace or parameters in an image data URL are a format problem, not a type', () => {
+  it('whitespace or parameters in an image data URL are a format problem, not a type', () => {
     expect(checkImageDataUrl('data:image/png;base64,iVBO Rw0KGgo=')).toBe('format');
     expect(checkImageDataUrl('data:image/png;charset=utf-8;base64,iVBORw0KGgo=')).toBe('format');
     expect(checkImageDataUrl('data:image/bmp;base64,Qk0AAAAA')).toBe('type');
   });
-  it('NIT-4: numeric references keep all their digits, as in a browser', () => {
+  it('numeric references keep all their digits, as in a browser', () => {
     expect(decodeEntities('&#0000000000106;&#x00000006A;')).toBe('jj');
     expect(decodeEntities('&#99999999999999999999;')).toBe('�');
   });

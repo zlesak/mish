@@ -93,7 +93,7 @@ export interface ToolbarTool {
 export interface ToolbarMenuItem {
   id: string;
   label: string;
-  /** "Mod+Shift+A": shown in the menu after the label, "(Ctrl+Shift+A)" (DEVCR-M3-14 NIT 2). */
+  /** "Mod+Shift+A": shown in the menu after the label, "(Ctrl+Shift+A)". */
   shortcut?: string;
   pressed?: boolean;
   disabled?: boolean;
@@ -177,8 +177,7 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   const [activeKey, setActiveKey] = useState('blockType');
   const [tip, setTip] = useState<Tip | null>(null);
   const tipId = useId();
-  // A late webfont changes the buttons' widths without changing the row's: measure again once the fonts are in
-  // (DEVCR-M3-14 NIT 3), otherwise the row could overflow (clipped) until the next resize.
+  // A late webfont changes the buttons' widths without changing the row's: measure again once the fonts are in, otherwise the row could overflow (clipped) until the next resize.
   const [fontsReady, setFontsReady] = useState(0);
   useEffect(() => {
     let live = true;
@@ -274,7 +273,7 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     }
   });
 
-  // The visible tooltip describes its button (DEVCR-M3-14 NIT 1): the name stays `aria-label`, the text with the shortcut
+  // The visible tooltip describes its button: the name stays `aria-label`, the text with the shortcut
   // is the description. React Aria's Button passes no aria-describedby through, so it is set on the element.
   useEffect(() => {
     const owner = tip?.owner;

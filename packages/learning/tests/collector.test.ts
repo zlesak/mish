@@ -200,7 +200,7 @@ describe('learning collector (AN-046, R78, R79)', () => {
     ]);
   });
 
-  it('MINOR-1: a UV outside the texture (tiled or wrapped geometry UVs) is clamped to [0, 1], not refused with the batch', async () => {
+  it('a UV outside the texture (tiled or wrapped geometry UVs) is clamped to [0, 1], not refused with the batch', async () => {
     const t = setup();
     t.collector.push({ kind: 'area-select', modelId: 'm-1', textureId: 't-1', uv: [1.2, -0.1], context: 'model' });
     setVisibility('hidden');
@@ -210,7 +210,7 @@ describe('learning collector (AN-046, R78, R79)', () => {
     ]);
   });
 
-  it('MINOR-3: a hide while a periodic send is still in flight sends the hide-time events too (keepalive, parallel)', async () => {
+  it('a hide while a periodic send is still in flight sends the hide-time events too (keepalive, parallel)', async () => {
     const t = setup();
     t.fetchFn.mockImplementation(async (url, init) => {
       t.sent.push({ url: String(url), init: init!, body: JSON.parse(String(init!.body)) });
@@ -225,7 +225,7 @@ describe('learning collector (AN-046, R78, R79)', () => {
     expect(t.sent.map((s) => s.body.events)).toEqual([[dwell(1)], [dwell(2)]]);
   });
 
-  it('MINOR-3: a hide with a batch held after a failure sends the held batch and the hide-time events together', async () => {
+  it('a hide with a batch held after a failure sends the held batch and the hide-time events together', async () => {
     let attempt = 0;
     const t = setup({ status: () => (attempt++ === 0 ? 503 : 202) });
     t.collector.push(dwell(1));
@@ -242,7 +242,7 @@ describe('learning collector (AN-046, R78, R79)', () => {
     expect(t.sent).toHaveLength(2);
   });
 
-  it('MINOR-3: a held batch plus the queue never exceed 20 events; the rest waits for the next send', async () => {
+  it('a held batch plus the queue never exceed 20 events; the rest waits for the next send', async () => {
     let attempt = 0;
     const t = setup({ status: () => (attempt++ === 0 ? 503 : 202) });
     for (let i = 1; i <= 15; i++) t.collector.push(dwell(i));
@@ -260,7 +260,7 @@ describe('learning collector (AN-046, R78, R79)', () => {
   });
 
   it.each(['the retry first', 'the hide batch first'])(
-    'NEW-MINOR-1: two failed batches merged in a race keep the larger failure count – at most 3 tries (%s)',
+    'two failed batches merged in a race keep the larger failure count – at most 3 tries (%s)',
     async (order) => {
       const pending: ((r: Response) => void)[] = [];
       const t = setup();
