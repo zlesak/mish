@@ -23,7 +23,7 @@
     },
     "nav": {
       "title": "Hlavní navigace",
-      "body": "Přehled, Modely, Kapitoly, Kvízy a Kurzy. Pořadí odpovídá tomu, jak obsah vzniká: od modelu po kurz."
+      "body": "Přehled, Modely, Kapitoly, Kvízy a Kurzy, vyučující a správce před Kurzy i Skupiny. Pořadí odpovídá tomu, jak obsah vzniká: od modelu po kurz."
     },
     "account": {
       "title": "Nabídka účtu",
@@ -47,7 +47,7 @@
     },
     "groups": {
       "title": "4. Skupiny",
-      "body": "V Kurzech nejdřív založte skupinu: seznam studentů, kterým kurz zpřístupníte."
+      "body": "Ve Skupinách nejdřív založte skupinu: seznam studentů, kterým kurz zpřístupníte."
     },
     "courses": {
       "title": "5. Kurz",

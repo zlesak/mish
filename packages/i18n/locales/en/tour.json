@@ -23,7 +23,7 @@
     },
     "nav": {
       "title": "Main navigation",
-      "body": "Overview, Models, Chapters, Quizzes and Courses. The order follows how content is built: from a model to a course."
+      "body": "Overview, Models, Chapters, Quizzes and Courses; teachers and administrators also have Groups before Courses. The order follows how content is built: from a model to a course."
     },
     "account": {
       "title": "Account menu",
@@ -47,7 +47,7 @@
     },
     "groups": {
       "title": "4. Groups",
-      "body": "In Courses, first create a group: the list of students you grant the course to."
+      "body": "In Groups, first create a group: the list of students you grant the course to."
     },
     "courses": {
       "title": "5. Course",

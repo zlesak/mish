@@ -10,7 +10,7 @@ Požadavek: Skupiny a zpřístupnění kapitoly a kurzu
 
   Scénář: Zpřístupnění skupině vidí její člen, jiný student ne, a kód pro zápis přidá dalšího
     Pokud učitel "alice" má vlastní publikovanou kapitolu
-    Když v Kurzech zvolí Skupiny a založí tam skupinu
+    Když v hlavní navigaci zvolí Skupiny a založí tam skupinu
     A přidá do skupiny studenta "bart"
     A v detailu kapitoly odebere zpřístupnění všem přihlášeným a zpřístupní ji jen té skupině
     Pak student "bart" kapitolu vidí
@@ -21,7 +21,7 @@ Požadavek: Skupiny a zpřístupnění kapitoly a kurzu
 
   Scénář: Učitel v Kurzech založí skupinu a zpřístupní jí kurz; člen kurz má v Moje kurzy, jiný student ne
     Pokud učitel "alice" má vlastní publikovaný kurz, jehož kapitolu žádný student sám číst nesmí
-    Když v Kurzech zvolí Skupiny a založí tam skupinu
+    Když v hlavní navigaci zvolí Skupiny a založí tam skupinu
     A přidá do skupiny studenta "bart"
     A v editoru kurzu zpřístupní kurz té skupině
     Pak student "bart" ten kurz v Kurzech má
@@ -29,6 +29,6 @@ Požadavek: Skupiny a zpřístupnění kapitoly a kurzu
 
   Scénář: Nové stránky skupin nemají vážné nedostatky přístupnosti
     Pokud učitel "alice" má vlastní publikovanou kapitolu
-    Když v Kurzech zvolí Skupiny a založí tam skupinu
+    Když v hlavní navigaci zvolí Skupiny a založí tam skupinu
     Pak na stránkách Skupiny, detailu skupiny a Zapsat se kódem není vážný problém přístupnosti
     A v detailu kapitoly není vážný problém přístupnosti panelu Zpřístupnění

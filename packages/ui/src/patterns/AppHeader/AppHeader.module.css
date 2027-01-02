@@ -327,6 +327,44 @@
   }
 }
 
+/* Six or more items (#1060) with their names in any language fit one row from 62rem only: up to there the same menu as
+   on a phone. Below 40rem the block above does it. */
+@container (40rem <= width < 62rem) {
+  .collapsible.crowded {
+    flex-wrap: wrap;
+    gap: var(--mish-space-2);
+  }
+
+  .crowded .phoneMenu {
+    display: flex;
+  }
+
+  .crowded .panel {
+    display: none;
+  }
+
+  .crowded .panel[data-open='true'] {
+    display: flex;
+    flex-direction: column;
+    flex-basis: 100%;
+    gap: var(--mish-space-3);
+    padding-block-end: var(--mish-space-3);
+  }
+
+  .crowded .nav ul {
+    flex-direction: column;
+  }
+
+  .crowded .panel[data-open='true'] .actions {
+    order: 1;
+    flex-wrap: wrap;
+    gap: var(--mish-space-3);
+    margin-inline-start: 0;
+    padding-block-start: var(--mish-space-3);
+    border-block-start: var(--mish-border-width) solid var(--mish-color-stage-strong);
+  }
+}
+
 /* On the narrowest phones a visitor's row (name, help, colour mode, sign-in) keeps its one line (#655). Only a header
    with no navigation in the row (a visitor, the phone menu): navigation keeps the inset of the page's content. */
 @container (width < 24rem) {

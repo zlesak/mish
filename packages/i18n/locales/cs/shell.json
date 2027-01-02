@@ -10,6 +10,7 @@
     "courses": "Kurzy",
     "models": "Modely",
     "quizzes": "Kvízy",
+    "groups": "Skupiny",
     "menu": "Menu",
     "menuLabel": "Menu: navigace a účet",
     "menuLabelAt": "{current} – menu: navigace a účet"

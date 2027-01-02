@@ -58,3 +58,9 @@ it('a compact phone menu leaves in the row only what is marked to stay', () => {
     /\.collapsible:has\(\.menuButton > :only-child\) \.panel:not\(\[data-open='true'\]\) \.actions > :not\(\[data-phone-keep\]\) \{ display: none; \}/,
   );
 });
+
+it('#1060: six or more items keep the menu up to 62rem', () => {
+  const block = css.split('@container (40rem <= width < 62rem) {')[1]?.split('@container')[0] ?? '';
+  expect(block).toMatch(/\.crowded \.phoneMenu \{ display: flex; \}/);
+  expect(block).toMatch(/\.crowded \.panel \{ display: none; \}/);
+});
