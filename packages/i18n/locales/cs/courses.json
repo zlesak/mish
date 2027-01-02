@@ -17,7 +17,7 @@
   "foreign": {
     "coOwners": "Nemůžete ji zpřístupnit",
     "outside": "Vlastníci ji nemohou zpřístupnit",
-    "help": "Zpřístupnění kurzu platí pro kapitoly, které jeho autor vlastní nebo má nasdílené. Správcovo platí pro všechny.",
+    "help": "Zpřístupnění kurzu platí pro kapitoly, které vlastní nebo má nasdílené ten, kdo je založil. Správcovo platí pro všechny.",
     "helpAdmin": "Vaše správcovské zpřístupnění platí pro všechny kapitoly. Zpřístupnění vlastníků jen pro jejich vlastní a nasdílené."
   },
   "list": {

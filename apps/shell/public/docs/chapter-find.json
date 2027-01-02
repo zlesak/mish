@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst, s popisem, počtem modelů, autorem a datem poslední úpravy, a s obrázkem jejího hlavního 3D modelu, pokud ho model má. Student u každé kapitoly vidí i svůj postup čtení: <b>Nezačato</b>, <b>Rozečteno 3 z 8</b> (kolik podkapitol z kolika jste dočetli), nebo <b>Přečteno</b>. Postup vidíte jen vy.",
+            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst, s popisem, počtem modelů, vlastníkem a datem poslední úpravy, a s obrázkem jejího hlavního 3D modelu, pokud ho model má. Student u každé kapitoly vidí i svůj postup čtení: <b>Nezačato</b>, <b>Rozečteno 3 z 8</b> (kolik podkapitol z kolika jste dočetli), nebo <b>Přečteno</b>. Postup vidíte jen vy.",
             "meta": {},
             "items": []
           }
@@ -85,7 +85,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Filtry</b> otevře další filtry: <b>Autor</b> a <b>Obsahuje model</b> (kapitoly s vybraným 3D modelem). V poli <b>Řadit</b> zvolíte řazení podle názvu, naposledy upravené nebo nejnovější. Učitel má navíc přepínač <b>Vše</b>, <b>Moje</b> a <b>Moje koncepty</b> a filtry <b>Stav</b> a <b>Upraveno od</b> a <b>do</b>.",
+            "content": "Tlačítko <b>Filtry</b> otevře další filtry: <b>Vlastník</b> a <b>Obsahuje model</b> (kapitoly s vybraným 3D modelem). V poli <b>Řadit</b> zvolíte řazení podle názvu, naposledy upravené nebo nejnovější. Učitel má navíc přepínač <b>Vše</b>, <b>Moje</b> a <b>Moje koncepty</b> a filtry <b>Stav</b> a <b>Upraveno od</b> a <b>do</b>.",
             "meta": {},
             "items": []
           }
@@ -101,7 +101,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Výpis kapitol s otevřeným panelem Filtry s poli Autor a Obsahuje model",
+        "alt": "Výpis kapitol s otevřeným panelem Filtry s poli Vlastník a Obsahuje model",
         "caption": "Filtry výpisu kapitol",
         "withBorder": true
       }
