@@ -510,6 +510,25 @@ export interface ChapterVersionAuthor {
   name: string | null;
 }
 
+export interface ChapterVersionChanges {
+  /**
+   * Počet změn; celá přidaná, odebraná nebo přesunutá podkapitola je jedna.
+   * @minimum 0
+   */
+  changes: number;
+  /**
+   * Podkapitoly (i úvod) aspoň s jednou změnou.
+   * @minimum 0
+   */
+  subchapters: number;
+  /** @minimum 0 */
+  wordsAdded: number;
+  /** @minimum 0 */
+  wordsRemoved: number;
+  /** Změna byla příliš velká na porovnání všech slov; počty slov jsou přibližné. */
+  wordsApproximate: boolean;
+}
+
 /**
  * Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).
  */
@@ -523,13 +542,35 @@ export interface ChapterVersionSummary {
   savedBy: ChapterVersionAuthor;
   /** Název kapitoly v této verzi. */
   name: string;
+  /**
+   * Jméno, které verzi dal vyučující (CH-080); `null` = bez jména.
+   * @maxLength 80
+   * @nullable
+   */
+  label: string | null;
+  /** Co toto uložení změnilo proti předchozímu (CH-079); `null` u prvního uložení a když nešlo spočítat. */
+  changes: ChapterVersionChanges | null;
+}
+
+export interface ChapterVersionLabelInput {
+  /**
+   * Řídicí a neviditelné znaky se odstraní a mezery sjednotí, potom 1–80 znaků; `null` jméno zruší.
+   * @minLength 1
+   * @nullable
+   */
+  label: string | null;
 }
 
 /**
  * Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
  */
 export type ChapterVersion = ChapterVersionSummary & {
+  /** @nullable */
+  description: string | null;
   content: ChapterContent;
+  mainModelId: Id;
+  subchapterModels: SubchapterModel[];
+  mainAreas: MainArea[];
 };
 
 /**
@@ -552,8 +593,10 @@ export interface PageInfo {
  * Stránka historie verzí kapitoly.
  */
 export type ChapterVersionPage = PageInfo & {
-  /** @maxItems 20 */
+  /** @maxItems 30 */
   elements: ChapterVersionSummary[];
+  /** Současný stav kapitoly; v `elements` ani v `total` není. */
+  current: ChapterVersionSummary;
 };
 
 /**
@@ -4779,8 +4822,10 @@ export const getListChapterVersionsUrl = (chapterId: string, params?: ListChapte
 
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
- * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy), a navíc nejvýš 10
+ * pojmenovaných, které samy nemizí (CH-080). Každá verze nese číslo `version`, které kapitola měla po tom uložení,
+ * kdo a kdy ji uložil, název kapitoly, dané jméno (`label`) a co uložení změnilo (`changes`, CH-079). Současný stav
+ * není v `elements`, ale v `current` (i s tím, kdo a kdy ho uložil). Vlastník a správce
  * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
  * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
  * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
@@ -4835,8 +4880,10 @@ export type ListChapterVersionsQueryError = Problem;
 
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
- * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy), a navíc nejvýš 10
+ * pojmenovaných, které samy nemizí (CH-080). Každá verze nese číslo `version`, které kapitola měla po tom uložení,
+ * kdo a kdy ji uložil, název kapitoly, dané jméno (`label`) a co uložení změnilo (`changes`, CH-079). Současný stav
+ * není v `elements`, ale v `current` (i s tím, kdo a kdy ho uložil). Vlastník a správce
  * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
  * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
  * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
@@ -4862,8 +4909,10 @@ export function useListChapterVersions<TData = Awaited<ReturnType<typeof listCha
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
- * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy), a navíc nejvýš 10
+ * pojmenovaných, které samy nemizí (CH-080). Každá verze nese číslo `version`, které kapitola měla po tom uložení,
+ * kdo a kdy ji uložil, název kapitoly, dané jméno (`label`) a co uložení změnilo (`changes`, CH-079). Současný stav
+ * není v `elements`, ale v `current` (i s tím, kdo a kdy ho uložil). Vlastník a správce
  * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
  * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
  * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
@@ -4889,8 +4938,10 @@ export function useListChapterVersions<TData = Awaited<ReturnType<typeof listCha
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
- * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy), a navíc nejvýš 10
+ * pojmenovaných, které samy nemizí (CH-080). Každá verze nese číslo `version`, které kapitola měla po tom uložení,
+ * kdo a kdy ji uložil, název kapitoly, dané jméno (`label`) a co uložení změnilo (`changes`, CH-079). Současný stav
+ * není v `elements`, ale v `current` (i s tím, kdo a kdy ho uložil). Vlastník a správce
  * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
  * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
  * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
@@ -4908,8 +4959,10 @@ export function useListChapterVersions<TData = Awaited<ReturnType<typeof listCha
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
- * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy), a navíc nejvýš 10
+ * pojmenovaných, které samy nemizí (CH-080). Každá verze nese číslo `version`, které kapitola měla po tom uložení,
+ * kdo a kdy ji uložil, název kapitoly, dané jméno (`label`) a co uložení změnilo (`changes`, CH-079). Současný stav
+ * není v `elements`, ale v `current` (i s tím, kdo a kdy ho uložil). Vlastník a správce
  * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
  * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
  * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
@@ -4940,8 +4993,9 @@ export const getGetChapterVersionUrl = (chapterId: string, versionNumber: number
 
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
- * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
+ * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
  */
 export const getChapterVersion = async (
@@ -4992,8 +5046,9 @@ export type GetChapterVersionQueryError = Problem;
 
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
- * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
+ * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
  */
 export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
@@ -5015,8 +5070,9 @@ export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapte
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
- * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
+ * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
  */
 export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
@@ -5038,8 +5094,9 @@ export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapte
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
- * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
+ * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
  */
 export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
@@ -5053,8 +5110,9 @@ export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapte
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
- * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
+ * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
  */
 export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapterVersion>>, TError = Problem>(
@@ -5074,6 +5132,108 @@ export function useGetChapterVersion<TData = Awaited<ReturnType<typeof getChapte
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getSetChapterVersionLabelUrl = (chapterId: string, versionNumber: number) => {
+  return `/api/chapters/${chapterId}/versions/${versionNumber}/label`;
+};
+
+/**
+ * Dá jméno verzi z historie nebo současnému stavu (`versionNumber` = `version` kapitoly), `label: null` ho zruší.
+ * Z jména se odstraní řídicí a neviditelné znaky, mezery se sjednotí a musí zbýt 1–80 znaků. Kapitola má nejvýš 10 pojmenovaných verzí včetně současné,
+ * další je `422` s `errors[].code` `VERSION_LABEL_LIMIT_REACHED` (`params.maxNamedVersions`). Pojmenovaná verze se
+ * sama neodstraní a nepočítá se do 20; po zrušení jména pro ni zase platí obě meze (180 dní od nahrazení hned,
+ * 20 verzí při dalším uložení). Není to uložení: `version` ani `updated` kapitoly se nemění. Smí, kdo smí historii
+ * číst (`chapter.read-history`, `chapter.read-history-collaborator`); právo se rozhodne znovu v transakci zápisu.
+ * Verze, která v historii není ani není současná, je `404`. Zapisuje audit `chapter.version-label`.
+ * @summary Pojmenování verze kapitoly nebo zrušení jména (CH-080)
+ */
+export const setChapterVersionLabel = async (
+  chapterId: string,
+  versionNumber: number,
+  chapterVersionLabelInput: ChapterVersionLabelInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ChapterVersionSummary> => {
+  return apiFetch<ChapterVersionSummary>(getSetChapterVersionLabelUrl(chapterId, versionNumber), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(chapterVersionLabelInput),
+  });
+};
+
+export const getSetChapterVersionLabelMutationKey = () => ['setChapterVersionLabel'] as const;
+
+export const getSetChapterVersionLabelMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof setChapterVersionLabel>>,
+    TError,
+    SetChapterVersionLabelMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof setChapterVersionLabel>>,
+  TError,
+  SetChapterVersionLabelMutationVariables,
+  TContext
+> => {
+  const mutationKey = getSetChapterVersionLabelMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof setChapterVersionLabel>>,
+    SetChapterVersionLabelMutationVariables
+  > = (props) => {
+    const { chapterId, versionNumber, data } = props ?? {};
+
+    return setChapterVersionLabel(chapterId, versionNumber, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SetChapterVersionLabelMutationResult = NonNullable<Awaited<ReturnType<typeof setChapterVersionLabel>>>;
+export type SetChapterVersionLabelMutationBody = ChapterVersionLabelInput;
+export type SetChapterVersionLabelMutationError = Problem;
+export type SetChapterVersionLabelMutationVariables = {
+  chapterId: string;
+  versionNumber: number;
+  data: ChapterVersionLabelInput;
+};
+
+/**
+ * Dá jméno verzi z historie nebo současnému stavu (`versionNumber` = `version` kapitoly), `label: null` ho zruší.
+ * Z jména se odstraní řídicí a neviditelné znaky, mezery se sjednotí a musí zbýt 1–80 znaků. Kapitola má nejvýš 10 pojmenovaných verzí včetně současné,
+ * další je `422` s `errors[].code` `VERSION_LABEL_LIMIT_REACHED` (`params.maxNamedVersions`). Pojmenovaná verze se
+ * sama neodstraní a nepočítá se do 20; po zrušení jména pro ni zase platí obě meze (180 dní od nahrazení hned,
+ * 20 verzí při dalším uložení). Není to uložení: `version` ani `updated` kapitoly se nemění. Smí, kdo smí historii
+ * číst (`chapter.read-history`, `chapter.read-history-collaborator`); právo se rozhodne znovu v transakci zápisu.
+ * Verze, která v historii není ani není současná, je `404`. Zapisuje audit `chapter.version-label`.
+ * @summary Pojmenování verze kapitoly nebo zrušení jména (CH-080)
+ */
+export const useSetChapterVersionLabel = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof setChapterVersionLabel>>,
+      TError,
+      SetChapterVersionLabelMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof setChapterVersionLabel>>,
+  TError,
+  SetChapterVersionLabelMutationVariables,
+  TContext
+> => {
+  return useMutation(getSetChapterVersionLabelMutationOptions(options), queryClient);
+};
 
 export const getRestoreChapterVersionUrl = (
   chapterId: string,
@@ -5099,8 +5259,8 @@ export const getRestoreChapterVersionUrl = (
  * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber`
  * přes stejnou validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly,
  * CH-*); stav, popis, výchozí model a zpřístupnění se nemění; model podkapitoly zůstane u každého nadpisu,
- * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a historie je nevrátí (verze drží jen název
- * a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
+ * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a obnova je z historie nevrací (vrací jen
+ * název a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
  * kapitoly, kterou uživatel viděl (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě
  * `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí název a obsah zůstanou
  * v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
@@ -5169,8 +5329,8 @@ export type RestoreChapterVersionMutationVariables = {
  * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber`
  * přes stejnou validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly,
  * CH-*); stav, popis, výchozí model a zpřístupnění se nemění; model podkapitoly zůstane u každého nadpisu,
- * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a historie je nevrátí (verze drží jen název
- * a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
+ * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a obnova je z historie nevrací (vrací jen
+ * název a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
  * kapitoly, kterou uživatel viděl (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě
  * `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí název a obsah zůstanou
  * v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:

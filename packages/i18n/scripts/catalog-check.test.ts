@@ -248,7 +248,8 @@ describe('check:i18n mutants', { timeout: 60_000 }, () => {
   it('used keys are not reported as unused once the reservation is gone', () => {
     expect(
       mutant((i) => {
-        i.reservedKeys = { 'shell:*': 'x', 'models:*': 'x' };
+        const { 'common:points': _, ...others } = i.reservedKeys;
+        i.reservedKeys = { ...others, 'shell:*': 'x', 'models:*': 'x' };
         source("t('common:points', { count: 1 });")(i);
       }),
     ).toEqual([]);

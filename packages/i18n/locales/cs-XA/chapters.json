@@ -624,7 +624,10 @@
       "offline": "⟦Jšťěě ófflííňě, ťáákžě šěě ňíč ňěěóďěěšlálóó. Žkůšťěě ťó póó přípóójěňíí.⟧",
       "confirmAreas": "⟦{count,plural,one{Póó óbňóóvěňíí věřžěě {version} ňěějďě žááčhóvááť hlávňíí óbláášť, óďěěběřěě šě:} few{Póó óbňóóvěňíí věřžěě {version} ňěějďóůů žáčhóóváť # hláávňí óóblášťíí, óďěěběřóóů šěě:} other{Póó óbňóóvěňíí věřžěě {version} ňěějďě žááčhóvááť # hláávňíčh óóblášťíí, óďěěběřóóů šěě:}}⟧",
       "confirmArea": "⟦{row}: {area}⟧",
-      "areasUnchecked": "⟦ÓÓblášťíí móďěělů šěě ňěpóóďářííló žkóóňťřólóóváť, óóbňóvěěňí můůžě óóďěbřááť í ďáálší hláávňí óóblášťíí.⟧"
+      "areasUnchecked": "⟦ÓÓblášťíí móďěělů šěě ňěpóóďářííló žkóóňťřólóóváť, óóbňóvěěňí můůžě óóďěbřááť í ďáálší hláávňí óóblášťíí.⟧",
+      "errors": {
+        "VERSION_LABEL_LIMIT_REACHED": "⟦Káápíťóólá máá ňějvýýš {max} póójměňóóváňýýčh věřžíí. Žřůšťěě jméňóó ů věěřžě, kťěěřóůů ůž ňěěpóťřěěbůjěěťě.⟧"
+      }
     },
     "left": {
       "notSaved": "⟦Káápíťóólá ňěěbýláá ůlóóžěňáá⟧",
