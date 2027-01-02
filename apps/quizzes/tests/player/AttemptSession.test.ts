@@ -354,9 +354,10 @@ describe('a save in flight at the submission', () => {
 describe('the time', () => {
   it('warns once a minute before the end, and hands in once at the end', async () => {
     const page = started({}, timing(62));
-    expect(page.onWarning).not.toHaveBeenCalled();
+    // ASM-098: 62 s are left, so the five minute notice is there at once.
+    expect(page.onWarning.mock.calls).toEqual([[true]]);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(page.onWarning).toHaveBeenCalledTimes(1);
+    expect(page.onWarning.mock.calls).toEqual([[true], [false]]);
     await vi.advanceTimersByTimeAsync(40_000);
     expect(page.submits).toHaveLength(1);
     expect(page.reads).toHaveLength(0);
@@ -365,7 +366,7 @@ describe('the time', () => {
     expect(page.onResult).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(page.submits).toHaveLength(1);
-    expect(page.onWarning).toHaveBeenCalledTimes(1);
+    expect(page.onWarning).toHaveBeenCalledTimes(2);
   });
 
   it('without a limit nothing ticks', () => {
@@ -493,7 +494,8 @@ describe('closed without this page', () => {
     await vi.advanceTimersByTimeAsync(200_000);
     expect(page.reads).toHaveLength(1);
     expect(page.submits).toHaveLength(0);
-    expect(page.onWarning).not.toHaveBeenCalled();
+    // Only the five minute notice of the start (ASM-098); the last minute never comes.
+    expect(page.onWarning.mock.calls).toEqual([[true]]);
   });
 
   it('found while a press reads: nothing is handed in after it', async () => {

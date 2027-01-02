@@ -162,8 +162,10 @@ export class AttemptsService implements OnModuleInit {
       const snap = snapshotForAttempt(quiz.quiz, quiz.models);
       if (!snap.ok) return err({ code: 'QUIZ_NEEDS_REPAIR' });
 
+      // QZ-095: the exception valid now is this attempt's for good.
+      const timeLimit = await this.quizzes.timeLimitFor(quiz.quizId, principal.sub, quiz.quiz.timeLimit);
       const now = this.clock();
-      const deadline = deadlineOf(now, quiz.quiz.timeLimit);
+      const deadline = deadlineOf(now, timeLimit);
       const doc: AttemptDocument & LearnerMark = {
         _id: randomUUID(),
         userId: principal.sub,
@@ -172,7 +174,7 @@ export class AttemptsService implements OnModuleInit {
         state: 'in-progress',
         startedAt: now,
         deadline,
-        timeLimit: quiz.quiz.timeLimit,
+        timeLimit,
         maxAttempts: max,
         showCorrectAnswers: quiz.quiz.showCorrectAnswers,
         passPercent: passPercentOf(quiz.quiz.passPercent),
@@ -244,6 +246,12 @@ export class AttemptsService implements OnModuleInit {
    * still see the quiz – a running attempt of an unpublished or deleted quiz must stay reachable.
    */
   async state(quizId: string, filter: PendingFilter, principal: Principal) {
+    // QZ-095: the caller's own limit of a new attempt, where it differs from the quiz's.
+    const own = await this.quizzes.ownTimeLimit(quizId, principal);
+    return { ...(await this.attemptsOf(quizId, filter, principal)), ...(own !== null && { ownTimeLimit: own }) };
+  }
+
+  private async attemptsOf(quizId: string, filter: PendingFilter, principal: Principal) {
     const access = attemptReadFilter(filter, principal);
     const empty = { quizId, attemptsUsed: 0, maxAttempts: null, running: null };
     if (access === null) return empty;

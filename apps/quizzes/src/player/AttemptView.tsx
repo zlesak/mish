@@ -133,7 +133,7 @@ export function AttemptView({
   const auth = useAuth().state;
   const signedIn = auth.status === 'signed-in';
   const putOff = auth.status === 'expired' && auth.dismissed === true;
-  const { came: warned, raise: onWarning, onFullscreen } = useTimeWarning();
+  const { came: warned, early, raise: onWarning, onFullscreen } = useTimeWarning();
   const { session, snapshot } = useAttemptSession({
     attempt: initial,
     source,
@@ -187,7 +187,7 @@ export function AttemptView({
   const current = step >= total ? null : questions[step]!;
 
   const warningUp = warned !== null && !(sending && putOff);
-  const timeWarning = countdown.hasLimit ? { up: warningUp, speak: warned === 'full', onFullscreen } : null;
+  const timeWarning = countdown.hasLimit ? { up: warningUp, early, speak: warned === 'full', onFullscreen } : null;
 
   const goTo = (index: number) => {
     focusStepRef.current = true;
@@ -246,7 +246,7 @@ export function AttemptView({
                 <>
                   {trial?.notice}
                   <AttemptNotices
-                    warning={{ up: warningUp, speak: warned === 'page' }}
+                    warning={{ up: warningUp, early, speak: warned === 'page' }}
                     offline={saver.offline ? { kept: !!queue?.healthy, pending: saver.pendingCount } : null}
                     stale={stale}
                     spoken={spoken}

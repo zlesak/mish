@@ -36,7 +36,8 @@
       "minutes": "{count, plural, one {# minuta} few {# minuty} other {# minut}}",
       "seconds": "{count, plural, one {# sekunda} few {# sekundy} other {# sekund}}",
       "warningTitle": "Zbývá poslední minuta",
-      "warningText": "Po vypršení limitu se kvíz odešle automaticky, včetně rozepsaných odpovědí."
+      "warningText": "Po vypršení limitu se kvíz odešle automaticky, včetně rozepsaných odpovědí.",
+      "earlyTitle": "Zbývá méně než 5 minut"
     },
     "nav": {
       "label": "Otázky kvízu",

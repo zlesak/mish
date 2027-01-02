@@ -440,5 +440,9 @@
     "loading": "Loading subchapters…",
     "chosenLoading": "The chosen subchapter (loading…)",
     "chosenFailed": "The chosen subchapter (could not be loaded)"
+  },
+  "moreTime": {
+    "open": "Extra time",
+    "kept": "Extra time (kept, not in force)"
   }
 }

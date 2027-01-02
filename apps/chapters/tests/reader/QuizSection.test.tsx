@@ -138,6 +138,18 @@ afterEach(() => {
 });
 
 describe('Ověřte si znalosti', () => {
+  it('QZ-095: says her own limit instead of the quiz one', async () => {
+    quizzes = [
+      { ...quiz('q1', 'Kosti stehna', 20), ownTimeLimit: 40 },
+      { ...quiz('q2', 'Pánev', 20), ownTimeLimit: 0 },
+    ];
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('link', { name: 'Pánev' });
+    expect(document.body.textContent).toContain('váš čas 40 min');
+    expect(document.body.textContent).toContain(t('reader.quizzes.ownNoLimit'));
+    expect(document.body.textContent).not.toContain('20 min');
+  });
+
   it('lists the published quizzes of the chapter with the latest result, from two requests (no N+1)', async () => {
     quizzes = [quiz('q1', 'Kosti stehna', 20), quiz('q2', 'Pánev')];
     render(remote(i18n, '/chapters/c1'));

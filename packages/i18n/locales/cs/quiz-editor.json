@@ -440,5 +440,9 @@
     "loading": "Načítám podkapitoly…",
     "chosenLoading": "Vybraná podkapitola (načítá se…)",
     "chosenFailed": "Vybraná podkapitola (nepodařilo se načíst)"
+  },
+  "moreTime": {
+    "open": "Čas navíc",
+    "kept": "Čas navíc (uložený, teď neplatí)"
   }
 }

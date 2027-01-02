@@ -137,8 +137,8 @@ function Page({ n, letter, disabled, wide = true, texture, shown = true }: PageP
 function Timed({ n = 1 }: { n?: number }) {
   const { came, raise, onFullscreen } = useTimeWarning();
   return (
-    <TimeWarningContext value={{ up: came !== null, speak: came === 'full', onFullscreen }}>
-      <button type="button" onClick={raise}>
+    <TimeWarningContext value={{ up: came !== null, early: false, speak: came === 'full', onFullscreen }}>
+      <button type="button" onClick={() => raise(false)}>
         minute
       </button>
       <span data-testid="came">{came}</span>

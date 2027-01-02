@@ -302,7 +302,7 @@
       "id": "p19",
       "type": "paragraph",
       "data": {
-        "text": "Zbývající čas je stále vidět: nad otázkami, na telefonu na šířku dole mezi tlačítky <b>Předchozí</b> a <b>Další</b>. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Když se některá odpověď nezapočítala, dialog řekne, na kterou otázku. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
+        "text": "Zbývající čas je stále vidět: nad otázkami, na telefonu na šířku dole mezi tlačítky <b>Předchozí</b> a <b>Další</b>. U limitu delšího než 5 minut se upozornění objeví 5 minut před koncem a pak v poslední minutě. Pokud máte na kvíz jiný čas než ostatní, stojí před spuštěním na stránce kvízu jako <b>Váš čas</b>. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Když se některá odpověď nezapočítala, dialog řekne, na kterou otázku. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
       }
     },
     {

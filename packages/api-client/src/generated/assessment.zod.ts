@@ -64,6 +64,8 @@ export const startQuizAttemptResponseOneTwoAnsweredCountMin = 0;
 export const startQuizAttemptResponseOneTwoResultIdOneMax = 64;
 
 export const startQuizAttemptResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const startQuizAttemptResponseOneTwoTimeLimitMin = 0;
+
 export const startQuizAttemptResponseOneTwoPassPercentMax = 100;
 
 export const startQuizAttemptResponseTwoTimeLimitMin = 0;
@@ -205,6 +207,10 @@ export const StartQuizAttemptResponse = zod
         ])
         .optional()
         .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+      timeLimit: zod
+        .int()
+        .min(startQuizAttemptResponseOneTwoTimeLimitMin)
+        .describe('Limit tohoto pokusu v minutách, i s časem navíc (QZ-095); `0` bez limitu. Server ho posílá vždy.\n'),
       passPercent: zod
         .int()
         .min(1)
@@ -682,6 +688,8 @@ export const getQuizAttemptStateResponseQuizIdMax = 64;
 export const getQuizAttemptStateResponseQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getQuizAttemptStateResponseAttemptsUsedMin = 0;
 
+export const getQuizAttemptStateResponseOwnTimeLimitMin = 0;
+
 export const getQuizAttemptStateResponseRunningOneOneRemainingSecondsMin = 0;
 
 export const getQuizAttemptStateResponseRunningOneTwoAttemptIdMax = 64;
@@ -696,6 +704,8 @@ export const getQuizAttemptStateResponseRunningOneTwoAnsweredCountMin = 0;
 export const getQuizAttemptStateResponseRunningOneTwoResultIdOneMax = 64;
 
 export const getQuizAttemptStateResponseRunningOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizAttemptStateResponseRunningOneTwoTimeLimitMin = 0;
+
 export const getQuizAttemptStateResponseRunningOneTwoPassPercentMax = 100;
 
 export const GetQuizAttemptStateResponse = zod
@@ -717,6 +727,13 @@ export const GetQuizAttemptStateResponse = zod
       .min(1)
       .nullish()
       .describe('Limit pokusů ze snímku posledního vlastního pokusu; `null` bez omezení nebo bez vlastního pokusu.'),
+    ownTimeLimit: zod
+      .int()
+      .min(getQuizAttemptStateResponseOwnTimeLimitMin)
+      .optional()
+      .describe(
+        'Vlastní limit nového pokusu přihlášeného v minutách, `0` bez limitu (QZ-095). Jen když se liší od limitu\nkvízu a kvíz přihlášený vidí; o nikom jiném odpověď nic neříká.\n',
+      ),
     running: zod.union([
       zod
         .object({
@@ -778,6 +795,13 @@ export const GetQuizAttemptStateResponse = zod
               ])
               .optional()
               .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+            timeLimit: zod
+              .int()
+              .min(getQuizAttemptStateResponseRunningOneTwoTimeLimitMin)
+              .optional()
+              .describe(
+                'Limit tohoto pokusu v minutách, i s časem navíc (QZ-095); `0` bez limitu. Server ho posílá vždy.\n',
+              ),
             passPercent: zod
               .int()
               .min(1)
@@ -2076,6 +2100,8 @@ export const listMyAttemptsResponseOneTwoAnsweredCountMin = 0;
 export const listMyAttemptsResponseOneTwoResultIdOneMax = 64;
 
 export const listMyAttemptsResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listMyAttemptsResponseOneTwoTimeLimitMin = 0;
+
 export const listMyAttemptsResponseOneTwoPassPercentMax = 100;
 
 export const ListMyAttemptsResponseItem = zod
@@ -2136,6 +2162,11 @@ export const ListMyAttemptsResponseItem = zod
         ])
         .optional()
         .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+      timeLimit: zod
+        .int()
+        .min(listMyAttemptsResponseOneTwoTimeLimitMin)
+        .optional()
+        .describe('Limit tohoto pokusu v minutách, i s časem navíc (QZ-095); `0` bez limitu. Server ho posílá vždy.\n'),
       passPercent: zod
         .int()
         .min(1)
@@ -2188,6 +2219,8 @@ export const getQuizAttemptResponseOneTwoAnsweredCountMin = 0;
 export const getQuizAttemptResponseOneTwoResultIdOneMax = 64;
 
 export const getQuizAttemptResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizAttemptResponseOneTwoTimeLimitMin = 0;
+
 export const getQuizAttemptResponseOneTwoPassPercentMax = 100;
 
 export const getQuizAttemptResponseTwoTimeLimitMin = 0;
@@ -2321,6 +2354,10 @@ export const GetQuizAttemptResponse = zod
         ])
         .optional()
         .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+      timeLimit: zod
+        .int()
+        .min(getQuizAttemptResponseOneTwoTimeLimitMin)
+        .describe('Limit tohoto pokusu v minutách, i s časem navíc (QZ-095); `0` bez limitu. Server ho posílá vždy.\n'),
       passPercent: zod
         .int()
         .min(1)

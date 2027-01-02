@@ -30,6 +30,7 @@ await Promise.all([
   import('../src/list/QuizList'),
   import('../src/detail/QuizDetail'),
   import('../src/editor/QuizEditorPage'),
+  import('../src/editor/TimeExceptions'),
   import('../src/player/QuizPlayerPage'),
   import('../src/result/QuizResultPage'),
   import('../src/results/MyResultsPage'),
@@ -70,7 +71,7 @@ export const RequireRole = ({ role, children }: RequireRoleProps) => (
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
 export const loadI18n = (): Promise<I18n> =>
-  createI18n({ namespaces: ['shell', 'quizzes', 'quiz-editor', 'quiz-player', 'quiz-results'] });
+  createI18n({ namespaces: ['shell', 'quizzes', 'quiz-editor', 'quiz-time', 'quiz-player', 'quiz-results'] });
 
 /** The router's `navigate`: a test leaves the page the way a link or Back of the shell would. */
 export let goTo: NavigateFunction;

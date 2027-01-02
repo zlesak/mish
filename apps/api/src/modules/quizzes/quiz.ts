@@ -132,6 +132,8 @@ export interface QuickQuizView {
   readonly hasTextureQuestion: boolean;
   /** Only in the lists (QZ-047, QZ-049): the stored number of findings, for those `quiz.list-issues` allows. */
   readonly issueCount?: number;
+  /** Only in `listQuizzes` (QZ-095): the caller's own limit where it differs from `timeLimit`; 0 = none. */
+  readonly ownTimeLimit?: number;
 }
 
 /** QZ-093: the instant itself still counts, the millisecond after it does not. */
