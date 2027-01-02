@@ -130,7 +130,7 @@ export const hintsWithAnswer = (draft: Draft): number[] =>
   draft.questions.flatMap((q, i) => {
     if (q.type !== 'OPEN_TEXT') return [];
     const answers = q.answers.map((a) => a.text);
-    return hintHasAnswer(q.placeholder, answers) ? [i] : [];
+    return hintHasAnswer(q.placeholder, answers, q.requireDiacritics === true) ? [i] : [];
   });
 
 /** The question a pointer is in (0-based), or null for the quiz itself. */

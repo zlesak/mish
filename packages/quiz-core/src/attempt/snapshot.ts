@@ -30,6 +30,7 @@ function copyQuestion(
         ...base,
         type: q.type,
         ...(q.placeholder ? { placeholder: q.placeholder } : {}),
+        ...(q.requireDiacritics === true ? { requireDiacritics: true } : {}),
         key: { acceptableAnswers: [...q.key.acceptableAnswers], exactMatch: q.key.exactMatch },
       };
     case 'ORDERING':

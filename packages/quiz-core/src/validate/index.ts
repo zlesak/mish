@@ -4,7 +4,7 @@
 // throws: a list longer than its limit is reported once and its elements are not visited, so findings stay bounded
 // (MAX_FINDINGS) and the work is linear in the body.
 import { isValidId, MAX_FINDINGS, QUIZ_LIMITS as L } from '../limits/index.js';
-import { foldAnswer, normalizeQuiz, type NormalizeOptions } from '../normalize/index.js';
+import { foldAnswer, normalizeQuiz, withoutDiacritics, type NormalizeOptions } from '../normalize/index.js';
 import { codePointsOver, isInt, isRecord, isString } from '../shared/text.js';
 import { isQuestionType, type Finding, type QuestionType, type Quiz, type QuizInput } from '../types/index.js';
 
@@ -155,11 +155,14 @@ function question(q: unknown, i: number, push0: Push, draft: boolean): void {
 
 /**
  * Whether the hint of an open question, which the student reads, holds one of its accepted answers as a whole word
- * (letter case and kinds of spaces aside, diacritics count as in grading). For a warning of the editor: it blocks
- * nothing.
+ * (letter case and kinds of spaces aside, diacritics only where grading counts them, ASM-094). For a warning of the
+ * editor: it blocks nothing.
  */
-export function hintHasAnswer(hint: string, answers: readonly string[]): boolean {
-  const plain = (s: string): string => foldAnswer(s, false).replace(/ +/g, ' ');
+export function hintHasAnswer(hint: string, answers: readonly string[], requireDiacritics = false): boolean {
+  const plain = (s: string): string => {
+    const folded = foldAnswer(s, false).replace(/ +/g, ' ');
+    return requireDiacritics ? folded : withoutDiacritics(folded);
+  };
   const text = plain(hint);
   return answers.map(plain).some((answer) => {
     if (answer === '') return false;

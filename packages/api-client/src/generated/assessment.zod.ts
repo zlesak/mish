@@ -80,6 +80,7 @@ export const startQuizAttemptResponseTwoQuestionsItemTwoTwoOptionsItemTextMax = 
 
 export const startQuizAttemptResponseTwoQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const startQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const startQuizAttemptResponseTwoQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const startQuizAttemptResponseTwoQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -339,6 +340,12 @@ export const StartQuizAttemptResponse = zod
                       .optional()
                       .describe(
                         'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                    requireDiacritics: zod
+                      .boolean()
+                      .default(startQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault)
+                      .describe(
+                        '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                       ),
                   }),
                 )
@@ -830,6 +837,7 @@ export const startQuizTrialResponseQuestionsItemTwoTwoOptionsItemTextMax = 500;
 
 export const startQuizTrialResponseQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const startQuizTrialResponseQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const startQuizTrialResponseQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const startQuizTrialResponseQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1005,6 +1013,12 @@ export const StartQuizTrialResponse = zod
                     .optional()
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(startQuizTrialResponseQuestionsItemThreeTwoRequireDiacriticsDefault)
+                    .describe(
+                      '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                     ),
                 }),
               )
@@ -1391,6 +1405,7 @@ export const scoreQuizTrialResponseItemsItemQuestionTwoTwoOptionsItemTextMax = 5
 
 export const scoreQuizTrialResponseItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const scoreQuizTrialResponseItemsItemQuestionThreeTwoRequireDiacriticsDefault = false;
 export const scoreQuizTrialResponseItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const scoreQuizTrialResponseItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -1601,6 +1616,12 @@ export const ScoreQuizTrialResponse = zod
                       .optional()
                       .describe(
                         'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                    requireDiacritics: zod
+                      .boolean()
+                      .default(scoreQuizTrialResponseItemsItemQuestionThreeTwoRequireDiacriticsDefault)
+                      .describe(
+                        '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                       ),
                   }),
                 )
@@ -1936,7 +1957,7 @@ export const ScoreQuizTrialResponse = zod
                   exactMatch: zod
                     .boolean()
                     .describe(
-                      'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                      'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                     ),
                 })
                 .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -2166,6 +2187,7 @@ export const getQuizAttemptResponseTwoQuestionsItemTwoTwoOptionsItemTextMax = 50
 
 export const getQuizAttemptResponseTwoQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const getQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const getQuizAttemptResponseTwoQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const getQuizAttemptResponseTwoQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -2421,6 +2443,12 @@ export const GetQuizAttemptResponse = zod
                       .optional()
                       .describe(
                         'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                    requireDiacritics: zod
+                      .boolean()
+                      .default(getQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault)
+                      .describe(
+                        '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                       ),
                   }),
                 )
@@ -3167,6 +3195,7 @@ export const submitQuizAttemptResponseTwoItemsItemQuestionThreeOneQuestionIdRegE
   '^[A-Za-z0-9_-]{1,64}$',
 );
 
+export const submitQuizAttemptResponseTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault = false;
 export const submitQuizAttemptResponseTwoItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const submitQuizAttemptResponseTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -3477,6 +3506,12 @@ export const SubmitQuizAttemptResponse = zod
                         .optional()
                         .describe(
                           'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                        ),
+                      requireDiacritics: zod
+                        .boolean()
+                        .default(submitQuizAttemptResponseTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault)
+                        .describe(
+                          '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                         ),
                     }),
                   )
@@ -3826,7 +3861,7 @@ export const SubmitQuizAttemptResponse = zod
                     exactMatch: zod
                       .boolean()
                       .describe(
-                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                       ),
                   })
                   .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -4792,6 +4827,7 @@ export const getQuizResultResponseTwoItemsItemQuestionTwoTwoOptionsItemTextMax =
 
 export const getQuizResultResponseTwoItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const getQuizResultResponseTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault = false;
 export const getQuizResultResponseTwoItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const getQuizResultResponseTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -5098,6 +5134,12 @@ export const GetQuizResultResponse = zod
                         .optional()
                         .describe(
                           'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                        ),
+                      requireDiacritics: zod
+                        .boolean()
+                        .default(getQuizResultResponseTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault)
+                        .describe(
+                          '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                         ),
                     }),
                   )
@@ -5443,7 +5485,7 @@ export const GetQuizResultResponse = zod
                     exactMatch: zod
                       .boolean()
                       .describe(
-                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                       ),
                   })
                   .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),

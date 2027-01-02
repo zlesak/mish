@@ -619,6 +619,8 @@ describe('creating a quiz (#90)', () => {
       expect(
         (q.getByRole('checkbox', { name: new RegExp(t('open.exact').slice(0, 12)) }) as HTMLInputElement).checked,
       ).toBe(false);
+      const diacritics = q.getByRole<HTMLInputElement>('checkbox', { name: new RegExp(t('open.diacritics')) });
+      expect(diacritics.checked).toBe(false);
       enter(q.getByRole('textbox', { name: t('card.text') }), 'Jak latinsky?');
       enter(q.getByRole('textbox', { name: t('open.answer', { n: 1 }) }), 'linea aspera');
       await u.click(q.getByRole('button', { name: t('rows.add.answer') }));

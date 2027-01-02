@@ -264,6 +264,11 @@ export type OpenTextQuestion = QuestionBase & {
    * @maxLength 500
    */
   placeholder?: string;
+  /**
+   * „Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen
+   * diakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.
+   */
+  requireDiacritics?: boolean;
 };
 
 /**
@@ -423,7 +428,7 @@ export interface OpenTextAnswerKey {
   acceptableAnswers: string[];
   /**
    * Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.
-   * Chybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.
+   * Chybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.
    */
   exactMatch: boolean;
 }

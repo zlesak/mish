@@ -200,7 +200,9 @@
     "answers": "Přijatelné odpovědi",
     "answer": "Přijatelná odpověď {n, number}",
     "exact": "Přesná shoda (rozlišovat velká a malá písmena)",
-    "exactHint": "Vypnuto: velikost písmen se nerozlišuje. Diakritika rozhoduje vždy."
+    "exactHint": "Vypnuto: velikost písmen se nerozlišuje.",
+    "diacritics": "Vyžadovat diakritiku",
+    "diacriticsHint": "Vypnuto: odpověď lišící se jen diakritikou se uzná. Zapnuto: nezíská body."
   },
   "matching": {
     "legend": "Dvojice (levá položka a k ní patřící pravá)",

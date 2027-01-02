@@ -17,6 +17,13 @@ const pairs = (map: Readonly<Record<string, string>> | undefined) =>
 const accepted = (list: readonly string[] | undefined, exact: boolean) =>
   sorted([...new Set((list ?? []).map((s) => foldAnswer(s, exact)))]);
 
+/** The key of an open question as grading reads it; required diacritics (ASM-094) count like the other settings. */
+const openKey = (list: readonly string[] | undefined, exact: boolean, diacritics: boolean | undefined) => [
+  exact,
+  accepted(list, exact),
+  ...(diacritics === true ? ['diacritics'] : []),
+];
+
 /** What a wording is made of, in the order a difference is said. */
 const PARTS = ['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER'] as const;
 export type WordingPart = (typeof PARTS)[number];
@@ -70,7 +77,7 @@ export function wordingOfResult(item: {
     case 'OPEN_TEXT': {
       const k = key.type === 'OPEN_TEXT' ? key : undefined;
       const exact = k?.exactMatch === true;
-      return wording(q, { hint: q.placeholder, answer: [exact, accepted(k?.acceptableAnswers, exact)] });
+      return wording(q, { hint: q.placeholder, answer: openKey(k?.acceptableAnswers, exact, q.requireDiacritics) });
     }
     case 'ORDERING':
       return wording(q, { options: byId(q.items), answer: key.type === 'ORDERING' ? key.order : [] });
@@ -97,7 +104,7 @@ export function wordingOfQuestion(q: Question): Wording {
       return wording(q, { options: inOrder(q.options), answer: sorted(q.key?.correctItemIds) });
     case 'OPEN_TEXT': {
       const exact = q.key?.exactMatch === true;
-      return wording(q, { hint: q.placeholder, answer: [exact, accepted(q.key?.acceptableAnswers, exact)] });
+      return wording(q, { hint: q.placeholder, answer: openKey(q.key?.acceptableAnswers, exact, q.requireDiacritics) });
     }
     case 'ORDERING':
       return wording(q, { options: byId(q.items), answer: q.key?.correctOrder ?? [] });

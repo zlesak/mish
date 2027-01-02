@@ -154,7 +154,14 @@ export function OpenTextInput({ question, answer, onDraft, onFlush }: QuestionIn
         }}
       />
       <p id={`${fieldId}-hint`} className={styles.hint}>
-        {trial ? t('player.open.hintTrial') : t('player.open.hint')}
+        {/* ASM-094: whether diacritics count is said before the answer is written. */}
+        {question.requireDiacritics
+          ? trial
+            ? t('player.open.hintTrialDiacritics')
+            : t('player.open.hintDiacritics')
+          : trial
+            ? t('player.open.hintTrial')
+            : t('player.open.hint')}
       </p>
     </div>
   );

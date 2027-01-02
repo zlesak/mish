@@ -153,7 +153,11 @@ export function contractQuestion(q: StudentQuestion): Record<string, unknown> {
     case 'MULTIPLE_CHOICE':
       return { ...base, options: q.options.map((i) => ({ itemId: i.itemId, text: i.text })) };
     case 'OPEN_TEXT':
-      return { ...base, ...(q.placeholder ? { placeholder: q.placeholder } : {}) };
+      return {
+        ...base,
+        ...(q.placeholder ? { placeholder: q.placeholder } : {}),
+        ...(q.requireDiacritics === true ? { requireDiacritics: true } : {}),
+      };
     case 'ORDERING':
       return { ...base, items: q.items.map((i) => ({ itemId: i.itemId, text: i.text })) };
     case 'MATCHING':

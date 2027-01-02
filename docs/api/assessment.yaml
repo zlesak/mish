@@ -1156,6 +1156,13 @@ components:
             placeholder:
               type: string
               description: Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.
+            requireDiacritics:
+              type: boolean
+              default: false
+              description: |
+                `true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní
+                správný pravopis, plyne jen z `correctAnswer` výsledku.
+              example: true
 
     MatchingAttemptQuestion:
       allOf:
