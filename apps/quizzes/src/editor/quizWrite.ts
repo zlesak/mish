@@ -184,15 +184,23 @@ async function publish(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnswers
   return () => publishUnsettled(ctx, attempt, stored, outcome === 'unknown', refusal);
 }
 
-/** Saved (and published): the editor stays over what was typed meanwhile, or goes to the quiz's page. */
+/** Saved (and published): the editor stays (a draft, or text typed meanwhile), or goes to the quiz's page. */
 async function finish(ctx: QuizWrite, attempt: Attempt, current: QuizWithAnswers) {
   const { props, guard, t } = ctx;
   const { intent, body } = attempt;
   const id = current.id ?? '';
   // Who sees the quiz published just now, as the detail says it after its "Publikovat".
   const seenBy = body.chapterId ? t('quiz-editor:toast.seenBy.chapter') : t('quiz-editor:toast.seenBy.everybody');
-  if (typed(ctx, attempt) && guard.isOpen()) {
+  const late = typed(ctx, attempt);
+  // QZ-090: a stored draft keeps its author writing, unless the save was asked for on the way out.
+  const draft = intent === 'save' && props.quiz?.state !== 'published';
+  if (guard.isOpen() && (late || (draft && !guard.isLeaving()))) {
     stay(ctx, attempt, current);
+    if (!late) {
+      // A question about leaving asked during the save has nothing left to ask.
+      guard.saved();
+      return toastSaved(props.quiz ? t('quiz-editor:toast.saved') : t('quiz-editor:toast.created'), true, '');
+    }
     const title = intent === 'publish' ? t('quiz-editor:toast.publishedEarlier') : t('quiz-editor:toast.savedEarlier');
     return showToast({ tone: 'warning', title, ...(intent === 'publish' ? { description: seenBy } : null) });
   }

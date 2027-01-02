@@ -204,6 +204,8 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
         if (call === savingLeaveRef.current) afterSaveRef.current = null;
       }
     },
+    /** True while the save that the question "save and leave" started runs: it leaves, also where a save would stay. */
+    isLeaving: () => afterSaveRef.current !== null,
     /** Navigation the page starts itself (Zrušit): asks when dirty. */
     go: (to: string) => (dirtyRef.current ? setPending(to) : go(to)),
     /** False once the editor was left: the caller then says in a message what its save did (#574). */

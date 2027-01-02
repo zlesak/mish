@@ -25,7 +25,7 @@ Požadavek: Tvorba kvízu
     Pak v první otázce je správná druhá možnost
     Když přepíše název kvízu a přidá první otázce třetí možnost
     A uloží kvíz jako koncept
-    Pak je učitelka na stránce kvízu
+    Pak zůstane v editoru kvízu s uloženým konceptem
     A uložený kvíz má novou verzi a původní položky mají stejná id
 
   Scénář: Prázdný kvíz nejde uložit ani publikovat a Kontrola ukáže na pole, které chybí
@@ -41,7 +41,7 @@ Požadavek: Tvorba kvízu
     Když zkusí kvíz publikovat
     Pak vidí, že kvíz nejde publikovat, a na server se nic neodeslalo
     Když uloží kvíz jako koncept
-    Pak je učitelka na stránce kvízu
+    Pak zůstane v editoru kvízu s uloženým konceptem
 
   Scénář: Model, který se mezitím přestal publikovat, vrátí chybu serveru k otázce
     Pokud učitelka "alice" otevře koncept kvízu s vlastním publikovaným modelem v editoru

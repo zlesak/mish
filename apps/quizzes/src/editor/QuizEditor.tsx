@@ -244,13 +244,15 @@ function QuizEditorForm(props: FormProps) {
   // What the main button asks for: a published quiz is only saved.
   const mainIntent = published ? 'save' : 'publish';
   const cancel = () => guard.go(quiz?.id ? hrefs.detail(basePath, quiz.id) : hrefs.list(basePath));
+  // After a save that left the editor open, "Zrušit" would sound like taking it back.
+  const cancelLabel = props.stayed && !dirty ? t('bar.show') : t('bar.cancel');
   const cancelAction = {
     id: 'cancel',
-    label: t('bar.cancel'),
+    label: cancelLabel,
     onAction: cancel,
     control: (
       <Button variant="quiet" onPress={cancel}>
-        {t('bar.cancel')}
+        {cancelLabel}
       </Button>
     ),
   };

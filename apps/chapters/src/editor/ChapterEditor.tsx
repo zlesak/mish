@@ -350,7 +350,6 @@ function ChapterEditorForm(props: FormProps) {
     onStay,
     guard,
     localDraft,
-    stayed,
     reload,
     openerRef,
     close: () => setOpen(null),
@@ -820,6 +819,7 @@ function ChapterEditorForm(props: FormProps) {
         </div>
         <EditorActionBar
           editing={editing}
+          stayed={stayed}
           published={published}
           manages={manages}
           dirty={dirty}

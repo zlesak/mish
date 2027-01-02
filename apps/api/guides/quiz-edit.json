@@ -75,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Koncept jde uložit i s nedokončenými otázkami; publikovaný kvíz do nedokončeného stavu uložit nejde. Jestli kvíz mezitím někdo uložil, editor to řekne dialogem, se jménem toho, kdo to byl, a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
+            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Po uložení konceptu zůstanete v editoru na stejném místě, zpráva <i>Kvíz byl uložen</i> to potvrdí a lišta nabídne <b>Zobrazit kvíz</b>; po uložení publikovaného kvízu přejdete na jeho stránku. Koncept jde uložit i s nedokončenými otázkami; publikovaný kvíz do nedokončeného stavu uložit nejde. Jestli kvíz mezitím někdo uložil, editor to řekne dialogem, se jménem toho, kdo to byl, a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
             "meta": {},
             "items": []
           }
@@ -193,7 +193,7 @@
       "id": "p15",
       "type": "paragraph",
       "data": {
-        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit koncept</b>, u publikovaného kvízu <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Uložení v jednom okně nesmaže text rozepsaný v jiném okně, ten se tam po obnovení stránky nabídne dál. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit koncept</b>, u publikovaného kvízu <b>Uložit změny</b>); po uložení z této otázky přejdete tam, kam jste mířili. Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Uložení v jednom okně nesmaže text rozepsaný v jiném okně, ten se tam po obnovení stránky nabídne dál. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     }
   ]

@@ -225,17 +225,18 @@ function toastNobody({ basePath, navigate, t }: ChapterWrite, id: string, descri
   });
 }
 
+/** What a save that worked is called. */
+function savedTitle({ chapter, t }: ChapterWrite, intent: SaveIntent) {
+  if (intent === 'publish') return t('chapters:editor.toast.published');
+  return chapter ? t('chapters:editor.toast.saved') : t('chapters:editor.toast.created');
+}
+
 /** Saved (and published): the editor goes to the chapter's page. `keeps`: what was typed since is kept. */
 function finish(ctx: ChapterWrite, { intent, toNobody }: Attempt, id: string, keeps: boolean) {
-  const { basePath, chapter, events, form, guard, t } = ctx;
+  const { basePath, events, form, guard, t } = ctx;
   void invalidate(ctx, id);
   events.emit('content:changed', { kind: 'chapter', id });
-  const what = intent === 'publish' ? 'published' : chapter ? 'saved' : 'created';
-  const toast = {
-    created: t('chapters:editor.toast.created'),
-    saved: t('chapters:editor.toast.saved'),
-    published: t('chapters:editor.toast.published'),
-  }[what];
+  const toast = savedTitle(ctx, intent);
   // #574: a save that ends after the editor was left names the chapter.
   const name = form.draft.name.trim();
   const description = keeps ? t('chapters:editor.left.draft', { name }) : name;
@@ -320,11 +321,21 @@ async function afterStore(
   }
   // A save over an unpublishing whose answer was lost: the stored chapter is a draft, and nothing is said published.
   const done: Attempt = current.state === 'draft' ? { ...attempt, intent: 'draft' } : attempt;
-  if ((await typed(ctx, attempt)) && guard.isOpen()) {
+  const late = await typed(ctx, attempt);
+  // CH-077: a stored draft keeps its author writing, unless the save was asked for on the way out.
+  if (guard.isOpen() && (late || (intent === 'draft' && !guard.isLeaving()))) {
     stay(ctx, attempt, current);
-    const title =
-      done.intent === 'publish' ? t('chapters:editor.toast.publishedEarlier') : t('chapters:editor.toast.savedEarlier');
-    showToast({ tone: 'warning', title });
+    if (late) {
+      const title =
+        done.intent === 'publish'
+          ? t('chapters:editor.toast.publishedEarlier')
+          : t('chapters:editor.toast.savedEarlier');
+      showToast({ tone: 'warning', title });
+    } else {
+      // A question about leaving asked during the save has nothing left to ask.
+      guard.saved();
+      toastSaved(savedTitle(ctx, done.intent), true, '');
+    }
     return undefined;
   }
   // #1050: what was typed is over the version this save's publish made, not the one it stored.

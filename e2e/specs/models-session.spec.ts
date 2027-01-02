@@ -230,9 +230,7 @@ test(
     await expect(name).toHaveValue('Kapitola uložená po zůstání');
     expect(await draftKeys(page)).toHaveLength(1);
     await page.getByRole('button', { name: texts.chapters.editor.actions.saveDraft }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kapitola uložená po zůstání', {
-      timeout: 30_000,
-    });
+    await expect(page.getByText(texts.chapters.editor.toast.saved, { exact: true })).toBeVisible({ timeout: 30_000 });
 
     // Changed again, and this time signed out: the app has asked, the browser does not ask again.
     await page.goto(`/chapters/${chapter.id}/edit`);

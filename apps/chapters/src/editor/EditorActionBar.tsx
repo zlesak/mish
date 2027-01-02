@@ -15,6 +15,8 @@ export interface EditorActionBarProps {
   /** May publish and delete the chapter (ADR 0010 O1). */
   manages: boolean;
   dirty: boolean;
+  /** A save has left this editor open: "Zrušit" would sound like taking it back. */
+  stayed: boolean;
   /** What is on its way to the server. */
   saving: SaveIntent | 'delete' | null;
   /** The save has had no answer for long: the bar says so. */
@@ -41,6 +43,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
   const { t } = useTranslation('chapters');
   // The question about leaving saves a published chapter as `draft`: its one button waits for that too.
   const mainWaits = saving === 'publish' || (published && saving === 'draft');
+  const cancelLabel = props.stayed && !props.dirty ? t('editor.actions.show') : t('editor.actions.cancel');
   const previewLabel = previewing ? t('editor.actions.backToEdit') : t('editor.actions.preview');
   // Not while a save is on its way (ChapterEditor closes an open one).
   const previewWaits = !previewing && saving !== null;
@@ -75,11 +78,11 @@ export function EditorActionBar(props: EditorActionBarProps) {
       more={[
         {
           id: 'cancel',
-          label: t('editor.actions.cancel'),
+          label: cancelLabel,
           onAction: onCancel,
           control: (
             <Button variant="quiet" onPress={onCancel}>
-              {t('editor.actions.cancel')}
+              {cancelLabel}
             </Button>
           ),
         },
