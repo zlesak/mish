@@ -12,6 +12,7 @@ export interface OverviewInput {
   readonly percentage: number;
   readonly passPercent?: number;
   readonly created: Date;
+  readonly missedDueAt?: Date | null;
   readonly items: readonly {
     readonly questionId: string;
     readonly outcome: 'correct' | 'incorrect' | 'unanswered';
@@ -22,6 +23,7 @@ export interface OverviewInput {
       readonly questionText: string;
       readonly type: string;
       readonly options?: readonly { readonly itemId: string; readonly text: string }[];
+      readonly requireDiacritics?: boolean;
     };
   }[];
 }
@@ -32,6 +34,8 @@ export interface QuizResultsOverview {
   readonly attemptCount: number;
   readonly studentCount: number;
   readonly averagePercentage: number | null;
+  /** ASM-095: how many of the results were handed in after the quiz's date. */
+  readonly lateCount: number;
   readonly distribution: readonly { fromPercent: number; toPercent: number; count: number }[];
   readonly questions: readonly {
     questionId: string;
@@ -39,6 +43,8 @@ export interface QuizResultsOverview {
     wordingId: string;
     earlierWording: boolean;
     changed?: WordingPart[];
+    /** ASM-094: this wording required diacritics. */
+    requireDiacritics?: true;
     questionText: string;
     type: string;
     options?: { itemId: string; text: string }[];
@@ -105,6 +111,7 @@ interface WordingCounts {
   type: string;
   options: { itemId: string; text: string }[] | undefined;
   parts: Wording['parts'] | undefined;
+  strict: boolean;
   at: number;
 }
 
@@ -114,6 +121,7 @@ export type CurrentWordings = ReadonlyMap<string, Wording>;
 export class OverviewAccumulator {
   private count = 0;
   private sum = 0;
+  private late = 0;
   private readonly students = new Set<string>();
   private readonly bands = new Array<number>(10).fill(0);
   private latest: OverviewInput | null = null;
@@ -125,6 +133,7 @@ export class OverviewAccumulator {
   add(r: OverviewInput): void {
     this.count += 1;
     this.sum += r.percentage;
+    if (r.missedDueAt) this.late += 1;
     this.students.add(r.userId);
     // The band of the number the result shows (ASM-045), so the two never disagree.
     this.bands[bandOf(shownPercent(r.percentage, passPercentOf(r.passPercent)))]! += 1;
@@ -143,6 +152,7 @@ export class OverviewAccumulator {
         type: item.question.type,
         options: undefined,
         parts: item.parts,
+        strict: item.question.requireDiacritics === true,
         at: -Infinity,
       };
       q.results += 1;
@@ -178,6 +188,7 @@ export class OverviewAccumulator {
       attemptCount: this.count,
       studentCount: this.students.size,
       averagePercentage: this.count === 0 ? null : this.sum / this.count,
+      lateCount: this.late,
       distribution: this.bands.map((count, i) => ({ fromPercent: i * 10, toPercent: (i + 1) * 10, count })),
       questions: order.flatMap((questionId) => {
         const wordings = [...this.perQuestion.get(questionId)!].sort(([, a], [, b]) => b.at - a.at);
@@ -195,6 +206,7 @@ export class OverviewAccumulator {
           ...(wordingId !== now && parts && q.parts
             ? { changed: differences({ id: wordingId, parts: q.parts }, { id: now!, parts }) }
             : {}),
+          ...(q.strict ? { requireDiacritics: true as const } : {}),
           questionText: q.questionText,
           type: q.type,
           ...(q.options === undefined ? {} : { options: q.options }),

@@ -33,6 +33,13 @@ export interface QuizReadOptions {
 }
 
 export abstract class QuizzesForAssessment {
+  /**
+   * QZ-094: the quiz's chapter right now and, by questionId, the subchapter a question names in it; null = the quiz was
+   * deleted, has no chapter or names none.
+   */
+  abstract textPlaces(
+    quizId: string,
+  ): Promise<{ readonly chapterId: string; readonly subchapters: ReadonlyMap<string, string> } | null>;
   /** null = the quiz does not exist or the principal may not see it (the access of getQuizSummary, D7). */
   abstract getQuizForAttempt(
     quizId: string,
@@ -41,6 +48,8 @@ export abstract class QuizzesForAssessment {
   ): Promise<QuizForAttempt | null>;
   /** The quiz's questions right now, WITH the key (server memory only, ASM-080); null = the quiz was deleted. */
   abstract currentQuestions(quizId: string): Promise<readonly Question[] | null>;
+  /** The quiz's date right now (QZ-093); null = none, undefined = the quiz was deleted. */
+  abstract dueDate(quizId: string): Promise<Date | null | undefined>;
   /** The quiz's showCorrectAnswers right now (R47 "at display time"); null = the quiz was deleted. */
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
 }

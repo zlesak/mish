@@ -52,9 +52,9 @@ import {
   type QuickChapterView,
   type PublishInput,
 } from './chapter';
-import { permissionCheck, readableChapterFilter, type AccessCheck } from './access';
+import { permissionCheck, readableChapterFilter, shareableBy, type AccessCheck } from './access';
 import { ChapterLoader } from './chapter.loader';
-import { ChapterListing, type Shareable } from './chapter-listing';
+import { ChapterListing } from './chapter-listing';
 import type { ChapterPublication } from './chapter-publishing';
 import { ChaptersService } from './chapters.service';
 import { OwnerNamesInterceptor } from '../users';
@@ -99,17 +99,12 @@ export class ChaptersController {
       query.hasIssues === true
         ? actionFilter(this.matrix, 'chapter.list-issues', principal)
         : readableChapterFilter(this.matrix, principal);
-    return this.listing.list(query, access, principal, query.shareable === true ? this.shareable(principal) : 'all');
-  }
-
-  /**
-   * SRC-026 (ADR 0010 R101): what the caller may add to a course, from the matrix of courses – an unrestricted
-   * `course.edit-others` (the admin) any chapter; a cell of `course.edit-own` (a teacher) her own and shared ones
-   * (CRS-036 decides the same in `courses`); nothing else (a student: an empty page, not 403).
-   */
-  private shareable(principal: Principal): Shareable {
-    if (actionFilter(this.matrix, 'course.edit-others', principal).unrestricted) return 'all';
-    return actionFilter(this.matrix, 'course.edit-own', principal).anyOf.length > 0 ? 'mine' : 'none';
+    return this.listing.list(
+      query,
+      access,
+      principal,
+      query.shareable === true ? shareableBy(this.matrix, principal) : 'all',
+    );
   }
 
   @Post()

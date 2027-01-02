@@ -10,12 +10,16 @@ import {
   type Attempt,
   type AttemptSubmit,
   type QuizResult,
+  type SubmittedResult,
 } from '@mish/api-client/assessment';
+
+/** `notCounted` (ASM-097): questions whose answer in the submission the result does not hold; absent = not said. */
+export type SubmitResult = QuizResult & Partial<Pick<SubmittedResult, 'notCounted'>>;
 
 export interface AttemptSource {
   read: (options?: RequestInit) => Promise<Attempt>;
   save: (questionId: string, body: AnswerSave) => Promise<AnswerSaved>;
-  submit: (body: AttemptSubmit, options: RequestInit) => Promise<QuizResult>;
+  submit: (body: AttemptSubmit, options: RequestInit) => Promise<SubmitResult>;
   /** A trial: nothing of it is kept, so nothing is said about saving and leaving asks nothing (ASM-093). */
   trial?: {
     /** Stands in the bar all the time. */

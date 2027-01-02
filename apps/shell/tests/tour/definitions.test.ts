@@ -54,10 +54,20 @@ describe('the guided tour per role (#456)', () => {
   });
 
   it('an administrator gets only the admin’s extras on top, once, without duplicates', () => {
-    expect(ids(['student', 'admin'])).toEqual([...ids(['student']), 'adminContent', 'adminGroups']);
-    expect(ids(['student', 'teacher', 'admin'])).toEqual([...ids(['teacher']), 'adminContent', 'adminGroups']);
+    expect(ids(['student', 'admin'])).toEqual([
+      ...intro.steps.map((step) => step.id),
+      'adminTasks',
+      'adminContent',
+      'adminGroups',
+    ]);
+    expect(ids(['student', 'teacher', 'admin'])).toEqual([
+      ...ids(['teacher']),
+      'adminTasks',
+      'adminContent',
+      'adminGroups',
+    ]);
     expect(ids(['admin'])).toEqual(ids(['student', 'admin']));
-    expect(composeTour(['student', 'teacher', 'admin']).versions).toEqual({ intro: 1, teacher: 1, admin: 1 });
+    expect(composeTour(['student', 'teacher', 'admin']).versions).toEqual({ intro: 1, teacher: 1, admin: 2 });
     for (const roles of [['student'], ['teacher'], ['student', 'admin'], ['student', 'teacher', 'admin']] as Role[][]) {
       const list = ids(roles);
       expect(new Set(list).size, roles.join('+')).toBe(list.length);
@@ -68,7 +78,12 @@ describe('the guided tour per role (#456)', () => {
     // A role's own tour may repeat the intro's steps (a standalone admin tour would): combined, each is there once.
     const standaloneAdmin: TourPart = { id: 'admin', version: 2, steps: [...intro.steps, ...admin.steps] };
     const combined = combineParts([intro, teacher, standaloneAdmin]);
-    expect(combined.steps.map((step) => step.id)).toEqual([...ids(['teacher']), 'adminContent', 'adminGroups']);
+    expect(combined.steps.map((step) => step.id)).toEqual([
+      ...ids(['teacher']),
+      'adminTasks',
+      'adminContent',
+      'adminGroups',
+    ]);
     expect(combined.versions).toEqual({ intro: 1, teacher: 1, admin: 2 });
   });
 

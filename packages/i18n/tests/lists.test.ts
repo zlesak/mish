@@ -46,6 +46,14 @@ const LISTS: readonly List[] = [
     filters: 'results.filters',
     without: ['panel'],
   },
+  // The admin's search for a person (#1061): no further criteria, and the API sorts by name itself.
+  {
+    file: 'shell/src/people/PeoplePage.tsx',
+    namespace: 'people',
+    list: 'list',
+    filters: 'list.filters',
+    without: ['panel', 'sort'],
+  },
 ];
 
 /** What has rows, a search or page links without being a list of items, each with its reason. */
@@ -58,6 +66,11 @@ const NOT_LISTS: readonly string[] = [
   'courses/src/groups/MembersSection.tsx',
   // The own groups in the profile: a few rows, all at once, without search, sorting or pages.
   'shell/src/profile/MyGroups.tsx',
+  // What one person owns, on their page (#1061): short sections by kind, each growing by "show more", without search,
+  // sorting or pages.
+  'shell/src/people/Belongings.tsx',
+  // What a student can open, on the same page: one answer with a search by name in the browser, without filters or pages.
+  'shell/src/people/PersonAccess.tsx',
 ];
 
 /** A part of a list, shared or built by hand. */

@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění. Když už studenti kvíz odevzdali, editor to nahoře napíše i s počtem pokusů. Změna znění, možností nebo správné odpovědi odevzdané pokusy nepřepíše; přehled výsledků pak ukáže dřívější a nové znění zvlášť (návod <i>Výsledky studentů</i>)."
+        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění. Kapitola, se kterou už kvíz spojený je, zůstává, i když k ní právo nemáte; na jinou ho přepojíte, jen když je vaše, nebo vám ji její vlastník dal upravovat nebo sdílet. Když už studenti kvíz odevzdali, editor to nahoře napíše i s počtem pokusů. Změna znění, možností, správné odpovědi nebo vyžadování diakritiky odevzdané pokusy nepřepíše; přehled výsledků pak ukáže dřívější a nové znění zvlášť (návod <i>Výsledky studentů</i>)."
       }
     },
     {
@@ -83,6 +83,21 @@
       }
     },
     {
+      "id": "hdue",
+      "type": "header",
+      "data": {
+        "text": "Termín kvízu",
+        "level": 2
+      }
+    },
+    {
+      "id": "pdue",
+      "type": "paragraph",
+      "data": {
+        "text": "V části <b>Název a nastavení</b> zaškrtněte <b>Kvíz má termín</b> a vyberte <b>Den</b> a <b>Čas</b> (podle času vašeho zařízení). Termín je nepovinný. Sám o sobě jen informuje: studenti ho vidí u kvízu, po něm kvíz vyplnit můžou a u takového výsledku uvidíte <i>po termínu</i>. Když zaškrtnete <b>Po termínu kvíz uzavřít</b>, po termínu už nejde zahájit nový pokus; dříve zahájený pokus student dokončí a odevzdá jako obvykle a výsledky zůstanou. Zkoušky nanečisto se termín netýká. Termín jde kdykoli změnit nebo zrušit; <i>po termínu</i> se posuzuje podle termínu, který platil při odevzdání, takže změna už odevzdané pokusy nepřeznačí."
+      }
+    },
+    {
       "id": "htrial",
       "type": "header",
       "data": {
@@ -132,7 +147,7 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen; diakritika rozhoduje vždy. Do pole <b>Nápověda studentovi k odpovědi</b> můžete napsat třeba jednotku nebo jazyk odpovědi (nepovinné); student ji čte nad polem pro odpověď, proto do ní nepište správnou odpověď. Když nápověda některou uznávanou odpověď obsahuje, <b>Kontrola</b> na to upozorní; uložení ani publikování to nebrání.",
+            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen. <b>Vyžadovat diakritiku</b> je ve výchozím stavu vypnuté: odpověď, která se od uznávané liší jen diakritikou, se uzná a výsledek se správnými odpověďmi ukáže správný pravopis. Po zapnutí taková odpověď body nezíská a student to u pole odpovědi čte předem. Do pole <b>Nápověda studentovi k odpovědi</b> můžete napsat třeba jednotku nebo jazyk odpovědi (nepovinné); student ji čte nad polem pro odpověď, proto do ní nepište správnou odpověď. Když nápověda některou uznávanou odpověď obsahuje, <b>Kontrola</b> na to upozorní; uložení ani publikování to nebrání.",
             "meta": {},
             "items": []
           },
@@ -152,6 +167,21 @@
             "items": []
           }
         ]
+      }
+    },
+    {
+      "id": "htext",
+      "type": "header",
+      "data": {
+        "text": "Vysvětlení v textu",
+        "level": 2
+      }
+    },
+    {
+      "id": "ptext",
+      "type": "paragraph",
+      "data": {
+        "text": "Je-li kvíz spojený s kapitolou, můžete u každé otázky v poli <b>Vysvětlení v textu</b> vybrat její podkapitolu. Kdo na otázku neodpoví správně, dostane u výsledku odkaz <i>Vysvětlení v textu</i> s jejím názvem, i když správné odpovědi nezveřejňujete. Volba je nepovinná a jde doplnit kdykoli, i pro už odevzdané pokusy. Přejmenování nebo přesun podkapitoly odkazu nevadí. Když vybraná podkapitola v kapitole přestane být (někdo ji smaže nebo kvíz spojíte s jinou kapitolou), editor to napíše u otázky i v <b>Kontrole</b>; publikovat jde dál, studenti jen odkaz na podkapitolu nedostanou. Bez kapitoly nebo bez podkapitol volba není."
       }
     },
     {

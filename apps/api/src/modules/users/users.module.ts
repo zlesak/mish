@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { KnownUsersInterceptor } from './known-users.interceptor';
 import { UsersPublicApi, UsersPublicApiImpl } from './public-api';
+import { UsersUseSource, UsersUseSourceImpl } from './use-source';
 import { UsersController } from './users.controller';
 import { USERS_CLOCK, UsersService, type Clock } from './users.service';
 import { VersionConflictInterceptor } from './version-conflict.interceptor';
@@ -19,7 +20,8 @@ import { VersionConflictInterceptor } from './version-conflict.interceptor';
     { provide: APP_INTERCEPTOR, useClass: KnownUsersInterceptor },
     { provide: APP_INTERCEPTOR, useClass: VersionConflictInterceptor },
     { provide: UsersPublicApi, useClass: UsersPublicApiImpl },
+    { provide: UsersUseSource, useClass: UsersUseSourceImpl },
   ],
-  exports: [UsersPublicApi],
+  exports: [UsersPublicApi, UsersUseSource],
 })
 export class UsersModule {}

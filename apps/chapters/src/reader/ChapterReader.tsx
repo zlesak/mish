@@ -45,6 +45,7 @@ import { useAreaMarks } from './useAreaMarks';
 // PV-13: "Kapitola už není dostupná" is part of this (lazy) reader chunk, not a chunk of its own: it is a few hundred
 // bytes, and every chunk costs the chapters remoteEntry a hash entry (~16 B gzip of the ~160 B left, PV-13.md).
 import Unavailable from './Unavailable';
+import { QuietSampleNote } from './QuietSampleNote';
 import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
@@ -61,6 +62,7 @@ const QuizAhead = lazy(() =>
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
 const ReachPanel = lazyRetry(() => import('./ReachPanel')); // AN-5, same audience
 const CollaboratorsPanel = lazyRetry(() => import('./CollaboratorsPanel')); // ADR 0010 R103, same audience
+const PublicSampleControl = lazyRetry(() => import('./PublicSampleControl')); // CH-078, the admin
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -582,6 +584,17 @@ function Reading({
         {actions}
       </div>
       <Whose chapter={chapter} viewer={viewer} />
+      {chapter.id && chapter.state === 'published' ? (
+        viewer.isAdmin ? (
+          <LazySection name={t('publicSample.part')}>
+            <PublicSampleControl chapter={chapter} isAdmin />
+          </LazySection>
+        ) : viewer.isTeacher ? (
+          <Suspense>
+            <QuietSampleNote chapterId={chapter.id} />
+          </Suspense>
+        ) : null
+      ) : null}
       {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
       {viewer.canManage(chapter) && chapter.id && chapter.state === 'published' ? (
         <NoReaderNote chapterId={chapter.id} />

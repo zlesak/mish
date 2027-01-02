@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { I18n } from '@mish/i18n';
 import type { QuizResult } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote, warmUp, testQueryClient } from '../render';
+import { currentLocation, loadI18n, remote, warmUp, testQueryClient } from '../render';
 import { fakeApi, json, problem, result } from '../player/fakeApi';
 
 const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -76,6 +76,18 @@ describe('result summary', () => {
       t('result.stepIncorrect', { n: 5 }),
       t('result.stepIncorrect', { n: 6 }),
     ]);
+  });
+
+  it('#1058: says that an attempt was handed in after the date, and only then', async () => {
+    const [before] = t('result.lateNote', { date: '|' }).split('|');
+    serve(result({ missedDueAt: '2026-11-20T12:00:00.000Z' }));
+    render(remote(i18n, PATH));
+    expect(await screen.findByText((text) => text.startsWith(before!) && text.includes('2026'))).toBeTruthy();
+    cleanup();
+    serve(result());
+    render(remote(i18n, PATH));
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText((text) => text.startsWith(before!))).toBeNull();
   });
 
   it('ASM-007: showing a result neither starts nor reads an attempt; 89.6 % reads "89 %" next to "good" (NIT-8)', async () => {
@@ -442,4 +454,38 @@ describe('#638: a result once said to be gone stays gone until a read succeeds',
       ).toBeTruthy();
     },
   );
+});
+
+describe('QZ-094: the place in the text', () => {
+  const placed = () => {
+    const body = result({ chapterId: 'c1', chapterName: 'Dolní končetina' });
+    const textPlace = { chapterId: 'c1', subchapterId: 's-1', subchapterName: 'Stehenní kost' };
+    return { ...body, items: body.items.map((item, i) => (i === 1 ? { ...item, textPlace } : item)) };
+  };
+
+  it('links the subchapter where the server names one, else the chapter', async () => {
+    serve(placed());
+    render(remote(i18n, PATH));
+    const article = await goToQuestion(2, 'Incorrect');
+    const link = within(article).getByRole('link', { name: t('result.textPlace', { name: 'Stehenní kost' }) });
+    expect(link.getAttribute('href')).toBe('/chapters/c1?subchapter=s-1');
+    expect(
+      within(article).queryByRole('link', { name: t('result.openChapter', { name: 'Dolní končetina' }) }),
+    ).toBeNull();
+    const other = await goToQuestion(4, 'Unanswered');
+    expect(
+      within(other).getByRole('link', { name: t('result.openChapter', { name: 'Dolní končetina' }) }),
+    ).toBeTruthy();
+  });
+
+  it('keeps the question in the address, so Back from the chapter returns to it', async () => {
+    serve(placed());
+    render(remote(i18n, PATH));
+    await goToQuestion(2, 'Incorrect');
+    expect(currentLocation()).toBe(`${PATH}?question=2`);
+    cleanup();
+    render(remote(i18n, `${PATH}?question=2`));
+    const article = await screen.findByRole('article');
+    expect(within(article).getByRole('link', { name: t('result.textPlace', { name: 'Stehenní kost' }) })).toBeTruthy();
+  });
 });

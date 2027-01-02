@@ -17,7 +17,7 @@
   "foreign": {
     "coOwners": "You cannot grant it",
     "outside": "Owners cannot grant it",
-    "help": "A course grant applies to the chapters its author owns or has shared. An administrator's applies to all.",
+    "help": "A course grant applies to the chapters that whoever added it owns or has shared. An administrator's applies to all.",
     "helpAdmin": "Your administrator grant applies to every chapter. Owners' grants apply only to chapters they own or have shared."
   },
   "list": {

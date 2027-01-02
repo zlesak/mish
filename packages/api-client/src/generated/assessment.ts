@@ -120,6 +120,11 @@ export type OpenTextAttemptQuestion = AttemptQuestionBase & {
   type: 'OPEN_TEXT';
   /** Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá. */
   placeholder?: string;
+  /**
+   * `true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní
+   * správný pravopis, plyne jen z `correctAnswer` výsledku.
+   */
+  requireDiacritics?: boolean;
 };
 
 export type MatchingAttemptQuestion = AttemptQuestionBase & {
@@ -394,7 +399,7 @@ export interface OpenTextAnswerKey {
   acceptableAnswers: string[];
   /**
    * Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.
-   * Chybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.
+   * Chybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.
    */
   exactMatch: boolean;
 }
@@ -435,6 +440,22 @@ export type CorrectAnswer =
   | TextureClickCorrectAnswer;
 
 /**
+ * „Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající
+ * smí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.
+ */
+export type QuizResultItemTextPlace = {
+  /** @pattern ^[A-Za-z0-9_-]{1,64}$ */
+  chapterId: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,64}$ */
+  subchapterId: string;
+  /**
+   * Současný název podkapitoly, prostý text.
+   * @minLength 1
+   */
+  subchapterName: string;
+};
+
+/**
  * Výsledek jedné otázky; páruje se podle `questionId`, nikdy podle znění (R45).
  */
 export interface QuizResultItem {
@@ -463,6 +484,11 @@ export interface QuizResultItem {
    * @minLength 1
    */
   answerAreaName?: string;
+  /**
+   * „Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající
+   * smí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.
+   */
+  textPlace?: QuizResultItemTextPlace;
   /**
    * Správná odpověď ze snímku klíče v pokusu v pojmech studenta (`CorrectAnswer`), **jen** když (pokus je
    * uzavřený – výsledek vždy je) a (kvíz má `showCorrectAnswers` zapnuté v okamžiku čtení, u smazaného kvízu
@@ -775,6 +801,12 @@ export type QuickQuizResult = EntityBase & {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez
+   * termínu. Pozdější změna termínu ho nemění.
+   * @nullable
+   */
+  missedDueAt?: string | null;
 };
 
 /**
@@ -784,6 +816,19 @@ export type QuizResult = QuickQuizResult & {
   /** Zda položky nesou `correctAnswer` (R47); UI podle toho vysvětlí, proč správné odpovědi chybí. */
   showsCorrectAnswers: boolean;
   items: QuizResultItem[];
+};
+
+/**
+ * Výsledek pokusu, který uzavřel někdo jiný než toto odevzdání (jiné okno, konec času).
+ */
+export type SubmittedResult = QuizResult & {
+  /**
+   * Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak
+   * (mezery okolo, pořadí zaškrtnutí) se neuvádí, jiná velikost písmen ano; opakované odevzdání najde své odpovědi
+   * ve výsledku, takže vrátí prázdné pole.
+   * @maxItems 100
+   */
+  notCounted: QuestionId[];
 };
 
 /**
@@ -833,6 +878,11 @@ export interface StudentAttemptResult {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Jako u `QuickQuizResult` (ASM-095).
+   * @nullable
+   */
+  missedDueAt?: string | null;
 }
 
 export interface QuizResultStudent {
@@ -881,6 +931,7 @@ export const QuizResultsOverviewQuestionsItemChangedItem = {
   OPTIONS: 'OPTIONS',
   MODEL: 'MODEL',
   CORRECT_ANSWER: 'CORRECT_ANSWER',
+  DIACRITICS: 'DIACRITICS',
 } as const;
 
 export type QuizResultsOverviewQuestionsItemOptionsItem = {
@@ -944,10 +995,12 @@ export type QuizResultsOverviewQuestionsItem = {
   changed?: QuizResultsOverviewQuestionsItemChangedItem[];
   /**
    * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
-   * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * i jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.
    * @maxLength 64
    */
   wordingId: string;
+  /** Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094). */
+  requireDiacritics?: boolean;
   /**
    * `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
    * současným zněním to naposledy viděné.
@@ -1066,6 +1119,11 @@ export interface QuizResultsOverview {
   attemptCount: number;
   /** @minimum 0 */
   studentCount: number;
+  /**
+   * Kolik z těchto výsledků bylo odevzdáno po termínu (ASM-095).
+   * @minimum 0
+   */
+  lateCount?: number;
   /**
    * Průměr procent; `null` bez výsledků.
    * @minimum 0
@@ -1461,6 +1519,7 @@ export const ProblemCode = {
   ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
   ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
   QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  QUIZ_PAST_DUE: 'QUIZ_PAST_DUE',
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
@@ -1541,7 +1600,7 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`, `/problems/quiz-past-due`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
    * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
@@ -1685,6 +1744,15 @@ export type QuickQuiz = EntityBase & {
    */
   passPercent?: number;
   /**
+   * Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** `true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje. */
+  closeAfterDue?: boolean;
+  /** Termín už podle hodin serveru uplynul (v okamžiku odpovědi). */
+  readonly pastDue?: boolean;
+  /**
    * Počet otázek.
    * @minimum 0
    */
@@ -1715,6 +1783,13 @@ export interface QuestionBase {
    * @maximum 100
    */
   points: number;
+  /**
+   * „Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu
+   * 1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani
+   * pokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId?: string;
 }
 
 /**
@@ -1745,6 +1820,11 @@ export type OpenTextQuestion = QuestionBase & {
    * @maxLength 500
    */
   placeholder?: string;
+  /**
+   * „Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen
+   * diakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.
+   */
+  requireDiacritics?: boolean;
 };
 
 /**
@@ -2006,6 +2086,14 @@ export interface QuizInput {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez
+   * hodnoty si upravovaný kvíz nechá svůj.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny. */
+  closeAfterDue?: boolean;
   /** @maxItems 100 */
   questions: QuestionWithKey[];
 }
@@ -2245,6 +2333,10 @@ export const getStartQuizAttemptUrl = () => {
  * (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
  * Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
  * (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+ * Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+ * rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+ * odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+ * "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -2312,6 +2404,10 @@ export type StartQuizAttemptMutationVariables = { data: AttemptStart };
  * (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
  * Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
  * (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+ * Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+ * rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+ * odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+ * "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -3095,7 +3191,8 @@ export const getSubmitQuizAttemptUrl = (attemptId: string) => {
  * a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
  * už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
- * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+ * uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+ * `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
  *
  * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
@@ -3108,8 +3205,8 @@ export const submitQuizAttempt = async (
   attemptId: string,
   attemptSubmit: AttemptSubmit,
   options?: Parameters<typeof apiFetch>[1],
-): Promise<QuizResult> => {
-  return apiFetch<QuizResult>(getSubmitQuizAttemptUrl(attemptId), {
+): Promise<SubmittedResult | QuizResult> => {
+  return apiFetch<SubmittedResult | QuizResult>(getSubmitQuizAttemptUrl(attemptId), {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
@@ -3165,7 +3262,8 @@ export type SubmitQuizAttemptMutationVariables = { attemptId: string; data: Atte
  * a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
  * už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
- * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+ * uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+ * `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
  *
  * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku

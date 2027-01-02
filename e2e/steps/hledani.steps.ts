@@ -2,9 +2,9 @@
 // text): each scenario makes alice's published chapter and draft through the API (lib/search.ts), waits for the
 // search projection, and deletes both afterwards; the personas use the real UI. Texts by "<namespace>:<key>" of the
 // cs catalogs (lib/texts.ts).
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
+import { axeOn } from '../lib/axe';
 import { apiAs } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
 import { settle } from '../lib/routes';
@@ -133,12 +133,8 @@ Then('ve výpisu vidí jen koncept', async ({ page, search }) => {
   await expect(rowNames(page)).toHaveText([draft.name]);
 });
 
-// Playwright's Firefox build crashed the page ("Page crashed") while axe-core ran on this feature (full-ci runs
-// 49317430428 and 49317109247, 14. 12. 2026), the same browser bug as FIX-firefox-crash (skupiny.steps.ts,
-// modely-verze.steps.ts). Chromium and WebKit keep the check; Firefox still runs the rest of the scenarios.
-Then('na výpisu kapitol není vážný problém přístupnosti', async ({ page, browserName, search }) => {
-  if (browserName === 'firefox') return;
+Then('na výpisu kapitol není vážný problém přístupnosti', async ({ page, search }) => {
   await expect(rowNames(page)).toHaveText([data(search).published.name]);
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });

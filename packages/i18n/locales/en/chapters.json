@@ -45,7 +45,7 @@
       "unknownOwner": "unknown user",
       "right": {
         "read": "read only, ask the owner to edit it or use it in a course",
-        "share": "you may add it to a course, ask the owner for changes",
+        "share": "you may add it to a course and join a quiz to it, ask the owner for changes",
         "edit": "you may edit it as a co-author"
       },
       "updated": "Updated:"
@@ -180,7 +180,11 @@
       "ahead": "{count, plural, one {A quiz follows this chapter.} other {# quizzes follow this chapter.}}",
       "running": "You have started this quiz.",
       "resume": "Continue the quiz",
-      "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another."
+      "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another.",
+      "due": "due {date}",
+      "pastDue": "was due {date}",
+      "closes": "closes {date}",
+      "closed": "closed {date}"
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {
@@ -191,8 +195,8 @@
     "creator": "Created by: {name}",
     "foreign": {
       "read": "{name} owns this chapter: you may only read it; ask the owner to edit it or to add it to your course.",
-      "share": "{name} owns this chapter: you may read it and add it to your courses, not edit it; ask the owner for changes.",
-      "edit": "{name} owns this chapter: as a co-author you may edit it and add it to your courses."
+      "share": "{name} owns this chapter: you may read it, add it to your courses and join your quizzes to it, not edit it; ask the owner for changes.",
+      "edit": "{name} owns this chapter: as a co-author you may edit it, add it to your courses and join your quizzes to it."
     },
     "parts": {
       "scene": "3D model",
@@ -895,6 +899,51 @@
       "stay": "Stay",
       "leave": "Leave",
       "close": "Close"
+    }
+  },
+  "sample": {
+    "title": "Sample chapter",
+    "loading": "Loading the sample",
+    "error": "The sample could not be loaded",
+    "home": "To the home page",
+    "note": {
+      "title": "Public sample",
+      "text": "You can read this chapter without signing in. Other chapters, models and quizzes need a sign-in. Nothing about what you read here is recorded."
+    }
+  },
+  "publicSample": {
+    "part": "Public sample",
+    "close": "Close",
+    "cancel": "Cancel",
+    "pending": "Saving…",
+    "is": {
+      "title": "Public sample",
+      "text": "Anyone can read this chapter without signing in, with its pictures and models. Changes are public as soon as they are saved."
+    },
+    "set": {
+      "button": "Make it the public sample",
+      "title": "Make “{name}” readable without signing in?",
+      "text": "Anyone on the internet will be able to read, without signing in:",
+      "chapter": "the name, description and text of the chapter",
+      "pictures": "{count, plural, =0 {no pictures (the chapter has none)} one {# picture from the text} other {# pictures from the text}}",
+      "models": "the 3D models and the files they are shown from (model and textures): {names}",
+      "names": "the names of models, textures and areas, and the authors, sources and licences given",
+      "later": "This also holds for later changes of the chapter and its models. Quizzes, other chapters and information about people are not made public.",
+      "replaces": "The current sample “{name}” stops being public.",
+      "rights": "I confirm that the rights to the text, pictures and models allow publishing them.",
+      "confirm": "Make public",
+      "done": "The chapter is the public sample"
+    },
+    "remove": {
+      "button": "Remove the public sample",
+      "title": "Remove the public sample “{name}”?",
+      "text": "From then on nobody opens it without signing in, and the link on the home page disappears.",
+      "done": "The public sample was removed"
+    },
+    "uncredited": {
+      "title": "An author or a licence is missing",
+      "model": "Model {name}",
+      "picture": "Picture “{name}”"
     }
   }
 }

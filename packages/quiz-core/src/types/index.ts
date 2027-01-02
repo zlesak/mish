@@ -23,6 +23,8 @@ interface QuestionBase {
   readonly questionId: string;
   readonly questionText: string;
   readonly points: number;
+  /** QZ-094: the subchapter of the quiz's chapter that explains it (its level-1 heading block id); absent = none. */
+  readonly subchapterId?: string;
 }
 
 export interface SingleChoiceQuestion extends QuestionBase {
@@ -39,6 +41,8 @@ export interface OpenTextQuestion extends QuestionBase {
   readonly type: 'OPEN_TEXT';
   /** The teacher's hint at the student's field (plain text, at most 500); absent without one. Not part of the key. */
   readonly placeholder?: string;
+  /** QZ-092: diacritics count; absent = off. Said to the student, so not part of the key. */
+  readonly requireDiacritics?: boolean;
   /** R40: `exactMatch` is required, it has no implicit meaning. */
   readonly key: { readonly acceptableAnswers: readonly string[]; readonly exactMatch: boolean };
 }
@@ -84,6 +88,10 @@ export interface Quiz {
   readonly showCorrectAnswers: boolean;
   /** Per cent of the points needed to pass, 1–100 (#1021); a quiz stored without it has `passPercentOf`'s 60. */
   readonly passPercent?: number;
+  /** QZ-093: the instant the quiz is to be done by (UTC, ISO 8601); absent or null = none. */
+  readonly dueAt?: string | null;
+  /** QZ-093: after `dueAt` no new attempt starts; absent = the date only informs. */
+  readonly closeAfterDue?: boolean;
   readonly questions: readonly Question[];
 }
 
@@ -109,6 +117,8 @@ export interface QuizInput {
   readonly maxAttempts?: number | null;
   readonly showCorrectAnswers?: boolean;
   readonly passPercent?: number;
+  readonly dueAt?: string | null;
+  readonly closeAfterDue?: boolean;
   readonly questions: readonly QuestionInput[];
 }
 

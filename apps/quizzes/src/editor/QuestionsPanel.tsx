@@ -9,6 +9,7 @@ import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import type { useEditorFocus } from './useEditorFocus';
 import type { LoadedModel } from './useModels';
 import type { useQuizDraft } from './useQuizDraft';
+import type { Subchapters } from './useSubchapters';
 import styles from './Editor.module.css';
 
 export interface QuestionsPanelProps {
@@ -29,6 +30,8 @@ export interface QuestionsPanelProps {
   shown: readonly EditorFinding[];
   messages: ReadonlyMap<string, string>;
   models: ReadonlyMap<string, LoadedModel>;
+  /** The subchapters of the quiz's chapter, for "Vysvětlení v textu". */
+  places: Subchapters;
   onChooseModel: (uid: string) => void;
 }
 
@@ -69,6 +72,7 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
       total={total}
       faulty={faulty.has(index)}
       messages={messages}
+      places={props.places}
       cardFindings={cardFindings(index)}
       model={question.type === 'TEXTURE_CLICK' ? models.get(question.modelId) : undefined}
       pickedName={question.type === 'TEXTURE_CLICK' ? pickedNames[question.modelId] : undefined}

@@ -52,6 +52,12 @@ export const listCoursesQueryNameMax = 200;
 export const listCoursesQuerySearchTextMax = 200;
 
 export const listCoursesQueryMineDefault = false;
+export const listCoursesQueryOwnerIdOneMax = 255;
+
+export const listCoursesQueryOwnerIdTwoItemMax = 255;
+
+export const listCoursesQueryOwnerIdTwoMax = 20;
+
 export const listCoursesQueryVisibleDefault = false;
 export const listCoursesQueryChapterIdMax = 64;
 
@@ -101,6 +107,15 @@ export const ListCoursesQueryParams = zod.object({
     .default(listCoursesQueryMineDefault)
     .describe(
       '`true` = jen kurzy, mezi jejichž vlastníky je přihlášený („Moje kurzy“ učitele). Student nevlastní nic,\ndostane prázdnou stránku.\n',
+    ),
+  ownerId: zod
+    .union([
+      zod.string().max(listCoursesQueryOwnerIdOneMax),
+      zod.array(zod.string().max(listCoursesQueryOwnerIdTwoItemMax)).max(listCoursesQueryOwnerIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků\nopakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).\n',
     ),
   visible: zod
     .boolean()
@@ -1688,6 +1703,18 @@ export const listGroupsQuerySizeMax = 100;
 
 export const listGroupsQueryNameMax = 200;
 
+export const listGroupsQueryOwnerIdOneMax = 255;
+
+export const listGroupsQueryOwnerIdTwoItemMax = 255;
+
+export const listGroupsQueryOwnerIdTwoMax = 20;
+
+export const listGroupsQueryMemberIdOneMax = 255;
+
+export const listGroupsQueryMemberIdTwoItemMax = 255;
+
+export const listGroupsQueryMemberIdTwoMax = 20;
+
 export const ListGroupsQueryParams = zod.object({
   page: zod
     .int()
@@ -1708,6 +1735,24 @@ export const ListGroupsQueryParams = zod.object({
       'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
     ),
   source: zod.enum(['manual', 'moodle']).optional().describe('Jen skupiny daného zdroje.'),
+  ownerId: zod
+    .union([
+      zod.string().max(listGroupsQueryOwnerIdOneMax),
+      zod.array(zod.string().max(listGroupsQueryOwnerIdTwoItemMax)).max(listGroupsQueryOwnerIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků\nopakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).\n',
+    ),
+  memberId: zod
+    .union([
+      zod.string().max(listGroupsQueryMemberIdOneMax),
+      zod.array(zod.string().max(listGroupsQueryMemberIdTwoItemMax)).max(listGroupsQueryMemberIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Jen skupiny, ve kterých je člověk s tímto `sub` členem (zlesak/mish#1061, stránka osoby). Více opakovaným\nparametrem (NEBO, nejvýš 20). Jen zužuje: učitel dostane nejvýš své skupiny.\n',
+    ),
 });
 
 export const listGroupsResponseOneTotalMin = 0;

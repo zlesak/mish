@@ -192,7 +192,11 @@
       "selections": "Výběry studentů"
     },
     "backToList": "Zpět na modely",
-    "areaGone": "Oblast „{area}“ tento model nemá. Model je otevřený bez vybrané oblasti."
+    "areaGone": "Oblast „{area}“ tento model nemá. Model je otevřený bez vybrané oblasti.",
+    "publicSample": {
+      "title": "Veřejná ukázka",
+      "text": "Tento model ukazuje kapitola „{name}“, kterou si kdokoli přečte bez přihlášení. Uložené změny modelu jsou veřejné hned."
+    }
   },
   "conflict": {
     "title": "Model se mezitím změnil",

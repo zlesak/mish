@@ -47,7 +47,9 @@
       "points": "Bodů:",
       "owner": "Vlastník:",
       "unknownOwner": "neznámý uživatel",
-      "updated": "Upraveno:"
+      "updated": "Upraveno:",
+      "due": "Termín",
+      "duePast": "{date} (uplynul)"
     },
     "pagination": {
       "label": "Stránkování kvízů",
@@ -193,8 +195,8 @@
       "repair": {
         "titlePublished": "Kvíz teď nejde spustit",
         "titleDraft": "Kvíz má nálezy, které brání publikování",
-        "textPublished": "Některá otázka odkazuje na model nebo oblast, která už není dostupná. Studenti kvíz nespustí, dokud ho neopravíte v editoru.",
-        "textDraft": "Některá otázka odkazuje na model nebo oblast, která už není dostupná. Před publikováním kvíz opravte v editoru.",
+        "textPublished": "Některá otázka používá model nebo oblast, které teď nejde použít. Studenti kvíz nespustí, dokud to nenapravíte.",
+        "textDraft": "Některá otázka používá model nebo oblast, které teď nejde použít. Napravte to před publikováním kvízu.",
         "item": "Otázka {number, number}: {problem}",
         "itemUnknown": "{problem}",
         "modelNotPublished": "model není publikovaný",
@@ -275,5 +277,12 @@
   },
   "trial": {
     "title": "Zkouška kvízu"
+  },
+  "due": {
+    "before": "Vyplňte do {date}.",
+    "beforeClosing": "Vyplňte do {date}. Po termínu už nový pokus nezahájíte.",
+    "after": "Termín byl {date}. Kvíz můžete vyplnit i teď, odevzdání bude označené „po termínu“.",
+    "afterClosing": "Kvíz se uzavřel {date}.",
+    "afterClosingRunning": "Termín byl {date}. Nový pokus už nejde zahájit, rozpracovaný můžete dokončit."
   }
 }

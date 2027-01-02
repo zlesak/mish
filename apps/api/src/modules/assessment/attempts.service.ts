@@ -19,7 +19,7 @@ import {
   type Result,
   withTransaction,
 } from '@mish/service-kit';
-import { isValidId, passPercentOf, type Answer } from '@mish/quiz-core';
+import { isValidId, passPercentOf, sameAnswer, type Answer } from '@mish/quiz-core';
 import {
   checkAnswer,
   createAttemptPlan,
@@ -47,7 +47,7 @@ import {
   type SavedAnswerDoc,
 } from './attempt';
 import { attemptedRecord, completionRecord, isLearner, type LearnerMark } from './learning';
-import type { QuizForAttempt } from './ports';
+import { QuizzesForAssessment, type QuizForAttempt } from './ports';
 import { acceptsWrites, ASSESSMENT_CLOCK, closesAt, deadlineOf, type Clock } from './time';
 
 /** Bound of the listMyAttempts read (one running attempt per quiz, so far below it in practice). */
@@ -69,6 +69,11 @@ export interface Closed {
   readonly result: ResultDocument;
   /** false = the attempt was closed already (a repeated or late submission gets the existing result, ASM-020). */
   readonly created: boolean;
+}
+
+/** `notCounted`: questions whose answer in the submission the result does not hold; absent when it took them all. */
+export interface Submitted extends Closed {
+  readonly notCounted?: readonly string[];
 }
 
 const answerInvalid = (errors: AppError['errors']): AppError => ({ code: 'ANSWER_INVALID', errors });
@@ -100,6 +105,7 @@ export class AttemptsService implements OnModuleInit {
     private readonly queue: JobQueue,
     private readonly worker: QueueWorker,
     private readonly users: UsersPublicApi,
+    private readonly quizzes: QuizzesForAssessment,
     // ADR 0008 R72: learning events go through the kit's publisher, which the global `analytics` module provides in
     // the app. Optional only so module tests that never look at analytics need not provide it; absent = no records.
     @Optional() private readonly learning?: LearningEventPublisher,
@@ -140,6 +146,13 @@ export class AttemptsService implements OnModuleInit {
       const running = await this.runningOf(principal.sub, quiz.quizId);
       if (running !== null) return ok({ attempt: running, created: false });
 
+      // QZ-093: a closing date refuses only a new attempt, by the server's clock.
+      const { dueAt = null, closeAfterDue } = quiz.quiz;
+      const due = dueAt === null ? null : new Date(dueAt);
+      if (due !== null && closeAfterDue === true && this.clock().getTime() > due.getTime()) {
+        return err({ code: 'QUIZ_PAST_DUE', params: { dueAt } });
+      }
+
       const used = await this.attempts().countDocuments({ userId: principal.sub, quizId: quiz.quizId });
       const max = quiz.quiz.maxAttempts;
       if (max !== null && used >= max) return err({ code: 'ATTEMPT_LIMIT_REACHED', params: { maxAttempts: max } });
@@ -164,6 +177,7 @@ export class AttemptsService implements OnModuleInit {
         showCorrectAnswers: quiz.quiz.showCorrectAnswers,
         passPercent: passPercentOf(quiz.quiz.passPercent),
         quizName: quiz.name,
+        dueAt: due,
         chapterId: quiz.chapterId,
         chapterName: quiz.chapterName,
         snapshot: snap.snapshot,
@@ -340,13 +354,15 @@ export class AttemptsService implements OnModuleInit {
 
   /**
    * submitQuizAttempt (ASM-013, ASM-018…021, ASM-041, ASM-057). An attempt that is closed already (or past the
-   * tolerance, closed here from its saved answers) returns its result and drops the new answers (200). Otherwise the
+   * tolerance, closed here from its saved answers) returns its result and drops the new answers (200), naming those the
+   * result does not hold (ASM-097): a repeated submission finds its own there. Otherwise the
    * final answers – each question at most once, each checked against the snapshot – override the saved ones regardless
    * of clientSeq, and the attempt is graded and closed in one transaction.
    */
-  async submit(loaded: AttemptDocument, body: AttemptSubmit): Promise<Result<Closed, AppError>> {
+  async submit(loaded: AttemptDocument, body: AttemptSubmit): Promise<Result<Submitted, AppError>> {
     const doc = await this.current(loaded);
-    if (doc.state !== 'in-progress') return ok({ result: await this.resultOf(doc), created: false });
+    if (doc.state !== 'in-progress')
+      return ok(this.dropped(doc, body, { result: await this.resultOf(doc), created: false }));
     const final = new Map<string, Answer>();
     const errors: NonNullable<AppError['errors']>[number][] = [];
     body.answers.forEach((a, i) => {
@@ -368,7 +384,18 @@ export class AttemptsService implements OnModuleInit {
     if (errors.length > 0) return err(answerInvalid(errors));
     const closed = await this.closeAttempt(doc._id, { mode: 'submit', final });
     if (closed === null) throw new Error('submission found no attempt');
-    return ok(closed);
+    return ok(closed.created && closed.result.completion === 'submitted' ? closed : this.dropped(doc, body, closed));
+  }
+
+  /** The attempt closed without this submission: which of its answers the result does not hold. */
+  private dropped(doc: AttemptDocument, body: AttemptSubmit, closed: Closed): Submitted {
+    const held = new Map(closed.result.items.map((i) => [i.questionId, i.answer]));
+    const notCounted = body.answers.flatMap(({ questionId, answer }) => {
+      if (!held.has(questionId)) return [];
+      const check = checkAnswer(doc.snapshot, doc.plan, questionId, answer);
+      return check.ok && sameAnswer(check.answer, held.get(questionId)) ? [] : [questionId];
+    });
+    return { ...closed, notCounted: [...new Set(notCounted)] };
   }
 
   async resultOf(doc: AttemptDocument): Promise<ResultDocument> {
@@ -414,12 +441,13 @@ export class AttemptsService implements OnModuleInit {
     opts: { readonly client?: MongoClient; readonly fence?: (session: ClientSession) => Promise<void> } = {},
   ): Promise<Closed | null> {
     const client = opts.client ?? this.mongo;
-    const pre = await this.attempts(client).findOne({ _id: attemptId }, { projection: { userId: 1 } });
+    const pre = await this.attempts(client).findOne({ _id: attemptId }, { projection: { userId: 1, quizId: 1 } });
     if (pre === null) return null;
     // Outside the transaction: the display name stored with the result, which sorts results by student (#91) and is shown
     // when the user cannot be looked up; never a reason to fail a close.
     // eslint-disable-next-line mish/no-dropped-rejection -- closed without a name, see above
     const userName = await this.users.displayName(pre.userId).catch(() => null);
+    const quizDue = await this.quizzes.dueDate(pre.quizId);
     return withTransaction(client, async (session): Promise<Closed | null> => {
       const doc: (AttemptDocument & LearnerMark) | null = await this.attempts(client).findOne(
         { _id: attemptId },
@@ -449,6 +477,9 @@ export class AttemptsService implements OnModuleInit {
           : [],
       );
       const graded = grade(doc.snapshot, doc.plan, given);
+      // ASM-095: by the date set now; an attempt the time limit ended was handed in when its time ran out.
+      const dueAt = quizDue === undefined ? (doc.dueAt ?? null) : quizDue;
+      const handedAt = doc.deadline !== null && doc.deadline < now ? doc.deadline : now;
       const result: ResultDocument = {
         _id: randomUUID(),
         quizId: doc.quizId,
@@ -469,6 +500,7 @@ export class AttemptsService implements OnModuleInit {
         passPercent: passPercentOf(doc.passPercent),
         items: [...graded.items],
         created: now,
+        missedDueAt: dueAt !== null && handedAt > dueAt ? dueAt : null,
         // #383: the start's AN-012 decision, the same one that sends (or not) its learning records.
         learner: doc.learner === true,
       };

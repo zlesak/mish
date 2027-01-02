@@ -25,12 +25,16 @@ export function findingText(t: TFunction<'quiz-editor'>, finding: Pick<EditorFin
       return t('quiz-editor:findings.QUIZ_MAX_ATTEMPTS_INVALID', p);
     case 'QUIZ_PASS_PERCENT_INVALID':
       return t('quiz-editor:findings.QUIZ_PASS_PERCENT_INVALID', p);
+    case 'QUIZ_DUE_INVALID':
+      return t('quiz-editor:findings.QUIZ_DUE_INVALID', p);
     case 'QUIZ_SETTING_INVALID':
       return t('quiz-editor:findings.QUIZ_SETTING_INVALID', p);
     case 'QUIZ_CHAPTER_INVALID':
       return t('quiz-editor:findings.QUIZ_CHAPTER_INVALID', p);
     case 'CHAPTER_NOT_FOUND':
       return t('quiz-editor:findings.CHAPTER_NOT_FOUND', p);
+    case 'CHAPTER_NOT_SHARED':
+      return t('quiz-editor:findings.CHAPTER_NOT_SHARED', p);
     case 'QUIZ_NO_QUESTIONS':
       return t('quiz-editor:findings.QUIZ_NO_QUESTIONS', p);
     case 'QUIZ_TOO_MANY_QUESTIONS':
@@ -146,9 +150,11 @@ export const FINDING_CODES: readonly string[] = [
   'QUIZ_TIME_LIMIT_INVALID',
   'QUIZ_MAX_ATTEMPTS_INVALID',
   'QUIZ_PASS_PERCENT_INVALID',
+  'QUIZ_DUE_INVALID',
   'QUIZ_SETTING_INVALID',
   'QUIZ_CHAPTER_INVALID',
   'CHAPTER_NOT_FOUND',
+  'CHAPTER_NOT_SHARED',
   'QUIZ_NO_QUESTIONS',
   'QUIZ_TOO_MANY_QUESTIONS',
   'QUESTION_INVALID',

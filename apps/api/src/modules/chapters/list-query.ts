@@ -2,6 +2,7 @@ import type { Filter } from 'mongodb';
 import { normalizeSearchText } from '@mish/content';
 import { dateRange } from '../../shared/list-query';
 import { literalRegex } from '../../shared/query-text';
+import { ownOrSharedFilter } from './access';
 import { type ChapterDocument, type ListQuery } from './chapter';
 
 /** What the filter of listChapters takes besides the query string: what the service found out for this request. */
@@ -19,8 +20,7 @@ export interface ChapterFilterFacts {
 export function chapterFilter(query: ListQuery, facts: ChapterFilterFacts): Filter<ChapterDocument> {
   const and: Filter<ChapterDocument>[] = [facts.access];
   // SRC-026 (R101): the course editor's picker – the caller's own chapters and the ones shared with her.
-  if (facts.sharedWith !== undefined)
-    and.push({ $or: [{ ownerId: facts.sharedWith }, { 'collaborators.userId': facts.sharedWith }] });
+  if (facts.sharedWith !== undefined) and.push(ownOrSharedFilter(facts.sharedWith));
   and.push(...textConditions(query, facts.textIds), ...fieldConditions(query, facts.namedModelIds));
   return and.length === 1 ? and[0]! : { $and: and };
 }

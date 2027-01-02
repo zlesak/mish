@@ -108,6 +108,19 @@ describe('a result that teaches (#1000)', () => {
     expect(within(item).queryByText(t('result.onlyDiacritics')) !== null).toBe(said);
   });
 
+  it.each([
+    ['shown answers: the right spelling', true],
+    ['hidden answers: nothing', false],
+  ])('an accepted answer without diacritics, %s', async (_, key) => {
+    const body = openAnswer('panev', 'pánev', key);
+    serve({ ...body, items: body.items.map((i) => (i.questionId === 'q3' ? { ...i, outcome: 'correct' } : i)) });
+    render(remote(i18n, PATH));
+    const item = await open(3, 'Correct');
+    expect(within(item).queryByText(t('result.spelling', { spelling: 'pánev' })) !== null).toBe(key);
+    expect(within(item).queryByText(t('result.onlyDiacritics'))).toBeNull();
+    expect(item.textContent.includes('pánev')).toBe(key);
+  });
+
   it('the summary says the limit to pass and, to the student, what the teacher sees', async () => {
     serve(result());
     render(remote(i18n, PATH));

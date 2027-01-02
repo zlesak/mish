@@ -10,6 +10,7 @@ import { ModelPicture } from '@mish/remote-kit/model-picture';
 import { PartFailed } from '../errors/PartFailed';
 import { StudyBlock, useMyStudy } from '../profile/MyStudy';
 import { WithTexts } from '../texts';
+import { AttentionBlock, attentionData, useAttentionPlace } from './Attention';
 import { Block, BlockGrid, blockState, ButtonLink, Item, useHold } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useStudentData } from './data';
@@ -126,11 +127,19 @@ function AttemptItem({ attempt, askedAt }: { attempt: MyAttempt; askedAt: number
 
 function QuizItem({ quiz }: { quiz: QuickQuiz }) {
   const { t } = useTranslation('dashboard');
+  const format = useFormat();
   const name = quiz.name ?? '';
   const meta = [
     quiz.chapterName ? t('todo.chapter', { name: quiz.chapterName }) : null,
     t('todo.meta', { questions: quiz.questionCount }),
     quiz.timeLimit > 0 ? t('todo.metaTime', { minutes: quiz.timeLimit }) : t('todo.noLimit'),
+    quiz.dueAt
+      ? quiz.pastDue
+        ? t('todo.pastDue', { date: format.dateTime(quiz.dueAt) })
+        : quiz.closeAfterDue
+          ? t('todo.closes', { date: format.dateTime(quiz.dueAt) })
+          : t('todo.due', { date: format.dateTime(quiz.dueAt) })
+      : null,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -173,9 +182,11 @@ function StudyWaiting() {
 
 /**
  * The student's overview (NAV-005, R55): five calls, four blocks, each with its own state – and a sixth call for "Moje
- * studium" (AN-6) and a seventh for "Moje kurzy" (PV-4), for a student only (an admin has no learning records, AN-012,
- * reads every course, and keeps five calls). An admin sees "Pokračovat ve čtení" and "Kvízy k vyplnění" only with
- * something of their own started there (NAV-005).
+ * studium" (AN-6) and a seventh for "Moje kurzy" (PV-4).
+ *
+ * An admin who does not teach (NAV-033) has "Vyžaduje pozornost" over everyone's content (first when it reports,
+ * placed like the teacher's), "Pokračovat ve čtení" and "Kvízy k vyplnění" only with something of their own started there (the latter with the running attempts
+ * only), no "Poslední výsledky" (that listing holds everyone's), and the news.
  */
 export function StudentDashboard() {
   const { t } = useTranslation('dashboard');
@@ -194,11 +205,16 @@ export function StudentDashboard() {
 
   // NAV-010: the page holds the newest `quizzesScan` published quizzes; when the listing has more (`total`), the ones
   // past it are unknown here, so the block never says "nothing left" then – it sends the student to the list.
-  const todo = blockState([q.attempts, q.quizzes, q.results], () => {
+  const todo = blockState(learner ? [q.attempts, q.quizzes, q.results] : [q.attempts], () => {
     const running = q.attempts.data ?? [];
+    // An admin has nothing "to take": only what they have started themselves.
+    if (!learner) return { running, open: [], loaded: 0, total: 0, complete: true };
     const taken = new Set([...(q.results.data?.elements ?? []).map((r) => r.quizId), ...running.map((a) => a.quizId)]);
     const loaded = q.quizzes.data?.elements ?? [];
-    const open = loaded.filter((quiz) => quiz.id !== undefined && !taken.has(quiz.id));
+    // QZ-093: one closed by its date cannot be started any more.
+    const open = loaded.filter(
+      (quiz) => quiz.id !== undefined && !taken.has(quiz.id) && !(quiz.pastDue && quiz.closeAfterDue),
+    );
     const total = q.quizzes.data?.total ?? loaded.length;
     return {
       running,
@@ -232,14 +248,19 @@ export function StudentDashboard() {
       .slice(0, limits.shown),
   );
 
-  // Everything but the news, which come last (NAV-016). An admin has neither courses nor "Moje studium".
+  const attention = blockState([q.issues, q.chapterIssues], () => attentionData(q.issues.data, q.chapterIssues.data));
+
+  // Everything but the news, which come last (NAV-016). An admin has "Vyžaduje pozornost" instead of results, courses
+  // and "Moje studium".
   const above = [
     reading,
     todo,
-    latest,
-    ...(learner ? [blockState([q.courses], () => null), blockState([myStudy], () => null)] : []),
+    ...(learner ? [latest, blockState([q.courses], () => null), blockState([myStudy], () => null)] : [attention]),
   ];
   const holding = useHold(above);
+  // The admin's "Vyžaduje pozornost" stands as the teacher's does (NAV-016); a student's is never drawn.
+  const placed = useAttentionPlace(attention, holding);
+  const attentionBlock = learner ? null : <AttentionBlock attention={placed} admin />;
 
   // An admin's two student blocks: not there while nothing of theirs is started (a failed one is shown, R55). Where they
   // stand is chosen once, when the blocks are shown: one that answers later goes to the end, so nothing moves.
@@ -284,7 +305,7 @@ export function StudentDashboard() {
       state={todo}
       // "Hotovo" only for a complete listing (NAV-010); otherwise the rest is in the list.
       isEmpty={(d) => d.running.length + d.open.length === 0 && d.complete}
-      empty={<p>{t('todo.empty')}</p>}
+      empty={<p>{learner ? t('todo.empty') : t('todo.emptyRunning')}</p>}
     >
       {(d) => (
         <>
@@ -300,9 +321,11 @@ export function StudentDashboard() {
               ))}
             </ul>
           )}
-          <a className={styles.more} href={links.quizzes}>
-            {t('todo.all', { count: d.total })}
-          </a>
+          {learner ? (
+            <a className={styles.more} href={links.quizzes}>
+              {t('todo.all', { count: d.total })}
+            </a>
+          ) : null}
         </>
       )}
     </Block>
@@ -310,47 +333,51 @@ export function StudentDashboard() {
 
   return (
     <BlockGrid holding={holding} blocks={[...above, news]}>
+      {placed.place === 'first' ? attentionBlock : null}
       {readingFirst ? readingBlock : null}
       {learner ? <CoursesBlock query={q.courses} teacher={false} /> : null}
       {todoFirst ? todoBlock : null}
+      {placed.place === 'first' ? null : attentionBlock}
 
-      <Block
-        title={t('results.title')}
-        state={latest}
-        isEmpty={(items) => items.length === 0}
-        empty={<p>{t('results.empty')}</p>}
-      >
-        {(items) => (
-          <>
-            <ul className={styles.list}>
-              {items.map((r) => {
-                const name = t('results.label', {
-                  name: r.name ?? '',
-                  percentage: format.percentage(r.percentage, { score: { passPercent: r.passPercent ?? 60 } }),
-                });
-                return (
-                  <Item
-                    key={r.id}
-                    name={name}
-                    meta={r.created ? format.date(r.created) : undefined}
-                    action={
-                      <ButtonLink
-                        href={links.result(r.id ?? '')}
-                        label={t('linkLabel', { action: t('results.detail'), name })}
-                      >
-                        {t('results.detail')}
-                      </ButtonLink>
-                    }
-                  />
-                );
-              })}
-            </ul>
-            <a className={styles.more} href={links.myResults}>
-              {t('results.all')}
-            </a>
-          </>
-        )}
-      </Block>
+      {learner ? (
+        <Block
+          title={t('results.title')}
+          state={latest}
+          isEmpty={(items) => items.length === 0}
+          empty={<p>{t('results.empty')}</p>}
+        >
+          {(items) => (
+            <>
+              <ul className={styles.list}>
+                {items.map((r) => {
+                  const name = t('results.label', {
+                    name: r.name ?? '',
+                    percentage: format.percentage(r.percentage, { score: { passPercent: r.passPercent ?? 60 } }),
+                  });
+                  return (
+                    <Item
+                      key={r.id}
+                      name={name}
+                      meta={r.created ? format.date(r.created) : undefined}
+                      action={
+                        <ButtonLink
+                          href={links.result(r.id ?? '')}
+                          label={t('linkLabel', { action: t('results.detail'), name })}
+                        >
+                          {t('results.detail')}
+                        </ButtonLink>
+                      }
+                    />
+                  );
+                })}
+              </ul>
+              <a className={styles.more} href={links.myResults}>
+                {t('results.all')}
+              </a>
+            </>
+          )}
+        </Block>
+      ) : null}
 
       {learner ? (
         <Suspense fallback={<StudyWaiting />}>

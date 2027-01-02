@@ -12,6 +12,7 @@ import {
   type QuestionInput,
   type QuestionType,
 } from '@mish/quiz-core';
+import { instantToLocal, localToInstant } from '@mish/i18n';
 import type { QuestionWithKey, QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 
 /** An option, an ordering item, a matching side or an accepted answer; `id` is the `itemId` (a temporary one when new). */
@@ -38,13 +39,15 @@ interface QuestionBase {
   text: string;
   /** What is typed in the field; parsed in `toInput`. */
   points: string;
+  /** QZ-094: the subchapter of the chapter that explains the question; absent = none. */
+  subchapterId?: string;
 }
 
 export type DraftQuestion = QuestionBase &
   (
     | { type: 'SINGLE_CHOICE'; options: DraftItem[]; correct: string | null }
     | { type: 'MULTIPLE_CHOICE'; options: DraftItem[]; correct: string[] }
-    | { type: 'OPEN_TEXT'; placeholder: string; answers: DraftItem[]; exactMatch: boolean }
+    | { type: 'OPEN_TEXT'; placeholder: string; answers: DraftItem[]; exactMatch: boolean; requireDiacritics?: boolean }
     | {
         type: 'MATCHING';
         pairs: DraftPair[];
@@ -66,7 +69,32 @@ export interface Draft {
   showCorrectAnswers: boolean;
   /** Per cent as typed, 1–100. */
   passPercent: string;
+  /** QZ-093: whether the quiz has a date; the day and time are what the fields hold, in the browser's zone. */
+  due: boolean;
+  dueDay: string;
+  dueTime: string;
+  closeAfterDue: boolean;
   questions: DraftQuestion[];
+}
+
+/** The time a newly ticked date starts with: the end of the chosen day. */
+export const DUE_TIME_DEFAULT = '23:59';
+
+const NO_DUE = { due: false, dueDay: '', dueTime: DUE_TIME_DEFAULT, closeAfterDue: false } as const;
+
+function dueFields(quiz: Pick<QuizWithAnswers, 'dueAt' | 'closeAfterDue'>) {
+  if (!quiz.dueAt) return NO_DUE;
+  const { day, time } = instantToLocal(quiz.dueAt);
+  return { due: true, dueDay: day, dueTime: time, closeAfterDue: quiz.closeAfterDue === true };
+}
+
+/** The instant the fields say; '' while they do not say one, which the check reports (QUIZ_DUE_INVALID). */
+export function dueInstant(day: string, time: string): string {
+  try {
+    return localToInstant(day, time).toISOString();
+  } catch {
+    return '';
+  }
 }
 
 /** A random id; the server replaces every item id it did not store itself (R41), so these never reach other users. */
@@ -94,6 +122,7 @@ function fromCore(q: QuestionInput): DraftQuestion {
         placeholder: '',
         answers: [item()],
         exactMatch: q.key?.exactMatch === true,
+        requireDiacritics: false,
       };
     case 'MATCHING':
       return {
@@ -122,6 +151,7 @@ export function emptyDraft(): Draft {
     maxAttempts: '',
     showCorrectAnswers: false,
     passPercent: String(PASS_PERCENT_DEFAULT),
+    ...NO_DUE,
     questions: [createQuestion('SINGLE_CHOICE')],
   };
 }
@@ -152,6 +182,7 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
     // A draft stored without an answer gets a row to type into, as a new question has.
     answers: q.key.acceptableAnswers.length ? q.key.acceptableAnswers.map((text) => ({ id: newId(), text })) : [item()],
     exactMatch: q.key.exactMatch,
+    requireDiacritics: q.requireDiacritics === true,
   }),
   MATCHING: (q, base) => {
     const right = new Map(q.rightItems.map((r) => [r.itemId, r]));
@@ -187,7 +218,12 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
 };
 
 function fromStored(q: QuestionWithKey): DraftQuestion {
-  const base = { uid: q.questionId ?? newId(), text: q.questionText, points: String(q.points) };
+  const base = {
+    uid: q.questionId ?? newId(),
+    text: q.questionText,
+    points: String(q.points),
+    ...(q.subchapterId ? { subchapterId: q.subchapterId } : {}),
+  };
   // The row of `q.type` takes exactly this `q`; the compiler cannot follow that through the lookup.
   const convert = FROM_STORED[q.type] as (q: QuestionWithKey, base: QuestionBase) => DraftQuestion;
   return convert(q, base);
@@ -203,6 +239,7 @@ export function fromQuiz(quiz: QuizWithAnswers): Draft {
     maxAttempts: quiz.maxAttempts == null ? '' : String(quiz.maxAttempts),
     showCorrectAnswers: quiz.showCorrectAnswers,
     passPercent: String(passPercentOf(quiz.passPercent)),
+    ...dueFields(quiz),
     questions: quiz.questions.map(fromStored),
   };
 }
@@ -226,13 +263,15 @@ export function toInput(draft: Draft): QuizInput {
     showCorrectAnswers: draft.showCorrectAnswers,
     // A copy kept in the browser before the field existed has none.
     passPercent: whole(draft.passPercent ?? String(PASS_PERCENT_DEFAULT)),
+    dueAt: draft.due ? dueInstant(draft.dueDay, draft.dueTime) : null,
+    closeAfterDue: draft.due === true && draft.closeAfterDue,
     questions: draft.questions.map(questionInput),
   };
 }
 
 const wire = (i: DraftItem) => ({ itemId: i.id, text: i.text });
 
-type WireBase = Pick<QuestionWithKey, 'questionId' | 'questionText' | 'points'>;
+type WireBase = Pick<QuestionWithKey, 'questionId' | 'questionText' | 'points' | 'subchapterId'>;
 
 /** A question of each type of the form → the API's. */
 const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) => Stored<T> } = {
@@ -256,6 +295,8 @@ const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) =
     ...base,
     type: q.type,
     ...(q.placeholder.trim() === '' ? {} : { placeholder: q.placeholder }),
+    // A copy kept in the browser before the choice existed has none: off.
+    ...(q.requireDiacritics ? { requireDiacritics: true } : {}),
     key: { type: 'OPEN_TEXT', acceptableAnswers: q.answers.map((a) => a.text), exactMatch: q.exactMatch },
   }),
   MATCHING: (q, base) => ({
@@ -281,7 +322,12 @@ const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) =
 };
 
 function questionInput(q: DraftQuestion): QuestionWithKey {
-  const base = { questionId: q.uid, questionText: q.text, points: whole(q.points) };
+  const base = {
+    questionId: q.uid,
+    questionText: q.text,
+    points: whole(q.points),
+    ...(q.subchapterId ? { subchapterId: q.subchapterId } : {}),
+  };
   const convert = TO_WIRE[q.type] as (q: DraftQuestion, base: WireBase) => QuestionWithKey;
   return convert(q, base);
 }

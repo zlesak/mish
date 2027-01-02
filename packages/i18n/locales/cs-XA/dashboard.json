@@ -33,7 +33,11 @@
     "finish": "⟦Ďóókóňčííť⟧",
     "open": "⟦ÓÓťěvřííť⟧",
     "all": "⟦Žóóbřážííť všěčhňýý kvížýý ({count})⟧",
-    "more": "⟦Měěží {count,plural,one{# ňěějňóvěějším kvíížěm} few{# ňěějňóvěějšímíí kvížýý} other{# ňěějňóvěějšímíí kvížýý}} ňěěmáťěě ňíč k výýplňěňíí. Ďálšíí kvížýý ňájďěěťě věě výpííšů.⟧"
+    "more": "⟦Měěží {count,plural,one{# ňěějňóvěějším kvíížěm} few{# ňěějňóvěějšímíí kvížýý} other{# ňěějňóvěějšímíí kvížýý}} ňěěmáťěě ňíč k výýplňěňíí. Ďálšíí kvížýý ňájďěěťě věě výpííšů.⟧",
+    "emptyRunning": "⟦Ňěěmáťěě žáďňýý řóžěěpšáňýý kvíž.⟧",
+    "due": "⟦ťěěřmíň {date}⟧",
+    "pastDue": "⟦ťěěřmíň ůůplýňůůl {date}⟧",
+    "closes": "⟦žáávířáá šě {date}⟧"
   },
   "results": {
     "title": "⟦Póóšlěďňíí výšlěěďký⟧",
@@ -89,7 +93,8 @@
     "chapterHint": "⟦ÓÓďkáž v ťěěxťů ňěěbó hláávňí óóblášť věěďě ňáá óbláášť móďěělů, kťěěřá ůůž ňěěěxíšťůůjě.⟧",
     "total": "⟦Čěělkěm k óópřávěě: {count}⟧",
     "allQuizzes": "⟦Žóóbřážííť všěčhňýý kvížýý ({count})⟧",
-    "allChapters": "⟦Žóóbřážííť všěčhňýý kápííťólýý ({count})⟧"
+    "allChapters": "⟦Žóóbřážííť všěčhňýý kápííťólýý ({count})⟧",
+    "emptyAll": "⟦Žááďňá káápíťóólá ááňí kvííž ňěpóóťřěbůůjě óópřávůů.⟧"
   },
   "linkLabel": "⟦{action}: {name}⟧",
   "courses": {
@@ -107,5 +112,17 @@
   },
   "study": {
     "title": "⟦Móójě šťůůďíůům⟧"
+  },
+  "useSummary": "⟦Šóóůhřň ůůžívááňí⟧",
+  "findPerson": "⟦Ňáájíť óóšóbůů⟧",
+  "admin": {
+    "title": "⟦Špřáává⟧",
+    "open": "⟦ÓÓťěvřííť⟧",
+    "findPersonHint": "⟦Čóó člóvěěk vlášťňíí, vě kťěěřýčh jěě škůpííňáčh áá kďý býýl ňápóóšlěďýý v MÍŠH.⟧",
+    "leaving": "⟦ÓÓďčhóď ůůčíťěělě⟧",
+    "leavingHint": "⟦Ňáávóď: čóó přěďááť á kóómů, ňěěž ůčííťěl óóďějďěě.⟧",
+    "useSummaryHint": "⟦ÁÁňóňýýmňí póóčťý žáá póšlěěďňíčh 12 měěšíčůů.⟧",
+    "groupsHint": "⟦Všěěčhňý škůůpíňýý šťůďěěňťů, jěějíčh člěěňóvéé á vláášťňíčíí.⟧",
+    "content": "⟦Věěškěřýý óbšááh:⟧"
   }
 }

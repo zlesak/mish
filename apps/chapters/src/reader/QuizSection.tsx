@@ -1,6 +1,6 @@
 import { useListMyAttempts, useListQuizResults } from '@mish/api-client/assessment';
 import { useListQuizzes } from '@mish/api-client/quizzes';
-import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
+import { useFormat, usePartialNote, useTranslation, type TFunction } from '@mish/i18n';
 import { useRef, useState } from 'react';
 import { Button } from '@mish/ui/button';
 import { useRetryFocus } from '@mish/ui/notification';
@@ -121,6 +121,12 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   {quiz.timeLimit > 0
                     ? t('reader.quizzes.limit', { minutes: quiz.timeLimit })
                     : t('reader.quizzes.noLimit')}
+                  {quiz.dueAt ? (
+                    <>
+                      {' · '}
+                      {dueText(t, quiz, format.dateTime(quiz.dueAt))}
+                    </>
+                  ) : null}
                 </span>
               </div>
               {!read ? (
@@ -169,6 +175,13 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
       {student ? <p className={styles.meta}>{t('reader.quizzes.teacherSees')}</p> : null}
     </section>
   );
+}
+
+/** The date of a quiz in the line about it; one that closes the quiz says so (QZ-093). */
+function dueText(t: TFunction, quiz: { pastDue?: boolean; closeAfterDue?: boolean }, date: string) {
+  if (quiz.closeAfterDue)
+    return quiz.pastDue ? t('reader.quizzes.closed', { date }) : t('reader.quizzes.closes', { date });
+  return quiz.pastDue ? t('reader.quizzes.pastDue', { date }) : t('reader.quizzes.due', { date });
 }
 
 /**

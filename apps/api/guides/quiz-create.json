@@ -61,7 +61,7 @@
         },
         "items": [
           {
-            "content": "Vlevo je <b>Osnova</b> s položkou <b>Název a nastavení</b> a s otázkami (na úzkém displeji ji otevřete tlačítkem nad obsahem). V části <b>Název a nastavení</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
+            "content": "Vlevo je <b>Osnova</b> s položkou <b>Název a nastavení</b> a s otázkami (na úzkém displeji ji otevřete tlačítkem nad obsahem). V části <b>Název a nastavení</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text). Nepovinný <b>termín</b> popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
             "meta": {},
             "items": []
           },
@@ -71,7 +71,7 @@
             "items": []
           },
           {
-            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, vlastník a datum poslední úpravy. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
+            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, vlastník a datum poslední úpravy. Nabízejí se jen vaše kapitoly a ty, které vám jejich vlastník dal upravovat nebo sdílet (správci všechny). Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
             "meta": {},
             "items": []
           },

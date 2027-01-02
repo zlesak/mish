@@ -18,7 +18,7 @@ const accepted = (list: readonly string[] | undefined, exact: boolean) =>
   sorted([...new Set((list ?? []).map((s) => foldAnswer(s, exact)))]);
 
 /** What a wording is made of, in the order a difference is said. */
-const PARTS = ['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER'] as const;
+const PARTS = ['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER', 'DIACRITICS'] as const;
 export type WordingPart = (typeof PARTS)[number];
 
 export interface Wording {
@@ -28,7 +28,13 @@ export interface Wording {
 
 function wording(
   q: { readonly type: string; readonly questionText: string },
-  of: { hint?: string | undefined; options?: unknown; model?: unknown; answer: unknown },
+  of: {
+    hint?: string | undefined;
+    options?: unknown;
+    model?: unknown;
+    answer: unknown;
+    diacritics?: boolean | undefined;
+  },
 ): Wording {
   const parts = {
     TYPE: q.type,
@@ -37,9 +43,10 @@ function wording(
     OPTIONS: JSON.stringify(of.options ?? null),
     MODEL: JSON.stringify(of.model ?? null),
     CORRECT_ANSWER: JSON.stringify(of.answer ?? null),
+    DIACRITICS: of.diacritics === true ? 'required' : '',
   };
   const id = createHash('sha256')
-    .update(JSON.stringify(PARTS.map((p) => parts[p])))
+    .update(JSON.stringify(PARTS.filter((p) => p !== 'DIACRITICS' || parts[p] !== '').map((p) => parts[p])))
     .digest('base64url')
     .slice(0, 16);
   return { id, parts };
@@ -70,7 +77,11 @@ export function wordingOfResult(item: {
     case 'OPEN_TEXT': {
       const k = key.type === 'OPEN_TEXT' ? key : undefined;
       const exact = k?.exactMatch === true;
-      return wording(q, { hint: q.placeholder, answer: [exact, accepted(k?.acceptableAnswers, exact)] });
+      return wording(q, {
+        hint: q.placeholder,
+        answer: [exact, accepted(k?.acceptableAnswers, exact)],
+        diacritics: q.requireDiacritics,
+      });
     }
     case 'ORDERING':
       return wording(q, { options: byId(q.items), answer: key.type === 'ORDERING' ? key.order : [] });
@@ -97,7 +108,11 @@ export function wordingOfQuestion(q: Question): Wording {
       return wording(q, { options: inOrder(q.options), answer: sorted(q.key?.correctItemIds) });
     case 'OPEN_TEXT': {
       const exact = q.key?.exactMatch === true;
-      return wording(q, { hint: q.placeholder, answer: [exact, accepted(q.key?.acceptableAnswers, exact)] });
+      return wording(q, {
+        hint: q.placeholder,
+        answer: [exact, accepted(q.key?.acceptableAnswers, exact)],
+        diacritics: q.requireDiacritics,
+      });
     }
     case 'ORDERING':
       return wording(q, { options: byId(q.items), answer: q.key?.correctOrder ?? [] });

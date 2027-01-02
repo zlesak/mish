@@ -33,7 +33,11 @@
     "finish": "Finish",
     "open": "Open",
     "all": "Show all quizzes ({count})",
-    "more": "Nothing to complete among the {count, plural, one {# newest quiz} other {# newest quizzes}}. More quizzes are in the list."
+    "more": "Nothing to complete among the {count, plural, one {# newest quiz} other {# newest quizzes}}. More quizzes are in the list.",
+    "emptyRunning": "You have no quiz in progress.",
+    "due": "due {date}",
+    "pastDue": "was due {date}",
+    "closes": "closes {date}"
   },
   "results": {
     "title": "Latest results",
@@ -89,7 +93,8 @@
     "chapterHint": "A link in the text or a main area points to a model area that no longer exists.",
     "total": "To fix in all: {count}",
     "allQuizzes": "Show all quizzes ({count})",
-    "allChapters": "Show all chapters ({count})"
+    "allChapters": "Show all chapters ({count})",
+    "emptyAll": "No chapter or quiz needs a repair."
   },
   "linkLabel": "{action}: {name}",
   "courses": {
@@ -107,5 +112,17 @@
   },
   "study": {
     "title": "My studies"
+  },
+  "useSummary": "Summary of use",
+  "findPerson": "Find a person",
+  "admin": {
+    "title": "Administration",
+    "open": "Open",
+    "findPersonHint": "What a person owns, the groups they are in and when they were last in MISH.",
+    "leaving": "A teacher is leaving",
+    "leavingHint": "Guide: what to hand over and to whom before a teacher leaves.",
+    "useSummaryHint": "Anonymous counts of the last 12 months.",
+    "groupsHint": "All student groups, their members and owners.",
+    "content": "All content:"
   }
 }

@@ -87,6 +87,18 @@ describe('"Zkusit znovu" (ASM-069)', () => {
     expect(link.getAttribute('href')).toBe('/quizzes/quiz1/attempt');
   });
 
+  it('#1058: not at a quiz closed by its date; a passed date that only informs still offers it', async () => {
+    signIn(['student']);
+    serve({ summary: summaryOf({ pastDue: true, closeAfterDue: true }) });
+    render(remote(i18n, PATH));
+    await settled();
+    expect(retry()).toBeNull();
+    cleanup();
+    serve({ summary: summaryOf({ pastDue: true, closeAfterDue: false }) });
+    render(remote(i18n, PATH));
+    expect(await screen.findByRole('link', { name: t('result.tryAgain') })).toBeTruthy();
+  });
+
   it('without a limit of attempts, whatever was used', async () => {
     signIn(['student']);
     serve({ summary: summaryOf({ maxAttempts: null }), attempts: stateOf({ attemptsUsed: 40 }) });

@@ -26,7 +26,12 @@ export function toStudentQuestion(q: SnapshotQuestion, plan: AttemptPlan, number
     case 'MULTIPLE_CHOICE':
       return { ...base, type: q.type, options: items(q.options) };
     case 'OPEN_TEXT':
-      return { ...base, type: q.type, ...(q.placeholder ? { placeholder: q.placeholder } : {}) };
+      return {
+        ...base,
+        type: q.type,
+        ...(q.placeholder ? { placeholder: q.placeholder } : {}),
+        ...(q.requireDiacritics === true ? { requireDiacritics: true } : {}),
+      };
     case 'ORDERING':
       return { ...base, type: q.type, items: items(orderedItems(q, plan)) };
     case 'MATCHING':
@@ -54,7 +59,12 @@ export function copyStudentQuestion(q: StudentQuestion): StudentQuestion {
     case 'MULTIPLE_CHOICE':
       return { ...base, type: q.type, options: items(q.options) };
     case 'OPEN_TEXT':
-      return { ...base, type: q.type, ...(q.placeholder ? { placeholder: q.placeholder } : {}) };
+      return {
+        ...base,
+        type: q.type,
+        ...(q.placeholder ? { placeholder: q.placeholder } : {}),
+        ...(q.requireDiacritics === true ? { requireDiacritics: true } : {}),
+      };
     case 'ORDERING':
       return { ...base, type: q.type, items: items(q.items) };
     case 'MATCHING':

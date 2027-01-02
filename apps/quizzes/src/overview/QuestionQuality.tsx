@@ -2,7 +2,7 @@ import { Fragment, useId, useState } from 'react';
 import type { QuizResultsOverview, QuizResultsOverviewQuestionsItem } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { ScrollRegion } from '@mish/ui/scroll-region';
-import { EarlierMark } from './EarlierMark';
+import { EarlierMark, StrictMark } from './EarlierMark';
 import { DETAIL_MIN_STUDENTS, DISCRIMINATION_MIN_STUDENTS, discriminationLevel, numbered } from './quality';
 import styles from './Overview.module.css';
 
@@ -92,6 +92,7 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
                     <th role="rowheader" scope="row">
                       <span className={styles.questionNumber}>{number}.</span> {question.questionText}
                       {wording ? <EarlierMark name={wording} changed={question.changed} /> : null}
+                      {question.requireDiacritics ? <StrictMark /> : null}
                     </th>
                     <td role="cell" className={styles.number}>
                       <span className={styles.cellLabel} aria-hidden="true">

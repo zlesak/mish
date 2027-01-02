@@ -196,8 +196,14 @@
 }
 
 /* On the dark part, and on paper the colour of the rest of it. */
+.sample a,
 .forWhom a {
   color: inherit;
+}
+
+.sample a:hover,
+.forWhom a:hover {
+  text-decoration-thickness: 0.125rem;
 }
 
 .end :focus-visible {

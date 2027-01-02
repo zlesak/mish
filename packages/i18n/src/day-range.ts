@@ -83,3 +83,29 @@ export function dayRangeToUtc({ from, to }: DayRange, timeZone: string = browser
     ...(to === undefined ? {} : { to: endOfLocalDay(to, timeZone).toISOString() }),
   };
 }
+
+const isoTime = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/**
+ * A local day and time of day → the instant (a quiz's date, #1058). In the hour a zone repeats the earlier instant; a
+ * time the zone skips is moved on by the gap. Throws for anything that is not a day and a time.
+ */
+export function localToInstant(day: string, time: string, timeZone: string = browserTimeZone()): Date {
+  const [y, m, d] = parseDay(day);
+  const match = isoTime.exec(time);
+  if (!match) throw new RangeError(`"${time}" is not a time of day (HH:MM)`);
+  const asUtc = Date.UTC(y, m - 1, d, +match[1]!, +match[2]!);
+  // The offsets on both sides of a change of the clocks near that time.
+  const candidates = [-86_400_000, 86_400_000].map((step) => asUtc - offsetAt(asUtc + step, timeZone));
+  const exact = candidates.filter((t) => wallClock(t, timeZone) === asUtc);
+  return new Date(exact.length > 0 ? Math.min(...exact) : Math.max(...candidates));
+}
+
+/** The local day and time of day of an instant, to the minute: what the fields of `localToInstant` are filled with. */
+export function instantToLocal(
+  instant: Date | string,
+  timeZone: string = browserTimeZone(),
+): { day: string; time: string } {
+  const wall = new Date(wallClock(new Date(instant).getTime(), timeZone)).toISOString();
+  return { day: wall.slice(0, 10), time: wall.slice(11, 16) };
+}

@@ -6,7 +6,8 @@ import { useListCourses } from '@mish/api-client/courses';
 
 /**
  * What the overview asks the API (R55): existing listings only, each block its own query, a fixed number of calls –
- * student 5 + "Moje studium" + "Moje kurzy" = 7 (an admin 5), teacher 2 drafts + 1 results + at most 2 overviews + 2
+ * student 5 + "Moje studium" + "Moje kurzy" = 7 (an admin who does not teach 6: reading, attempts,
+ * the two of the news and the two of "Vyžaduje pozornost"), teacher 2 drafts + 1 results + at most 2 overviews + 2
  * "Vyžaduje pozornost" (quizzes and chapters, PV-8) + "Moje kurzy" = 8, never above 8 (the limit that keeps
  * LCP < 2.5 s). The access rules are the listings' own (NAV-005): a student gets
  * published content of chapters they may read, the teacher's drafts are asked with an explicit `ownerId` because a
@@ -44,7 +45,10 @@ export const limits = {
  */
 const courseList = { sortBy: 'name', sortDir: 'asc', size: limits.shown } as const;
 
-/** `learner`: a student (an admin reads everything and has no "Moje kurzy" or learning records, AN-012). */
+/**
+ * `learner`: a student. An admin reads everything, so has no "Moje kurzy", learning records (AN-012) or quizzes to
+ * take and results (NAV-033), and is asked what needs repair instead.
+ */
 export function useStudentData(learner = true) {
   return {
     courses: useListCourses({ visible: true, ...courseList }, { query: { ...query, enabled: learner } }),
@@ -53,9 +57,17 @@ export function useStudentData(learner = true) {
     quizzes: useListQuizzes({ state: 'published', ...newest, size: limits.quizzesScan }, { query }),
     results: useListQuizResults(
       { latestPerQuiz: true, sortBy: 'created', sortDir: 'desc', size: limits.resultsScan },
-      { query },
+      { query: { ...query, enabled: learner } },
     ),
     chapters: useListChapters({ state: 'published', ...newest, size: limits.shown }, { query }),
+    issues: useListQuizzes(
+      { hasIssues: true, ...newest, size: limits.shown },
+      { query: { ...query, enabled: !learner } },
+    ),
+    chapterIssues: useListChapters(
+      { hasIssues: true, ...newest, size: limits.shown },
+      { query: { ...query, enabled: !learner } },
+    ),
   };
 }
 

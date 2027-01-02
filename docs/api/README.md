@@ -8,7 +8,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | Soubor | Modul backendu | Cesty (za `/api`) |
 |---|---|---|
 | [`model.yaml`](model.yaml) | `models` | `/models/**` |
-| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**` |
+| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**`, `/public-sample/**` |
 | [`quiz.yaml`](quiz.yaml) | `quizzes` | `/quizzes/**` |
 | [`assessment.yaml`](assessment.yaml) | `assessment` | `/attempts`, `/results/**` |
 | [`search.yaml`](search.yaml) | `search` | `/search/**` |
@@ -176,13 +176,14 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, #234) vytvoření skupiny, když vlastník už má 200 skupin (CRS-021) | 422 | `/problems/group-limit-reached` | `GROUP_LIMIT_REACHED` | `maxGroups` |
 | (nové, Po v1, PV-3) vytvoření kurzu, když vlastník už má 200 kurzů (CRS-031) | 422 | `/problems/course-limit-reached` | `COURSE_LIMIT_REACHED` | `maxCourses` |
 | (nové, #234) požadavek uložení kapitoly (`createChapter`, `updateChapter`) nad 2 MiB; odpoví nginx i aplikace | 413 | `/problems/chapter-too-large` | `CHAPTER_TOO_LARGE` | `maxMegabytes` |
-| (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`), `fileName` |
+| (nové, #115) archiv z Moodlu odmítnutý (bomba, cesta mimo archiv, šifrovaný, není export Moodlu) | 422 | `/problems/archive-rejected` | `ARCHIVE_REJECTED` | `reason` (`notMoodleExport`, `tooLarge`, `tooManyFiles`, `unsafePath`, `encrypted`, `invalidArchive`, `noContent`, `tooComplex`, `empty`), `fileName`; u `empty` i `errors[].code` `FILE_EMPTY` |
 | (nové, R28/R29, M2-12) převod souboru modelu se nepovedl; **upozornění**, ne chyba: v `ModelProcessingResult.warnings` a `Model.conversionWarning`, operace `succeeded`, model se zobrazí z originálu | 422 | `/problems/model-conversion-failed` | `MODEL_CONVERSION_FAILED` | `reason` (`TIMEOUT`, `RESOURCE_LIMIT`, `INVALID_FILE`, `ERROR`), `fileName` |
 | `BackendException.Validation` doménového pravidla | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | `NotFound` pro entitu odkazovanou z těla (model kapitoly, kapitola kvízu, model/textura otázky) | 422 | `/problems/validation` | `VALIDATION_FAILED` | v `errors[]` |
 | (nové, R44) zápis odpovědi do uzavřeného pokusu (po `deadline` + 15 s nebo po odevzdání); odevzdání uzavřeného pokusu chybou není (`200` s výsledkem) | 409 | `/problems/attempt-closed` | `ATTEMPT_CLOSED` | `resultId` |
 | (nové, R44) nový pokus nad `maxAttempts` kvízu | 422 | `/problems/attempt-limit-reached` | `ATTEMPT_LIMIT_REACHED` | `maxAttempts` |
 | (nové, R43) spuštění kvízu, jehož otázka už neodpovídá modelu (model nepublikovaný, oblast zmizela) | 422 | `/problems/quiz-needs-repair` | `QUIZ_NEEDS_REPAIR` | – |
+| (nové, #1058) nový pokus po termínu kvízu, který se termínem uzavírá (QZ-093) | 422 | `/problems/quiz-past-due` | `QUIZ_PAST_DUE` | `dueAt` |
 | (nové, R42, R48) odpověď studenta neodpovídá snímku pokusu (neznámá otázka, jiný typ, `itemId` mimo otázku, neznámé písmeno, text nad 1000 znaků); hláška klíč neprozradí | 422 | `/problems/answer-invalid` | `ANSWER_INVALID` | v `errors[]` (`pointer` nebo `parameter`) |
 | (nové, R43) barva oblasti otázky na texturu není oblastí textury (uložení i publikování kvízu); po v1 (PV-6) `areaId` neexistuje v aktuální verzi modelu | 422 | `/problems/area-not-found` | `AREA_NOT_FOUND` | v `errors[]` (`pointer` `/questions/{i}/key/areaColor`, po v1 `/questions/{i}/key/areaId`) |
 | neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
@@ -258,7 +259,8 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 `getModelUsage`), chapter 3 (`publishChapter`, `unpublishChapter`, `changeChapterOwner`), users 1 (`listUsers`)
 = **65**; docs 3 (M2-14a) = **68**; v M3 ([ADR 0006](../adr/0006-kvizy-v1.md)) quiz 3 (`publishQuiz`, `unpublishQuiz`,
 `changeQuizOwner`), assessment 4 (`getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`,
-`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`. Ve fázi 3 přibylo v
+`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`
+(a od #1056 čtyři veřejná čtení ukázkové kapitoly v `chapter.yaml`). Ve fázi 3 přibylo v
 `analytics.yaml` 9 operací (všechny už obsluhované: `ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
 `updateMyLearningPreferences`, `getChapterReach`, `getModelProblemAreas`, `getQuizStudyImpact`, `startLearningExport`,
 `downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)). Po v1 ([ADR 0009](../adr/0009-po-v1.md), PV-1)
@@ -420,7 +422,7 @@ course `changeGroupOwner`.
     nezaudituje, `DELETE` nespolupracovníka `204`), verzi kapitoly nemění, takže nepotřebuje `version` ani nevydává
     `ChapterUpdated`. Odmítnutí jsou `422 VALIDATION_FAILED` s `errors[].code` na `userId` (`COLLABORATOR_NOT_TEACHER`,
     `COLLABORATOR_IS_OWNER`, `COLLABORATOR_LIMIT_REACHED` s `params.maxCollaborators`), u kurzu `CHAPTER_NOT_SHARED`
-    na `/chapterIds/{i}`; nový `ProblemCode` nepřibyl. `CollaboratorRight` je v kroku 1 jen `share`, `myRight` už zná
+    na `/chapterIds/{i}` (u kvízu na `/chapterId`, QZ-091); nový `ProblemCode` nepřibyl. `CollaboratorRight` je v kroku 1 jen `share`, `myRight` už zná
     `edit`, takže krok 2 (#394) kontrakt nerozbije. `CourseChapter.ownedByCourseOwner` nahradilo `grantingOwnerIds`
     bez přechodu (D8).
 

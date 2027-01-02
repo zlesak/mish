@@ -23,6 +23,10 @@ Analytika **neslouží k hodnocení studenta**. Učitel nevidí, kolik který st
 model („doba na stránce není učil se“, #4); hodnocení dál vychází jen z výsledků kvízů, které učitel vidí už dnes
 (ADR 0006 R49).
 
+Souhrn užívání (AN-071) slouží i **hlášení vedení**: správce z něj předává anonymní zaokrouhlené počty o užívání aplikace.
+Bere je z výsledků kvízů, učebních záznamů a času posledního přihlášeného požadavku (`lastSeen`); zda to tyto účely
+dovolují, rozhodne pověřenec (otázka 10).
+
 ## Právní titul
 
 - **Předpoklad (k potvrzení pověřencem):** vrstvy T0 a T1 spadají pod stejný účel jako výsledky kvízů – plnění úkolu
@@ -102,6 +106,7 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Student | své záznamy po kategoriích (počty), nejstarší záznam, retenci, stav námitky; „Moje studium“: rozečtené a dočtené kapitoly, slabá místa (kvízy pod 60 %), doporučení, průměr kvízu | jen sám sebe; průměr kvízu jen při ≥ 5 studentech, nikdy pořadí; název oblasti jen když kvíz dovoluje zobrazit správné odpovědi |
 | Učitel | přehled kvality otázek vlastního kvízu, „studium a výsledek“, dosah vlastní kapitoly, problémové oblasti a heatmapa výběrů vlastního modelu | jen vlastní obsah (cizí `403`); heatmapa jen buňky s ≥ 5 studenty, počty v pásmech, výběry do včerejška (viz Heatmapa výběrů); dosah jen při ≥ 5 studentech a bez počtu, když je na jedné straně < 5; porovnání jen při ≥ 5 v obou skupinách a průměry jen v pásmech po 5 bodech; detail otázek (špatné odpovědi, matice záměn) jen při ≥ 5 prvních pokusech, text otevřené odpovědi jen od 2 studentů; rozlišovací schopnost od 10 studentů; **bez prahu** (i z jednoho studenta): přehled kvízu, úspěšnost a podíl nezodpovězených u otázek a problémové oblasti modelu – jsou to výsledky kvízů, které vlastník vidí i jednotlivě (R77); nikdy, co jednotlivec četl nebo prohlížel |
 | Správce | všechny agregace, export pro výzkum | export auditovaný, překlíčovaný (pseudonymy i id statementů), jen správce, který ho spustil, ho stáhne |
+| Správce (stránka Souhrn užívání) | anonymní počty za 12 měsíců pro vedení, i z výsledků kvízů a posledních přihlášení (#1061) | počty lidí a pokusů zaokrouhlené na desítky a od 10; neúplná ochrana (AN-071…AN-073) |
 | Nikdo | aktivita konkrétního studenta (co četl, jak dlouho) | taková operace v aplikaci neexistuje (zbytková rizika agregací viz Rizika) |
 
 Studenti s námitkou se do žádné agregace analytiky učení nezapočítají a **export pro výzkum** neobsahuje žádný jejich záznam (AN-052). Dotazy nad surovými záznamy je vynechají při každém volání;
@@ -188,7 +193,7 @@ Dotazník spokojenosti se dělá **univerzitním formulářem mimo MISH** (žád
 | Kvalita otázek | podíl kvízů (s ≥ 10 studenty), kde žádná otázka nemá rozlišovací schopnost pod 0 a úspěšnost pod 10 % | analýza otázek (T0) | ≥ 80 % kvízů |
 | Využití doporučení | podíl studentů se slabým místem, kteří po doporučení otevřeli doporučenou kapitolu do 14 dní | T1 + Moje studium | sledovat (bez cíle v pilotu) |
 
-Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-10); obrazovka pro ně ve fázi 3 není.
+Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-10); obrazovka pro ně ve fázi 3 není (Souhrn užívání, AN-071, je samostatný přehled počtů pro vedení).
 
 ## Otevřené otázky pro pověřence
 
@@ -211,3 +216,5 @@ Metriky počítá správce dotazem nad souhrny nebo z exportu (runbook, AN-9/AN-
 9. Námitka a export: export po námitce studenta vynechá, ale co bylo předáno dřív, zůstává u příjemce (export nese
    jen překlíčovaný pseudonym, příjemce studenta nenajde). Má dohoda o použití dat ukládat příjemci něco při námitce
    podané po předání?
+10. Hlášení vedení (Souhrn užívání, AN-071): smí se k němu použít výsledky kvízů, učební záznamy a čas posledního
+    přihlášeného požadavku (`lastSeen`), a má to stát v textu na stránce Informace?

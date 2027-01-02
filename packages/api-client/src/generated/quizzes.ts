@@ -204,6 +204,15 @@ export type QuickQuiz = EntityBase & {
    */
   passPercent?: number;
   /**
+   * Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** `true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje. */
+  closeAfterDue?: boolean;
+  /** Termín už podle hodin serveru uplynul (v okamžiku odpovědi). */
+  readonly pastDue?: boolean;
+  /**
    * Počet otázek.
    * @minimum 0
    */
@@ -234,6 +243,13 @@ export interface QuestionBase {
    * @maximum 100
    */
   points: number;
+  /**
+   * „Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu
+   * 1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani
+   * pokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId?: string;
 }
 
 /**
@@ -264,6 +280,11 @@ export type OpenTextQuestion = QuestionBase & {
    * @maxLength 500
    */
   placeholder?: string;
+  /**
+   * „Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen
+   * diakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.
+   */
+  requireDiacritics?: boolean;
 };
 
 /**
@@ -423,7 +444,7 @@ export interface OpenTextAnswerKey {
   acceptableAnswers: string[];
   /**
    * Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.
-   * Chybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.
+   * Chybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.
    */
   exactMatch: boolean;
 }
@@ -593,6 +614,14 @@ export interface QuizInput {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez
+   * hodnoty si upravovaný kvíz nechá svůj.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny. */
+  closeAfterDue?: boolean;
   /** @maxItems 100 */
   questions: QuestionWithKey[];
 }
@@ -958,6 +987,7 @@ export const ProblemCode = {
   ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
   ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
   QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  QUIZ_PAST_DUE: 'QUIZ_PAST_DUE',
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
@@ -1012,7 +1042,7 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`, `/problems/quiz-past-due`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
    * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
@@ -1436,7 +1466,10 @@ export const getCreateQuizUrl = () => {
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
  * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
- * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+ * QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+ * (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+ * `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+ * (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
  * @summary Vytvoření kvízu
  */
@@ -1485,7 +1518,10 @@ export type CreateQuizMutationVariables = { data: QuizInput };
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
  * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
- * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+ * QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+ * (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+ * `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+ * (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
  * @summary Vytvoření kvízu
  */
@@ -1650,7 +1686,9 @@ export const getUpdateQuizUrl = (quizId: string) => {
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
  * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
- * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+ * `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+ * změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+ * zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
  * `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
  * při změně modelů, názvu nebo stavu `QuizModelsChanged`.
@@ -1700,7 +1738,9 @@ export type UpdateQuizMutationVariables = { quizId: string; data: QuizUpdate };
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
  * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
- * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+ * `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+ * změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+ * zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
  * `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
  * při změně modelů, názvu nebo stavu `QuizModelsChanged`.

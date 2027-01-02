@@ -342,6 +342,20 @@ export const ListQuizzesResponse = zod
                 .describe(
                   'Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n',
                 ),
+              dueAt: zod.iso
+                .datetime({ offset: true })
+                .nullish()
+                .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+              closeAfterDue: zod
+                .boolean()
+                .optional()
+                .describe(
+                  '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+                ),
+              pastDue: zod
+                .boolean()
+                .optional()
+                .describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
               questionCount: zod
                 .int()
                 .min(listQuizzesResponseTwoElementsItemTwoQuestionCountMin)
@@ -367,7 +381,10 @@ export const ListQuizzesResponse = zod
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
  * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
- * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+ * QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+ * (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+ * `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+ * (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
  * @summary Vytvoření kvízu
  */
@@ -404,6 +421,7 @@ export const createQuizBodyQuestionsItemOneOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemOneOneOnePointsMax = 100;
 
+export const createQuizBodyQuestionsItemOneOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
@@ -415,6 +433,7 @@ export const createQuizBodyQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemTwoOneOnePointsMax = 100;
 
+export const createQuizBodyQuestionsItemTwoOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
@@ -428,9 +447,11 @@ export const createQuizBodyQuestionsItemThreeOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemThreeOneOnePointsMax = 100;
 
+export const createQuizBodyQuestionsItemThreeOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const createQuizBodyQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const createQuizBodyQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -440,6 +461,7 @@ export const createQuizBodyQuestionsItemFourOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemFourOneOnePointsMax = 100;
 
+export const createQuizBodyQuestionsItemFourOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
@@ -456,6 +478,7 @@ export const createQuizBodyQuestionsItemFiveOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemFiveOneOnePointsMax = 100;
 
+export const createQuizBodyQuestionsItemFiveOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
@@ -469,6 +492,7 @@ export const createQuizBodyQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemSixOneOnePointsMax = 100;
 
+export const createQuizBodyQuestionsItemSixOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizBodyQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizBodyQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
@@ -507,6 +531,16 @@ export const CreateQuizBody = zod
       .describe(
         'Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,\n`pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.\n',
       ),
+    dueAt: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe(
+        'Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez\nhodnoty si upravovaný kvíz nechá svůj.\n',
+      ),
+    closeAfterDue: zod
+      .boolean()
+      .optional()
+      .describe('Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny.'),
     questions: zod
       .array(
         zod
@@ -532,6 +566,13 @@ export const CreateQuizBody = zod
                   .min(1)
                   .max(createQuizBodyQuestionsItemOneOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizBodyQuestionsItemOneOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -602,6 +643,13 @@ export const CreateQuizBody = zod
                   .min(1)
                   .max(createQuizBodyQuestionsItemTwoOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizBodyQuestionsItemTwoOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -680,6 +728,13 @@ export const CreateQuizBody = zod
                   .min(1)
                   .max(createQuizBodyQuestionsItemThreeOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizBodyQuestionsItemThreeOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -691,6 +746,12 @@ export const CreateQuizBody = zod
                     .default(createQuizBodyQuestionsItemThreeOneTwoPlaceholderDefault)
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(createQuizBodyQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
                     ),
                 }),
               )
@@ -714,7 +775,7 @@ export const CreateQuizBody = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -746,6 +807,13 @@ export const CreateQuizBody = zod
                   .min(1)
                   .max(createQuizBodyQuestionsItemFourOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizBodyQuestionsItemFourOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -843,6 +911,13 @@ export const CreateQuizBody = zod
                   .min(1)
                   .max(createQuizBodyQuestionsItemFiveOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizBodyQuestionsItemFiveOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -921,6 +996,13 @@ export const CreateQuizBody = zod
                   .min(1)
                   .max(createQuizBodyQuestionsItemSixOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizBodyQuestionsItemSixOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -995,6 +1077,7 @@ export const createQuizResponseTwoQuestionsItemOneOneOneQuestionTextMax = 2000;
 
 export const createQuizResponseTwoQuestionsItemOneOneOnePointsMax = 100;
 
+export const createQuizResponseTwoQuestionsItemOneOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
@@ -1006,6 +1089,7 @@ export const createQuizResponseTwoQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
 export const createQuizResponseTwoQuestionsItemTwoOneOnePointsMax = 100;
 
+export const createQuizResponseTwoQuestionsItemTwoOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
@@ -1019,9 +1103,11 @@ export const createQuizResponseTwoQuestionsItemThreeOneOneQuestionTextMax = 2000
 
 export const createQuizResponseTwoQuestionsItemThreeOneOnePointsMax = 100;
 
+export const createQuizResponseTwoQuestionsItemThreeOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const createQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -1031,6 +1117,7 @@ export const createQuizResponseTwoQuestionsItemFourOneOneQuestionTextMax = 2000;
 
 export const createQuizResponseTwoQuestionsItemFourOneOnePointsMax = 100;
 
+export const createQuizResponseTwoQuestionsItemFourOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
@@ -1051,6 +1138,7 @@ export const createQuizResponseTwoQuestionsItemFiveOneOneQuestionTextMax = 2000;
 
 export const createQuizResponseTwoQuestionsItemFiveOneOnePointsMax = 100;
 
+export const createQuizResponseTwoQuestionsItemFiveOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
@@ -1064,6 +1152,7 @@ export const createQuizResponseTwoQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const createQuizResponseTwoQuestionsItemSixOneOnePointsMax = 100;
 
+export const createQuizResponseTwoQuestionsItemSixOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
@@ -1165,6 +1254,17 @@ export const CreateQuizResponse = zod
         .max(createQuizResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(createQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(createQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -1199,6 +1299,13 @@ export const CreateQuizResponse = zod
                   .min(1)
                   .max(createQuizResponseTwoQuestionsItemOneOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizResponseTwoQuestionsItemOneOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1269,6 +1376,13 @@ export const CreateQuizResponse = zod
                   .min(1)
                   .max(createQuizResponseTwoQuestionsItemTwoOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizResponseTwoQuestionsItemTwoOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1347,6 +1461,13 @@ export const CreateQuizResponse = zod
                   .min(1)
                   .max(createQuizResponseTwoQuestionsItemThreeOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizResponseTwoQuestionsItemThreeOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1358,6 +1479,12 @@ export const CreateQuizResponse = zod
                     .default(createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(createQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
                     ),
                 }),
               )
@@ -1386,7 +1513,7 @@ export const CreateQuizResponse = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -1418,6 +1545,13 @@ export const CreateQuizResponse = zod
                   .min(1)
                   .max(createQuizResponseTwoQuestionsItemFourOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizResponseTwoQuestionsItemFourOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1515,6 +1649,13 @@ export const CreateQuizResponse = zod
                   .min(1)
                   .max(createQuizResponseTwoQuestionsItemFiveOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizResponseTwoQuestionsItemFiveOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1593,6 +1734,13 @@ export const CreateQuizResponse = zod
                   .min(1)
                   .max(createQuizResponseTwoQuestionsItemSixOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(createQuizResponseTwoQuestionsItemSixOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1715,6 +1863,7 @@ export const getQuizResponseTwoQuestionsItemOneOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemOneOnePointsMax = 100;
 
+export const getQuizResponseTwoQuestionsItemOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemOneTwoOptionsItemTextMax = 500;
 
@@ -1725,6 +1874,7 @@ export const getQuizResponseTwoQuestionsItemTwoOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemTwoOnePointsMax = 100;
 
+export const getQuizResponseTwoQuestionsItemTwoOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemTwoTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemTwoTwoOptionsItemTextMax = 500;
 
@@ -1735,14 +1885,17 @@ export const getQuizResponseTwoQuestionsItemThreeOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemThreeOnePointsMax = 100;
 
+export const getQuizResponseTwoQuestionsItemThreeOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemThreeTwoPlaceholderDefault = ``;
 export const getQuizResponseTwoQuestionsItemThreeTwoPlaceholderMax = 500;
 
+export const getQuizResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const getQuizResponseTwoQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFourOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemFourOnePointsMax = 100;
 
+export const getQuizResponseTwoQuestionsItemFourOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFourTwoLeftItemsItemTextMax = 500;
 
@@ -1758,6 +1911,7 @@ export const getQuizResponseTwoQuestionsItemFiveOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemFiveOnePointsMax = 100;
 
+export const getQuizResponseTwoQuestionsItemFiveOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFiveTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFiveTwoItemsItemTextMax = 500;
 
@@ -1768,6 +1922,7 @@ export const getQuizResponseTwoQuestionsItemSixOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemSixOnePointsMax = 100;
 
+export const getQuizResponseTwoQuestionsItemSixOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemSixTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const getQuizResponseTwoQuestionsItemSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const getQuizResponseTwoIssuesItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
@@ -1868,6 +2023,17 @@ export const GetQuizResponse = zod
         .max(getQuizResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(getQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -1902,6 +2068,13 @@ export const GetQuizResponse = zod
                   .min(1)
                   .max(getQuizResponseTwoQuestionsItemOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizResponseTwoQuestionsItemOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -1954,6 +2127,13 @@ export const GetQuizResponse = zod
                   .min(1)
                   .max(getQuizResponseTwoQuestionsItemTwoOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizResponseTwoQuestionsItemTwoOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2006,6 +2186,13 @@ export const GetQuizResponse = zod
                   .min(1)
                   .max(getQuizResponseTwoQuestionsItemThreeOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizResponseTwoQuestionsItemThreeOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2017,6 +2204,12 @@ export const GetQuizResponse = zod
                     .default(getQuizResponseTwoQuestionsItemThreeTwoPlaceholderDefault)
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(getQuizResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
                     ),
                 }),
               )
@@ -2047,6 +2240,13 @@ export const GetQuizResponse = zod
                   .min(1)
                   .max(getQuizResponseTwoQuestionsItemFourOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizResponseTwoQuestionsItemFourOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2119,6 +2319,13 @@ export const GetQuizResponse = zod
                   .min(1)
                   .max(getQuizResponseTwoQuestionsItemFiveOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizResponseTwoQuestionsItemFiveOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2173,6 +2380,13 @@ export const GetQuizResponse = zod
                   .min(1)
                   .max(getQuizResponseTwoQuestionsItemSixOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizResponseTwoQuestionsItemSixOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2241,7 +2455,9 @@ export const GetQuizResponse = zod
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
  * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
- * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+ * `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+ * změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+ * zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
  * `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
  * při změně modelů, názvu nebo stavu `QuizModelsChanged`.
@@ -2271,6 +2487,7 @@ export const updateQuizBodyOneQuestionsItemOneOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemOneOneOnePointsMax = 100;
 
+export const updateQuizBodyOneQuestionsItemOneOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
@@ -2282,6 +2499,7 @@ export const updateQuizBodyOneQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemTwoOneOnePointsMax = 100;
 
+export const updateQuizBodyOneQuestionsItemTwoOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
@@ -2295,9 +2513,11 @@ export const updateQuizBodyOneQuestionsItemThreeOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemThreeOneOnePointsMax = 100;
 
+export const updateQuizBodyOneQuestionsItemThreeOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const updateQuizBodyOneQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -2307,6 +2527,7 @@ export const updateQuizBodyOneQuestionsItemFourOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemFourOneOnePointsMax = 100;
 
+export const updateQuizBodyOneQuestionsItemFourOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
@@ -2323,6 +2544,7 @@ export const updateQuizBodyOneQuestionsItemFiveOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemFiveOneOnePointsMax = 100;
 
+export const updateQuizBodyOneQuestionsItemFiveOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
@@ -2336,6 +2558,7 @@ export const updateQuizBodyOneQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemSixOneOnePointsMax = 100;
 
+export const updateQuizBodyOneQuestionsItemSixOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizBodyOneQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
@@ -2374,6 +2597,16 @@ export const UpdateQuizBody = zod
       .describe(
         'Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,\n`pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.\n',
       ),
+    dueAt: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe(
+        'Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez\nhodnoty si upravovaný kvíz nechá svůj.\n',
+      ),
+    closeAfterDue: zod
+      .boolean()
+      .optional()
+      .describe('Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny.'),
     questions: zod
       .array(
         zod
@@ -2399,6 +2632,13 @@ export const UpdateQuizBody = zod
                   .min(1)
                   .max(updateQuizBodyOneQuestionsItemOneOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizBodyOneQuestionsItemOneOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2469,6 +2709,13 @@ export const UpdateQuizBody = zod
                   .min(1)
                   .max(updateQuizBodyOneQuestionsItemTwoOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizBodyOneQuestionsItemTwoOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2547,6 +2794,13 @@ export const UpdateQuizBody = zod
                   .min(1)
                   .max(updateQuizBodyOneQuestionsItemThreeOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizBodyOneQuestionsItemThreeOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2558,6 +2812,12 @@ export const UpdateQuizBody = zod
                     .default(updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderDefault)
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(updateQuizBodyOneQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
                     ),
                 }),
               )
@@ -2583,7 +2843,7 @@ export const UpdateQuizBody = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -2615,6 +2875,13 @@ export const UpdateQuizBody = zod
                   .min(1)
                   .max(updateQuizBodyOneQuestionsItemFourOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizBodyOneQuestionsItemFourOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2712,6 +2979,13 @@ export const UpdateQuizBody = zod
                   .min(1)
                   .max(updateQuizBodyOneQuestionsItemFiveOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizBodyOneQuestionsItemFiveOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2790,6 +3064,13 @@ export const UpdateQuizBody = zod
                   .min(1)
                   .max(updateQuizBodyOneQuestionsItemSixOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizBodyOneQuestionsItemSixOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -2875,6 +3156,7 @@ export const updateQuizResponseTwoQuestionsItemOneOneOneQuestionTextMax = 2000;
 
 export const updateQuizResponseTwoQuestionsItemOneOneOnePointsMax = 100;
 
+export const updateQuizResponseTwoQuestionsItemOneOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
@@ -2886,6 +3168,7 @@ export const updateQuizResponseTwoQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
 export const updateQuizResponseTwoQuestionsItemTwoOneOnePointsMax = 100;
 
+export const updateQuizResponseTwoQuestionsItemTwoOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
@@ -2899,9 +3182,11 @@ export const updateQuizResponseTwoQuestionsItemThreeOneOneQuestionTextMax = 2000
 
 export const updateQuizResponseTwoQuestionsItemThreeOneOnePointsMax = 100;
 
+export const updateQuizResponseTwoQuestionsItemThreeOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const updateQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -2911,6 +3196,7 @@ export const updateQuizResponseTwoQuestionsItemFourOneOneQuestionTextMax = 2000;
 
 export const updateQuizResponseTwoQuestionsItemFourOneOnePointsMax = 100;
 
+export const updateQuizResponseTwoQuestionsItemFourOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
@@ -2931,6 +3217,7 @@ export const updateQuizResponseTwoQuestionsItemFiveOneOneQuestionTextMax = 2000;
 
 export const updateQuizResponseTwoQuestionsItemFiveOneOnePointsMax = 100;
 
+export const updateQuizResponseTwoQuestionsItemFiveOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
@@ -2944,6 +3231,7 @@ export const updateQuizResponseTwoQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const updateQuizResponseTwoQuestionsItemSixOneOnePointsMax = 100;
 
+export const updateQuizResponseTwoQuestionsItemSixOneOneSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
@@ -3045,6 +3333,17 @@ export const UpdateQuizResponse = zod
         .max(updateQuizResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(updateQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(updateQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3079,6 +3378,13 @@ export const UpdateQuizResponse = zod
                   .min(1)
                   .max(updateQuizResponseTwoQuestionsItemOneOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizResponseTwoQuestionsItemOneOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -3149,6 +3455,13 @@ export const UpdateQuizResponse = zod
                   .min(1)
                   .max(updateQuizResponseTwoQuestionsItemTwoOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizResponseTwoQuestionsItemTwoOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -3227,6 +3540,13 @@ export const UpdateQuizResponse = zod
                   .min(1)
                   .max(updateQuizResponseTwoQuestionsItemThreeOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizResponseTwoQuestionsItemThreeOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -3238,6 +3558,12 @@ export const UpdateQuizResponse = zod
                     .default(updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(updateQuizResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
                     ),
                 }),
               )
@@ -3266,7 +3592,7 @@ export const UpdateQuizResponse = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -3298,6 +3624,13 @@ export const UpdateQuizResponse = zod
                   .min(1)
                   .max(updateQuizResponseTwoQuestionsItemFourOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizResponseTwoQuestionsItemFourOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -3395,6 +3728,13 @@ export const UpdateQuizResponse = zod
                   .min(1)
                   .max(updateQuizResponseTwoQuestionsItemFiveOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizResponseTwoQuestionsItemFiveOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -3473,6 +3813,13 @@ export const UpdateQuizResponse = zod
                   .min(1)
                   .max(updateQuizResponseTwoQuestionsItemSixOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(updateQuizResponseTwoQuestionsItemSixOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -3712,6 +4059,17 @@ export const GetQuizSummaryResponse = zod
         .max(getQuizSummaryResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(getQuizSummaryResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizSummaryResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3759,6 +4117,9 @@ export const getQuizWithAnswersResponseTwoQuestionsItemOneOneOneQuestionTextMax 
 
 export const getQuizWithAnswersResponseTwoQuestionsItemOneOneOnePointsMax = 100;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemOneOneOneSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 export const getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
@@ -3774,6 +4135,9 @@ export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneOneQuestionTextMax 
 
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneOnePointsMax = 100;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneOneSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
@@ -3793,9 +4157,13 @@ export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneOneQuestionTextMa
 
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneOnePointsMax = 100;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneOneSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault = ``;
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderMax = 500;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault = false;
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax = 200;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax = 20;
@@ -3805,6 +4173,9 @@ export const getQuizWithAnswersResponseTwoQuestionsItemFourOneOneQuestionTextMax
 
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneOnePointsMax = 100;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemFourOneOneSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
@@ -3827,6 +4198,9 @@ export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneOneQuestionTextMax
 
 export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneOnePointsMax = 100;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneOneSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
@@ -3844,6 +4218,9 @@ export const getQuizWithAnswersResponseTwoQuestionsItemSixOneOneQuestionTextMax 
 
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneOnePointsMax = 100;
 
+export const getQuizWithAnswersResponseTwoQuestionsItemSixOneOneSubchapterIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
@@ -3945,6 +4322,17 @@ export const GetQuizWithAnswersResponse = zod
         .max(getQuizWithAnswersResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(getQuizWithAnswersResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizWithAnswersResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3979,6 +4367,13 @@ export const GetQuizWithAnswersResponse = zod
                   .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemOneOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizWithAnswersResponseTwoQuestionsItemOneOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -4049,6 +4444,13 @@ export const GetQuizWithAnswersResponse = zod
                   .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemTwoOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizWithAnswersResponseTwoQuestionsItemTwoOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -4127,6 +4529,13 @@ export const GetQuizWithAnswersResponse = zod
                   .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemThreeOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizWithAnswersResponseTwoQuestionsItemThreeOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -4138,6 +4547,12 @@ export const GetQuizWithAnswersResponse = zod
                     .default(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoRequireDiacriticsDefault)
+                    .describe(
+                      '„Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen\ndiakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.\n',
                     ),
                 }),
               )
@@ -4166,7 +4581,7 @@ export const GetQuizWithAnswersResponse = zod
                       exactMatch: zod
                         .boolean()
                         .describe(
-                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                          'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                         ),
                     })
                     .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -4198,6 +4613,13 @@ export const GetQuizWithAnswersResponse = zod
                   .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemFourOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizWithAnswersResponseTwoQuestionsItemFourOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -4295,6 +4717,13 @@ export const GetQuizWithAnswersResponse = zod
                   .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemFiveOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizWithAnswersResponseTwoQuestionsItemFiveOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -4373,6 +4802,13 @@ export const GetQuizWithAnswersResponse = zod
                   .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemSixOneOnePointsMax)
                   .describe('Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).'),
+                subchapterId: zod
+                  .string()
+                  .regex(getQuizWithAnswersResponseTwoQuestionsItemSixOneOneSubchapterIdRegExp)
+                  .optional()
+                  .describe(
+                    '„Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu\n1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani\npokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.\n',
+                  ),
               })
               .describe('Společné atributy otázek.')
               .and(
@@ -4597,6 +5033,17 @@ export const PublishQuizResponse = zod
         .max(publishQuizResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(publishQuizResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(publishQuizResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4746,6 +5193,17 @@ export const UnpublishQuizResponse = zod
         .max(unpublishQuizResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(unpublishQuizResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(unpublishQuizResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4905,6 +5363,17 @@ export const ChangeQuizOwnerResponse = zod
         .max(changeQuizOwnerResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(changeQuizOwnerResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(changeQuizOwnerResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod

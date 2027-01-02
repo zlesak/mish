@@ -8,7 +8,7 @@
 // - areaId (the texture key, QZ-048) is trimmed.
 // The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
 import { isValidId } from '../limits/index.js';
-import { isRecord, isString, withoutInvisible } from '../shared/text.js';
+import { isInstant, isRecord, isString, withoutInvisible } from '../shared/text.js';
 import {
   isQuestionType,
   type NormalizedQuiz,
@@ -43,6 +43,34 @@ export const foldAnswer = (s: string, exact: boolean): string => {
     .trim();
   return exact ? t : t.toLowerCase();
 };
+
+/**
+ * A text without the accents of its Latin and Greek letters (the combining diacritical marks U+0300–U+036F of the
+ * decomposed form). Elsewhere a mark makes another letter or sign (й is not и, ≠ is not =); so does a letter with no
+ * decomposed form (ł, ø, đ, ß), which therefore stays.
+ */
+export const withoutDiacritics = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '$1')
+    .normalize('NFC');
+
+/** How an open answer meets the accepted ones. `spellings`: those it differs from only in diacritics. */
+export type OpenAnswerMatch =
+  { readonly kind: 'same' | 'none' } | { readonly kind: 'diacritics'; readonly spellings: readonly string[] };
+
+/**
+ * The one comparison of an open answer (ASM-034/035/094): grading (attempt and trial) and what a result says of it.
+ * An answer equal to any accepted one is `same`, also where another accepted one differs from it only in diacritics.
+ * Case and spaces are judged as `foldAnswer` does, with or without diacritics.
+ */
+export function matchOpenAnswer(text: string, accepted: readonly string[], exact: boolean): OpenAnswerMatch {
+  const given = foldAnswer(text, exact);
+  if (accepted.some((a) => foldAnswer(a, exact) === given)) return { kind: 'same' };
+  const bare = withoutDiacritics(given);
+  const spellings = accepted.filter((a) => withoutDiacritics(foldAnswer(a, exact)) === bare);
+  return spellings.length > 0 ? { kind: 'diacritics', spellings } : { kind: 'none' };
+}
 
 const trimmed = (v: unknown): unknown => (isString(v) ? v.trim() : v);
 
@@ -123,6 +151,8 @@ function normalizeKey(type: QuestionType, key: Rec, map: (field: string, v: unkn
 function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, prevQ: Question | undefined): Rec {
   const type = q['type'];
   const out: Rec = { questionId, type, questionText: trimmed(q['questionText']), points: q['points'] };
+  // QZ-094: whether the chapter still has it is not the quiz's rule, so only the shape of an id is looked at.
+  if (isValidId(q['subchapterId'])) out['subchapterId'] = q['subchapterId'];
   const keep = new Set<string>();
   if (prevQ)
     for (const f of Object.values(ITEM_FIELDS).flat()) {
@@ -159,6 +189,8 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
     // A hint of nothing to see is no hint; what is written is kept as written.
     const hint = trimmed(q['placeholder']);
     if (isString(hint) && withoutInvisible(hint).trim() !== '') out['placeholder'] = hint;
+    // QZ-092: off is the same as not said, so it is not kept.
+    if (q['requireDiacritics'] === true) out['requireDiacritics'] = true;
   }
   const key = q['key'];
   out['key'] = isRecord(key) && isQuestionType(type) ? normalizeKey(type, key, map) : key;
@@ -183,6 +215,9 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): Normali
   const previous = new Map((opts.previous?.questions ?? []).map((p) => [p.questionId, p]));
   // Without one: what the quiz already has, so an update that does not say it changes nothing.
   const passPercent = i['passPercent'] ?? opts.previous?.passPercent;
+  // QZ-093: `null` takes the date away; only a body that does not say keeps it.
+  const dueAt = i['dueAt'] === undefined ? opts.previous?.dueAt : i['dueAt'];
+  const closeAfterDue = i['closeAfterDue'] ?? opts.previous?.closeAfterDue;
   const out: NormalizedQuiz = {
     name: trimmed(i['name']),
     description: trimmed(i['description'] ?? ''),
@@ -203,6 +238,13 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): Normali
         })
       : questions,
     ...(passPercent === undefined ? {} : { passPercent }),
+    // Without a date there is nothing to close by.
+    ...(dueAt === undefined || dueAt === null
+      ? {}
+      : {
+          dueAt: isInstant(dueAt) ? new Date(dueAt).toISOString() : dueAt,
+          ...(closeAfterDue === true ? { closeAfterDue } : {}),
+        }),
   };
   return out;
 }

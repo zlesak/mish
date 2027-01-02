@@ -72,7 +72,9 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
   route podle kontraktu, bez `/api`), `basis` (rozhodnutí) a `mitigations` (čím je omezená). Nejsou to buňky: `anonymous` dál žádnou buňku mít nesmí (kit takovou matici
   odmítne) a veřejná operace nesmí být v žádné akci. Ve v1 jen `ingestRumEvents` (RUM přes `sendBeacon`, který
   neumí `Authorization`; [ADR 0004 R23](../adr/0004-nastroje-platformy-v1.md), T-B1-06) a `getWebFlags`
-  (hodnoty příznaků pro web i před přihlášením, R22, [příznaky](../feature-flags.md)). Nová veřejná operace
+  (hodnoty příznaků pro web i před přihlášením, R22, [příznaky](../feature-flags.md)) a čtyři čtení veřejné ukázkové kapitoly
+  (`getPublicSampleStatus`, `getPublicSample`, `downloadPublicSampleImage`, `downloadPublicSampleModelFile`; CH-078, #1056,
+  limit po IP `zone=sample`, `Cache-Control: no-store`). Nová veřejná operace
   potřebuje rozhodnutí (ADR nebo D*) a záznam v [analýze hrozeb](threat-model.md).
 
 **`undecided`** znamená, že issues buňku nerozhodují. Do rozhodnutí ji `@mish/service-kit` vynucuje
@@ -186,6 +188,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.delete-own` | `deleteChapter` | ne | **ano** – vlastník | ne |  |
 | `chapter.delete-others` | `deleteChapter` | ne | ne | **ano** – cizí |  |
 | `chapter.change-owner` | `changeChapterOwner` | ne | ne | **ano** | Nové – starý systém změnu vlastníka nemá. |
+| `chapter.publish-sample` | `setChapterPublicSample`, `deleteChapterPublicSample` | ne | ne | **ano** | Veřejná ukázka (CH-078). |
+| `chapter.read-sample-mark` | `getChapterPublicSample` | ne | **ano** | **ano** | Která kapitola je veřejnou ukázkou (CH-078). |
 | `chapter.import-moodle` | `importChapterFromMoodle` | ne | **ano** | ne |  |
 | `chapter.import-moodle-existing` | – (PV-12 připojí `importChapterFromMoodle` s `targetChapterId`) | ne | **ano** – cíl importu, vlastník | **ano** – cíl importu, cizí | Nové po v1 (#52). |
 | `chapter.import-moodle-existing-collaborator` | – (`importChapterFromMoodle` s `targetChapterId`, #394) | ne | **ano** – cíl importu, spoluautor | ne | Nové (ADR 0010 R106, CH-040). |
@@ -275,6 +279,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `operation.cancel-others` | `cancelOperation` | ne (404) | ne (404) | **ano** – jde zrušit |  |
 | `search.reindex` | `reindexSearch` | ne | ne | **ano** | Nové ve v1. |
 | `user.read-teachers` | `listUsers` | ne | ne | **ano** | Nové ve v1. |
+| `user.read-people` | `searchPeople`, `getPerson` | ne | ne | **ano** | Nové (#1061): hledání osoby a její údaje; otevření cizí osoby se audituje (AUD-013). |
+| `user.read-person-access` | `getPersonAccess` | ne | ne | **ano** | Nové (#1061): co osoba může otevřít a proč; zobrazení cizí osoby se audituje (AUD-014). |
 | `user.read-students` | `searchStudents` | ne | **ano** | **ano** | Nové ve v1.1. |
 | `user.search-teachers` | `searchTeachers` (PV-3) | ne | **ano** | **ano** | Nové po v1; i pro výběr spolupracovníka kapitoly (ADR 0010 R103). |
 | `documentation.read` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | **ano** – role návodu | **ano** – role návodu | **ano** – role návodu | Starý systém filtruje návody na serveru podle rolí; M2-13 je měl jako statické soubory. |
@@ -285,6 +291,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `analytics.preferences-own` | `updateMyLearningPreferences` (planned, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
 | `analytics.export` | `startLearningExport` (AN-9) | ne | ne | **ano** | Nové ve fázi 3. |
 | `analytics.export-download` | `downloadLearningExport` (AN-9) | ne | ne | **ano** – spustil ji (jinak 403) | Nové ve fázi 3. |
+| `analytics.read-use-summary` | `getUseSummary` | ne | ne | **ano** | Nové (#1061): anonymní souhrn užívání; počty lidí na desítky a od 10 (AN-072). |
 | `audit.read` | – (mimo API) | ne | ne | **? Q5** |  |
 | `personal-data.erase` | `requestPersonalDataErasure` | ne | ne | **ano** |  |
 | `personal-data.export-own` | – (mimo API) | nikdo | nikdo | nikdo |  |

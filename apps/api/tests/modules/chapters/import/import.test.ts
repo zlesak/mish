@@ -339,6 +339,18 @@ describe('the request is refused before an operation exists', () => {
     expect(await archives().countDocuments()).toBe(0);
   });
 
+  it('#1039: a file of zero bytes → 422 with FILE_EMPTY, which the client sends again; nothing stored', async () => {
+    const res = await importZip(Buffer.alloc(0));
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({
+      code: 'ARCHIVE_REJECTED',
+      params: { reason: 'empty', fileName: 'kniha.zip' },
+      errors: [{ pointer: '/file', code: 'FILE_EMPTY' }],
+    });
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await ops().countDocuments()).toBe(0);
+  });
+
   it('over the size limit → 413 FILE_TOO_LARGE, nothing stored', async () => {
     const res = await importZip(Buffer.alloc(MAX_BYTES + 10, 1));
     expect(res.status).toBe(413);

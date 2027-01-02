@@ -97,6 +97,7 @@ const fakeModels: ModelsPublicApi = {
 
 /** Chapters: existing ones with names; `ch-hidden` exists but nobody may read it (chapter-access false for every role). */
 const chapterNames = new Map<string, string>();
+/** QZ-091 is chapter-join.test.ts; here the caller may join every chapter that exists. */
 const fakeChapters = {
   iterateChaptersForIndex: async function* () {},
   getChapterForIndex: async () => null,
@@ -105,6 +106,7 @@ const fakeChapters = {
   readableQuickChapters: async () => [],
   getChapterNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (chapterNames.has(id) ? [[id, chapterNames.get(id)!] as const] : []))),
+  joinRight: async () => 'allowed',
 } as unknown as ChaptersPublicApi;
 
 const owners = { allow: true };
@@ -1203,6 +1205,15 @@ describe('QuizzesPublicApi for assessment (M3-5 port, R43, R47, S1)', () => {
     expect(forAttempt!.issues.map((i) => i.code)).toEqual(['MODEL_NOT_PUBLISHED']);
   });
 
+  it('#1058: dueDate: the stored date, null without one, undefined for a quiz that does not exist', async () => {
+    const dated = await createQuiz({ dueAt: '2027-01-15T22:59:00.000Z' });
+    const dateless = await createQuiz();
+    expect(await port().dueDate(dated.id)).toEqual(new Date('2027-01-15T22:59:00.000Z'));
+    expect(await port().dueDate(dateless.id)).toBeNull();
+    expect(await port().dueDate('missing')).toBeUndefined();
+    expect(await port().dueDate('bad$')).toBeUndefined();
+  });
+
   it('quizFacts, showCorrectAnswers, getQuizSettings: no questions; deleted = absent', async () => {
     const q = await createQuiz({ showCorrectAnswers: true });
     const facts = await port().quizFacts(q.id, principal('bart', ['student']));
@@ -2057,6 +2068,47 @@ describe('the pass limit of a quiz (#1021, ASM-075)', () => {
 
 // ------------------------------------------------------------------------------------------------- unfinished drafts
 
+describe('the date of a quiz (#1058, QZ-093)', () => {
+  const put = async (id: string, over: Record<string, unknown>) =>
+    http()
+      .put(`/api/quizzes/${id}`)
+      .set(await alice())
+      .send(input(over));
+
+  it('is kept as a UTC instant, kept by an update that does not say it, and taken away by null', async () => {
+    const created = await create();
+    expect(created.body).toMatchObject({ dueAt: null, closeAfterDue: false, pastDue: false });
+    const id = created.body.id;
+    const set = await put(id, { dueAt: '2099-01-15T23:59:00+01:00', closeAfterDue: true, version: 1 });
+    expect(set.body, JSON.stringify(set.body)).toMatchObject({
+      dueAt: '2099-01-15T22:59:00.000Z',
+      closeAfterDue: true,
+      pastDue: false,
+    });
+    const kept = await put(id, { version: 2 });
+    expect(kept.body).toMatchObject({ dueAt: '2099-01-15T22:59:00.000Z', closeAfterDue: true });
+    const past = await put(id, { dueAt: '2020-01-01T00:00:00.000Z', version: 3 });
+    expect(past.body).toMatchObject({ dueAt: '2020-01-01T00:00:00.000Z', pastDue: true });
+    const none = await put(id, { dueAt: null, version: 4 });
+    expect(none.body).toMatchObject({ dueAt: null, closeAfterDue: false, pastDue: false });
+  });
+
+  it('refuses a date without its zone', async () => {
+    expect((await create({ dueAt: '2099-01-15T23:59:00' })).status).toBe(400);
+  });
+
+  it.each(['9999-12-31T23:59:00-01:00', '3000-01-01T00:00:00Z', '1999-12-31T23:59:00Z'])(
+    'refuses the date %s, out of the years 2000 to 2999',
+    async (dueAt) => {
+      const res = await http()
+        .post('/api/quizzes')
+        .set(await alice())
+        .send(input({ dueAt }));
+      expect(res.status).toBe(422);
+    },
+  );
+});
+
 describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {
   const put = async (id: string, over: Record<string, unknown>) =>
     http()
@@ -2136,5 +2188,32 @@ describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {
     expect(result).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
     expect((await quizzes().findOne({ _id: q.id }))!.state).toBe('draft');
     expect((await withAnswers(q.id)).body.state).toBe('draft');
+  });
+});
+
+describe('QZ-094: the subchapter that explains a question', () => {
+  it('is stored with the question, said only with the key, and taken as it is now', async () => {
+    const quiz = await createQuiz({
+      chapterId: 'ch-1',
+      questions: [{ ...single(), subchapterId: 'sub-1' }, open()],
+    });
+    expect(quiz.questions.map((q) => q['subchapterId'])).toEqual(['sub-1', undefined]);
+    const plain = await get(`/api/quizzes/${quiz.id}`, alice);
+    expect(plain.status).toBe(200);
+    expect(JSON.stringify(plain.body)).not.toContain('sub-1');
+    const api = app.get(QuizzesPublicApi);
+    const first = quiz.questions[0]!.questionId;
+    expect(await api.textPlaces(quiz.id)).toEqual({ chapterId: 'ch-1', subchapters: new Map([[first, 'sub-1']]) });
+  });
+
+  it('an id of a wrong shape is refused; without a chapter or a choice there is no place', async () => {
+    const res = await create({ questions: [{ ...single(), subchapterId: 'not an id' }] });
+    expect(res.status).toBe(400);
+    const api = app.get(QuizzesPublicApi);
+    const loose = await createQuiz({ questions: [{ ...single(), subchapterId: 'sub-1' }] });
+    expect(await api.textPlaces(loose.id)).toBeNull();
+    const without = await createQuiz({ chapterId: 'ch-1', questions: [single()] });
+    expect(await api.textPlaces(without.id)).toBeNull();
+    expect(await api.textPlaces('missing')).toBeNull();
   });
 });

@@ -27,6 +27,235 @@
 import * as zod from 'zod';
 
 /**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, které zároveň dohromady mají různá slova bez mezer, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export const searchPeopleQueryQMin = 3;
+export const searchPeopleQueryQMax = 100;
+
+export const searchPeopleQueryPageDefault = 0;
+export const searchPeopleQueryPageMin = 0;
+
+export const searchPeopleQuerySizeDefault = 20;
+export const searchPeopleQuerySizeMax = 50;
+
+export const SearchPeopleQueryParams = zod.object({
+  q: zod
+    .string()
+    .min(searchPeopleQueryQMin)
+    .max(searchPeopleQueryQMax)
+    .describe('Část jména nebo loginu, 3–100 znaků.'),
+  page: zod
+    .int()
+    .min(searchPeopleQueryPageMin)
+    .default(searchPeopleQueryPageDefault)
+    .describe('Číslo stránky od nuly (`PageRequest.pageNumber`).'),
+  size: zod
+    .int()
+    .min(1)
+    .max(searchPeopleQuerySizeMax)
+    .default(searchPeopleQuerySizeDefault)
+    .describe('Velikost stránky, 1–50, výchozí 20.'),
+});
+
+export const searchPeopleResponseOneTotalMin = 0;
+
+export const searchPeopleResponseOnePageMin = 0;
+
+export const SearchPeopleResponse = zod
+  .object({
+    total: zod.int().min(searchPeopleResponseOneTotalMin).describe('Celkový počet záznamů odpovídajících filtru.'),
+    page: zod.int().min(searchPeopleResponseOnePageMin).describe('Číslo vrácené stránky (od nuly).'),
+  })
+  .describe('Metadata stránky výpisu (`PageResult` bez prvků).')
+  .and(
+    zod.object({
+      elements: zod.array(
+        zod
+          .object({
+            id: zod.string().describe('Claim `sub`.'),
+            name: zod.string(),
+            login: zod.string().nullable().describe('Login (`preferred_username`); `null` = ještě nezapsaný.'),
+            roles: zod.array(zod.enum(['student', 'teacher', 'admin'])),
+          })
+          .describe('Řádek hledání osoby (zlesak/mish#1061); bez `lastSeen`.'),
+      ),
+    }),
+  )
+  .describe('Stránka nalezených lidí.');
+
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export const getPersonPathUserIdMax = 255;
+
+export const GetPersonParams = zod.object({
+  userId: zod.string().min(1).max(getPersonPathUserIdMax).describe('Claim `sub`.'),
+});
+
+export const GetPersonResponse = zod
+  .object({
+    id: zod.string().describe('Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu).'),
+    name: zod.string().describe('Zobrazované jméno (claim `name`, jinak `preferred_username`).'),
+    login: zod
+      .string()
+      .nullish()
+      .describe(
+        'Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před\nv1.1, doplní se při dalším přihlášení.\n',
+      ),
+    roles: zod
+      .array(zod.enum(['student', 'teacher', 'admin']))
+      .describe('Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).'),
+    lastSeen: zod.iso
+      .datetime({ offset: true })
+      .describe('Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut).'),
+  })
+  .describe('Uživatel, který se aspoň jednou přihlásil (údaje z jeho posledního tokenu).');
+
+/**
+ * zlesak/mish#1061, AUTH-029. Publikované kapitoly a kvízy, které student právě může otevřít, se zdroji
+ * přístupu (všichni přihlášení, skupina, kurz, zpřístupnění jemu samotnému; u kvízu bez kapitoly
+ * `no-chapter`), a ty, které mu nějaké zpřístupnění teprve otevře (`upcoming`) nebo mu otevíralo do posledních
+ * 90 dnů (`ended`). Nikdy výsledky, pokusy, postup ani čtení; modely v seznamu nejsou. U učitele a správce
+ * vidí víc díky roli, proto je `byRole` `true` a seznamy jsou prázdné. Celý pohled je v jedné odpovědi
+ * (nejvýš 1000 otevřených a 1000 ostatních od každého druhu; `openTotal` a `otherTotal` říkají, kolik jich
+ * je), takže jedno otevření je jeden auditní záznam `user.read-person-access` (AUD-014). Neznámé `userId` je
+ * `404`. Jen správce (`user.read-person-access`).
+ * @summary Co osoba může otevřít a proč (správce)
+ */
+export const getPersonAccessPathUserIdMax = 255;
+
+export const GetPersonAccessParams = zod.object({
+  userId: zod.string().min(1).max(getPersonAccessPathUserIdMax).describe('Claim `sub`.'),
+});
+
+export const getPersonAccessResponseChaptersOpenTotalMin = 0;
+
+export const getPersonAccessResponseChaptersOtherTotalMin = 0;
+
+export const getPersonAccessResponseChaptersElementsMax = 2000;
+
+export const getPersonAccessResponseQuizzesOpenTotalMin = 0;
+
+export const getPersonAccessResponseQuizzesOtherTotalMin = 0;
+
+export const getPersonAccessResponseQuizzesElementsMax = 2000;
+
+export const GetPersonAccessResponse = zod
+  .object({
+    publicSample: zod
+      .string()
+      .nullable()
+      .describe('Název kapitoly veřejné ukázky, když ji osoba nemá mezi otevřenými: přečte si ji jako ukázku i tak.\n'),
+    byRole: zod.boolean().describe('Učitel nebo správce; vidí víc díky roli a seznamy jsou prázdné.'),
+    chapters: zod.object({
+      openTotal: zod
+        .int()
+        .min(getPersonAccessResponseChaptersOpenTotalMin)
+        .describe('Kolik jich osoba právě může otevřít.'),
+      otherTotal: zod
+        .int()
+        .min(getPersonAccessResponseChaptersOtherTotalMin)
+        .describe('Kolik se jich teprve otevře nebo skončilo v posledních 90 dnech.'),
+      elements: zod
+        .array(
+          zod.object({
+            id: zod.string(),
+            name: zod.string(),
+            status: zod.enum(['open', 'upcoming', 'ended']),
+            againFrom: zod.iso
+              .datetime({ offset: true })
+              .nullable()
+              .describe(
+                'U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji\ndrží otevřenou bez přerušení.\n',
+              ),
+            sources: zod.array(
+              zod.object({
+                kind: zod
+                  .enum(['everyone', 'group', 'person', 'no-chapter'])
+                  .describe('Komu je zpřístupnění určené; `no-chapter` = kvíz bez kapitoly (QZ-042).'),
+                groupId: zod.string().nullable(),
+                groupName: zod.string().nullable().describe('`null` u `group` = skupina už neexistuje.'),
+                courseId: zod
+                  .string()
+                  .nullable()
+                  .describe('Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.'),
+                courseName: zod.string().nullable(),
+                courseDraft: zod
+                  .boolean()
+                  .describe(
+                    'Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře.',
+                  ),
+                validFrom: zod.iso.datetime({ offset: true }).nullable(),
+                validTo: zod.iso.datetime({ offset: true }).nullable(),
+              }),
+            ),
+          }),
+        )
+        .max(getPersonAccessResponseChaptersElementsMax)
+        .describe('Nejdřív otevřené podle názvu, pak ostatní podle názvu.'),
+    }),
+    quizzes: zod.object({
+      openTotal: zod
+        .int()
+        .min(getPersonAccessResponseQuizzesOpenTotalMin)
+        .describe('Kolik jich osoba právě může otevřít.'),
+      otherTotal: zod
+        .int()
+        .min(getPersonAccessResponseQuizzesOtherTotalMin)
+        .describe('Kolik se jich teprve otevře nebo skončilo v posledních 90 dnech.'),
+      elements: zod
+        .array(
+          zod.object({
+            id: zod.string(),
+            name: zod.string(),
+            status: zod.enum(['open', 'upcoming', 'ended']),
+            againFrom: zod.iso
+              .datetime({ offset: true })
+              .nullable()
+              .describe(
+                'U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji\ndrží otevřenou bez přerušení.\n',
+              ),
+            sources: zod.array(
+              zod.object({
+                kind: zod
+                  .enum(['everyone', 'group', 'person', 'no-chapter'])
+                  .describe('Komu je zpřístupnění určené; `no-chapter` = kvíz bez kapitoly (QZ-042).'),
+                groupId: zod.string().nullable(),
+                groupName: zod.string().nullable().describe('`null` u `group` = skupina už neexistuje.'),
+                courseId: zod
+                  .string()
+                  .nullable()
+                  .describe('Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.'),
+                courseName: zod.string().nullable(),
+                courseDraft: zod
+                  .boolean()
+                  .describe(
+                    'Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře.',
+                  ),
+                validFrom: zod.iso.datetime({ offset: true }).nullable(),
+                validTo: zod.iso.datetime({ offset: true }).nullable(),
+              }),
+            ),
+          }),
+        )
+        .max(getPersonAccessResponseQuizzesElementsMax)
+        .describe('Nejdřív otevřené podle názvu, pak ostatní podle názvu.'),
+    }),
+  })
+  .describe('Co osoba může otevřít (AUTH-029).');
+
+/**
  * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R61, AUTH-026). Známí uživatelé,
  * kteří měli při posledním přihlášení roli `student` a **nemají** `teacher` ani `admin`, hledaní podle části
  * jména nebo loginu (`q` aspoň 3 znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně).

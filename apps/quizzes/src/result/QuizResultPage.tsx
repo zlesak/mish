@@ -5,7 +5,7 @@
 // names the student only on somebody else's result (ASM-070); the name stays out of the page's title.
 import { useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
@@ -14,6 +14,7 @@ import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useGetQuizResult } from '@mish/api-client/assessment';
 import { useGetQuizSummary } from '@mish/api-client/quizzes';
+import { closedByDate } from '../common/DueNote';
 import { useProblemText } from '../player/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
@@ -42,8 +43,8 @@ function useVisitAnswer<Q extends { data: unknown; error: unknown; isError: bool
 
 /**
  * "Zkusit znovu" (ASM-069): only a student at their own result, and only while the API says that a new attempt can be
- * started: the quiz is there for them and published, none is running and one is left (ASM-049). Both are asked again
- * whenever the result is opened; until both have answered, nothing is offered.
+ * started: the quiz is there for them and published, no date has closed it (QZ-093), none is running and one is left
+ * (ASM-049). Both are asked again whenever the result is opened; until both have answered, nothing is offered.
  */
 function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
   const options = { query: { enabled: ownByStudent, retry: false, refetchOnMount: 'always' as const } };
@@ -51,7 +52,9 @@ function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
   const mine = useVisitAnswer(quizId, useGetQuizAttemptState({ quizId }, options));
   if (!ownByStudent || !quiz || !mine) return false;
   const max = quiz.maxAttempts ?? null;
-  return quiz.state === 'published' && !mine.running && (max === null || mine.attemptsUsed < max);
+  return (
+    quiz.state === 'published' && !closedByDate(quiz) && !mine.running && (max === null || mine.attemptsUsed < max)
+  );
 }
 
 /** "Moje výsledky", from a page the remote gives no base path to (apps/shell/src/remotes.ts). */
@@ -60,6 +63,7 @@ const RESULTS_PATH = hrefs.results('/quizzes');
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { resultId = '' } = useParams();
   const { t } = useTranslation('quiz-player');
+  const format = useFormat();
   const problemText = useProblemText();
   // Nothing of a result stays in the client after the page is left (ASM-071): it may hold the key with the names of
   // areas, the next visit must show only what the server says then, and an attempt started from here sees none of it.
@@ -127,6 +131,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
       Page={Page}
       title={t('result.heading', { name: result.name ?? '' })}
       resultKey={resultId}
+      stepInAddress
       result={result}
       // Sent only for somebody else's result; in the bar, so it stands at every step.
       note={
@@ -141,6 +146,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
       notes={
         <>
           {result.completion === 'expired' ? <p className={styles.text}>{t('result.expiredNote')}</p> : null}
+          {result.missedDueAt ? (
+            <p className={styles.text}>{t('result.lateNote', { date: format.dateTime(result.missedDueAt) })}</p>
+          ) : null}
           {/* What the quiz's teacher sees, and that no attempt replaces another: said to the student only. */}
           {ownByStudent ? <p className={styles.hint}>{t('result.teacherSees')}</p> : null}
         </>

@@ -8,9 +8,10 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { actionFilter } from '../../shared/action-filter';
 import { compileFilter, filterUses } from '../../shared/compile-filter';
 import { grantActive } from '../../shared/grant-input';
-import type { AccessGrantDocument, ChapterDocument } from './chapter';
+import type { AccessGrantDocument, AccessTarget, ChapterDocument } from './chapter';
 
 /**
  * Read access to chapters (ADR 0003, D5, D7, ADR 0005 R35, CRS-001/002/003). One definition of the matrix condition
@@ -35,12 +36,57 @@ export function grantApplies(
   groupIds: readonly string[],
   now: Date,
 ): boolean {
-  const { target } = grant;
-  const applies =
-    target.type === 'all-authenticated' ||
-    (target.type === 'user' && target.userId !== undefined && target.userId === principal.sub) ||
-    (target.type === 'group' && target.groupId !== undefined && groupIds.includes(target.groupId));
-  return applies && grantActive(grant, now);
+  return grantTargets(grant, principal, groupIds) && grantActive(grant, now);
+}
+
+/**
+ * Whom a grant can be for: per kind of target, the field that names somebody and the values that mean the caller
+ * (`null` = every signed-in user). The one place of the rule for its three forms below; a new kind does not compile
+ * without a line here.
+ */
+function callerTargets(
+  principal: Principal,
+  groupIds: readonly string[],
+): Record<AccessTarget['type'], { field: 'userId' | 'groupId'; values: string[] } | null> {
+  return {
+    'all-authenticated': null,
+    user: { field: 'userId', values: [principal.sub] },
+    group: { field: 'groupId', values: [...groupIds] },
+  };
+}
+
+/** Whom the grant is for, whenever it holds: the caller, a group of theirs, or every signed-in user. */
+export function grantTargets(
+  { target }: AccessGrantDocument,
+  principal: Principal,
+  groupIds: readonly string[],
+): boolean {
+  const named = callerTargets(principal, groupIds)[target.type];
+  if (named === null) return true;
+  const value = named === undefined ? undefined : target[named.field];
+  return value !== undefined && named.values.includes(value);
+}
+
+/** `grantTargets` as a condition on one element of `accessGrants`. */
+export function grantTargetFilter(principal: Principal, groupIds: readonly string[]) {
+  return {
+    $or: Object.entries(callerTargets(principal, groupIds)).map(([type, named]) => ({
+      'target.type': type,
+      ...(named === null ? {} : { [`target.${named.field}`]: { $in: named.values } }),
+    })),
+  };
+}
+
+/** `grantTargets` as an aggregation expression over the variable `grant` (a projection of `accessGrants`). */
+export function grantTargetExpression(grant: string, principal: Principal, groupIds: readonly string[]) {
+  return {
+    $or: Object.entries(callerTargets(principal, groupIds)).map(([type, named]) => ({
+      $and: [
+        { $eq: [`${grant}.target.type`, type] },
+        ...(named === null ? [] : [{ $in: [`${grant}.target.${named.field}`, { $literal: named.values }] }]),
+      ],
+    })),
+  };
 }
 
 export function hasAccessGrant(
@@ -62,13 +108,7 @@ export function accessGrantFilter(
     accessGrants: {
       $elemMatch: {
         $and: [
-          {
-            $or: [
-              { 'target.type': 'all-authenticated' },
-              { 'target.type': 'user', 'target.userId': principal.sub },
-              { 'target.type': 'group', 'target.groupId': { $in: [...groupIds] } },
-            ],
-          },
+          grantTargetFilter(principal, groupIds),
           { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
           { $or: [{ validTo: null }, { validTo: { $gte: now } }] },
         ],
@@ -145,6 +185,23 @@ export function permissionCheck(matrix: PermissionMatrix, action: string, princi
     decide(matrix, [action], principal, chapterFacts(doc, principal, [], new Date())).ok
       ? null
       : { code: 'NOT_PERMITTED' };
+}
+
+/**
+ * What the caller may join something of theirs to: a course (SRC-026, CRS-036) or a quiz (QZ-091). `all` = any chapter
+ * (the admin, an unrestricted `course.edit-others`), `mine` = their own and shared ones (a cell of `course.edit-own`, a
+ * teacher), `none` = nothing (a student). It narrows what is readable, it never widens it.
+ */
+export type Shareable = 'all' | 'mine' | 'none';
+
+export function shareableBy(matrix: PermissionMatrix, principal: Principal): Shareable {
+  if (actionFilter(matrix, 'course.edit-others', principal).unrestricted) return 'all';
+  return actionFilter(matrix, 'course.edit-own', principal).anyOf.length > 0 ? 'mine' : 'none';
+}
+
+/** `mine` as a query: the chapter's owner, or a collaborator with `share` or `edit`. */
+export function ownOrSharedFilter(sub: string): Filter<ChapterDocument> {
+  return { $or: [{ ownerId: sub }, { 'collaborators.userId': sub }] };
 }
 
 type ChapterListCondition =

@@ -92,7 +92,10 @@
     },
     "open": {
       "label": "Vaše odpověď",
-      "hint": "Diakritika se počítá. Odpověď se ukládá sama po krátké pauze v psaní."
+      "hint": "Na diakritice nezáleží. Odpověď se ukládá sama po krátké pauze v psaní.",
+      "hintTrial": "Na diakritice nezáleží.",
+      "hintDiacritics": "Diakritika se počítá. Odpověď se ukládá sama po krátké pauze v psaní.",
+      "hintTrialDiacritics": "Diakritika se počítá."
     },
     "matching": {
       "hint": "Ke každé položce vlevo vyberte jednu možnost vpravo.",
@@ -156,7 +159,8 @@
     "lost": {
       "title": "Některé odpovědi se nezapočítaly",
       "closed": "Pokus se uzavřel z odpovědí uložených na serveru. Odpovědi, které server nedostal do konce času a 15 sekund tolerance, se nezapočítávají.",
-      "submitted": "Pokus byl mezitím odevzdán jinde (třeba v jiné kartě). Odpovědi z tohoto prohlížeče, které server do té doby nedostal, v něm nejsou.",
+      "submitted": "Pokus už byl mezitím odevzdaný, třeba z jiného okna nebo zařízení. Odpovědi z tohoto prohlížeče, které server do té doby nedostal, v něm nejsou.",
+      "refused": "Kvíz byl odeslán po vypršení časového limitu, ale bez odpovědí, které server předtím nepřijal.",
       "list": "{count, plural, one {Nezapočítala se odpověď na otázku {numbers}.} few {Nezapočítaly se odpovědi na otázky {numbers}.} other {Nezapočítaly se odpovědi na otázky {numbers}.}}",
       "show": "Zobrazit výsledek"
     },
@@ -173,6 +177,10 @@
     "question": {
       "hide": "Skrýt otázku",
       "show": "Zobrazit otázku"
+    },
+    "closedByDate": {
+      "title": "Kvíz je uzavřený",
+      "text": "Termín byl {date}. Nový pokus už nejde zahájit."
     }
   },
   "result": {
@@ -204,6 +212,7 @@
     "correctCountValue": "{correct} z {total} otázek",
     "submittedAt": "Odesláno",
     "expiredNote": "Odesláno po vypršení času",
+    "lateNote": "Odevzdáno po termínu, který byl {date}.",
     "chapter": "Kapitola",
     "attempt": "Pokus",
     "hiddenTitle": "Správné odpovědi vyučující nezveřejnil",
@@ -241,7 +250,9 @@
     "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný.",
     "choices": "Možnosti",
     "onlyDiacritics": "Od uznávané odpovědi se liší jen diakritikou. Diakritika se počítá.",
-    "openChapter": "Otevřít kapitolu {name}"
+    "openChapter": "Otevřít kapitolu {name}",
+    "spelling": "Uznáno, jen diakritika se liší. Správný pravopis: {spelling}",
+    "textPlace": "Vysvětlení v textu: {name}"
   },
   "trial": {
     "title": "Zkouška kvízu",

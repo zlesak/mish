@@ -118,7 +118,10 @@ paths:
         nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
         (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
         s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
-        QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
+        QZ-024, R43). Kvíz jde spojit jen s kapitolou, kterou volající vlastní nebo na ní má právo `share`/`edit`
+        (správce s jakoukoli; QZ-091): jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na
+        `/chapterId` a nic se neuloží. Kapitola, kterou volající nesmí číst, odpoví jako neexistující
+        (`CHAPTER_NOT_FOUND`). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
         `QuizModelsChanged`.
       x-mish-roles: [teacher]
       x-mish-permission: [quiz.create]
@@ -191,7 +194,9 @@ paths:
         Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
         (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
         zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
-        `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
+        `AREA_NOT_FOUND`). Právo na kapitolu (`CHAPTER_NOT_SHARED`, QZ-091) se ověřuje jen u **nového nebo
+        změněného** `chapterId`, a to toho, kdo ukládá: stávající spojení projde i po ztrátě práva a `null` ho vždy
+        zruší. `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
         přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
         `version` v těle je očekávaná verze; při neshodě `409 VERSION_CONFLICT` (QZ-033). Vydá `QuizChanged` a
         při změně modelů, názvu nebo stavu `QuizModelsChanged`.
@@ -539,6 +544,21 @@ components:
               maximum: 100
               description: |
                 Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.
+            dueAt:
+              type: [string, 'null']
+              format: date-time
+              example: '2027-01-15T22:59:00.000Z'
+              description: Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.
+            closeAfterDue:
+              type: boolean
+              example: false
+              description: |
+                `true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.
+            pastDue:
+              type: boolean
+              readOnly: true
+              example: false
+              description: Termín už podle hodin serveru uplynul (v okamžiku odpovědi).
             questionCount:
               type: integer
               minimum: 0
@@ -656,6 +676,17 @@ components:
           description: |
             Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,
             `pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+          example: '2027-01-15T22:59:00.000Z'
+          description: |
+            Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez
+            hodnoty si upravovaný kvíz nechá svůj.
+        closeAfterDue:
+          type: boolean
+          example: false
+          description: Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny.
         questions:
           type: array
           maxItems: 100
@@ -711,6 +742,14 @@ components:
           minimum: 1
           maximum: 100
           description: Body za správnou odpověď, vše nebo nic (QZ-007, ASM-029).
+        subchapterId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: |
+            „Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu
+            1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani
+            pokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.
+          example: 'Kd9f-mozek'
 
     SingleChoiceQuestion:
       description: Otázka s jednou správnou možností; možnosti se studentovi nemíchají (R41).
@@ -755,6 +794,13 @@ components:
               maxLength: 500
               default: ''
               description: Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.
+            requireDiacritics:
+              type: boolean
+              default: false
+              description: |
+                „Vyžadovat diakritiku“ (QZ-092, ASM-094); chybí = `false`. `true`: odpověď lišící se od uznávané jen
+                diakritikou je špatně; `false`: platí. Student ji zná předem, není součástí klíče.
+              example: false
 
     MatchingQuestion:
       description: |
@@ -939,7 +985,7 @@ components:
           type: boolean
           description: |
             Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.
-            Chybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.
+            Chybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.
 
     MatchingAnswerKey:
       x-mish-answer-key: true

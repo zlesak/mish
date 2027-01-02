@@ -61,14 +61,15 @@
     },
     "modelsUnknown": "The models of questions with an area on the model could not be checked yet; the server checks them on save.",
     "list": "Whole list",
-    "kind": "{code, select, QUIZ_INVALID {invalid quiz} QUIZ_NAME_EMPTY {missing quiz name} QUIZ_NAME_TOO_LONG {quiz name too long} QUIZ_DESCRIPTION_EMPTY {missing quiz description} QUIZ_DESCRIPTION_TOO_LONG {quiz description too long} QUIZ_TIME_LIMIT_INVALID {invalid time limit} QUIZ_MAX_ATTEMPTS_INVALID {invalid number of attempts} QUIZ_PASS_PERCENT_INVALID {invalid pass limit} QUIZ_SETTING_INVALID {invalid setting} QUIZ_CHAPTER_INVALID {invalid chapter} CHAPTER_NOT_FOUND {chapter that does not exist} QUIZ_NO_QUESTIONS {quiz without questions} QUIZ_TOO_MANY_QUESTIONS {too many questions} QUESTION_INVALID {invalid question} QUESTION_TYPE_UNKNOWN {invalid question} QUESTION_ID_INVALID {invalid question} QUESTION_TEXT_EMPTY {missing question text} QUESTION_TEXT_TOO_LONG {question text too long} QUESTION_POINTS_INVALID {invalid points} QUESTION_KEY_MISSING {missing correct answer} KEY_ITEM_MISSING {missing correct answer} KEY_ITEMS_EMPTY {missing correct answer} QUESTION_TOO_FEW_OPTIONS {too few items} QUESTION_TOO_MANY_OPTIONS {too many items} ITEM_INVALID {invalid item} ITEM_ID_INVALID {invalid item} OPTION_TEXT_EMPTY {missing item text} OPTION_TEXT_TOO_LONG {item text too long} KEY_INVALID {invalid correct answer} KEY_ITEM_UNKNOWN {invalid correct answer} KEY_ITEM_DUPLICATE {invalid correct answer} ORDER_INCOMPLETE {incomplete correct order} MATCHING_EMPTY {missing pairs} MATCHING_RIGHT_TWICE {wrongly matched pairs} MATCHING_LEFT_NOT_ONCE {wrongly matched pairs} OPEN_ANSWERS_EMPTY {missing accepted answer} OPEN_ANSWERS_TOO_MANY {too many accepted answers} OPEN_ANSWER_EMPTY {empty accepted answer} OPEN_ANSWER_TOO_LONG {accepted answer too long} OPEN_EXACT_MATCH_MISSING {case matching not set} TEXTURE_REF_MISSING {missing model or texture} TEXTURE_AREA_MISSING {missing correct area} AREA_ID_INVALID {invalid area} AREA_NOT_FOUND {invalid area} MODEL_NOT_FOUND {model that does not exist} TEXTURE_NOT_FOUND {texture missing from the model} MODEL_NOT_PUBLISHED {unpublished model} other {another broken rule}}",
+    "kind": "{code, select, QUIZ_INVALID {invalid quiz} QUIZ_NAME_EMPTY {missing quiz name} QUIZ_NAME_TOO_LONG {quiz name too long} QUIZ_DESCRIPTION_EMPTY {missing quiz description} QUIZ_DESCRIPTION_TOO_LONG {quiz description too long} QUIZ_TIME_LIMIT_INVALID {invalid time limit} QUIZ_MAX_ATTEMPTS_INVALID {invalid number of attempts} QUIZ_PASS_PERCENT_INVALID {invalid pass limit} QUIZ_DUE_INVALID {incomplete due date} QUIZ_SETTING_INVALID {invalid setting} QUIZ_CHAPTER_INVALID {invalid chapter} CHAPTER_NOT_SHARED {somebody else’s chapter} CHAPTER_NOT_FOUND {chapter that does not exist} QUIZ_NO_QUESTIONS {quiz without questions} QUIZ_TOO_MANY_QUESTIONS {too many questions} QUESTION_INVALID {invalid question} QUESTION_TYPE_UNKNOWN {invalid question} QUESTION_ID_INVALID {invalid question} QUESTION_TEXT_EMPTY {missing question text} QUESTION_TEXT_TOO_LONG {question text too long} QUESTION_POINTS_INVALID {invalid points} QUESTION_KEY_MISSING {missing correct answer} KEY_ITEM_MISSING {missing correct answer} KEY_ITEMS_EMPTY {missing correct answer} QUESTION_TOO_FEW_OPTIONS {too few items} QUESTION_TOO_MANY_OPTIONS {too many items} ITEM_INVALID {invalid item} ITEM_ID_INVALID {invalid item} OPTION_TEXT_EMPTY {missing item text} OPTION_TEXT_TOO_LONG {item text too long} KEY_INVALID {invalid correct answer} KEY_ITEM_UNKNOWN {invalid correct answer} KEY_ITEM_DUPLICATE {invalid correct answer} ORDER_INCOMPLETE {incomplete correct order} MATCHING_EMPTY {missing pairs} MATCHING_RIGHT_TWICE {wrongly matched pairs} MATCHING_LEFT_NOT_ONCE {wrongly matched pairs} OPEN_ANSWERS_EMPTY {missing accepted answer} OPEN_ANSWERS_TOO_MANY {too many accepted answers} OPEN_ANSWER_EMPTY {empty accepted answer} OPEN_ANSWER_TOO_LONG {accepted answer too long} OPEN_EXACT_MATCH_MISSING {case matching not set} TEXTURE_REF_MISSING {missing model or texture} TEXTURE_AREA_MISSING {missing correct area} AREA_ID_INVALID {invalid area} AREA_NOT_FOUND {invalid area} MODEL_NOT_FOUND {model that does not exist} TEXTURE_NOT_FOUND {texture missing from the model} MODEL_NOT_PUBLISHED {unpublished model} other {another broken rule}}",
     "remaining": "Left before publishing:",
     "todo": {
       "name": "name",
       "description": "description",
       "questions": "a question",
       "question": "question {n, number}"
-    }
+    },
+    "placeGone": "Question {n}: the chosen subchapter with the explanation is not in the joined chapter."
   },
   "blocked": {
     "titleSave": "The quiz cannot be saved",
@@ -133,7 +134,18 @@
     "passPercent": "Pass limit in %",
     "passPercentHint": "A whole number from 1 to 100: the per cent of the points needed to pass.",
     "passPoints": "{percent} = at least {points, number} of {max, plural, one {# point} other {# points}}",
-    "passAttempts": "The new limit applies only to attempts started after saving. Earlier ones, including unfinished ones, keep the limit they started with."
+    "passAttempts": "The new limit applies only to attempts started after saving. Earlier ones, including unfinished ones, keep the limit they started with.",
+    "due": {
+      "legend": "Due date",
+      "label": "The quiz has a due date",
+      "hint": "By when the quiz should be done. Students see the date with the quiz.",
+      "day": "Day",
+      "time": "Time",
+      "close": "Close the quiz after the date",
+      "closeHint": "Unchecked, the date only informs: the quiz can still be taken and you see “late” at the result. Checked, no new attempt can be started after the date; one started before can be finished.",
+      "past": "This date has passed. Every further submission will be late.",
+      "pastClosing": "This date has passed. Nobody can start a new attempt."
+    }
   },
   "questions": {
     "title": "Questions",
@@ -200,7 +212,9 @@
     "answers": "Accepted answers",
     "answer": "Accepted answer {n, number}",
     "exact": "Exact match (distinguish upper and lower case)",
-    "exactHint": "Off: letter case is ignored. Diacritics always count."
+    "exactHint": "Off: letter case is ignored.",
+    "diacritics": "Require diacritics",
+    "diacriticsHint": "Off: an answer that differs only in diacritics counts. On: it gets no points."
   },
   "matching": {
     "legend": "Pairs (a left item and the right item that belongs to it)",
@@ -274,9 +288,11 @@
     "QUIZ_TIME_LIMIT_INVALID": "The time limit must be a whole number of minutes from {min, number} to {max, number} (0 = no limit).",
     "QUIZ_MAX_ATTEMPTS_INVALID": "The number of attempts must be a whole number from {min, number} to {max, number}, or empty for unlimited.",
     "QUIZ_PASS_PERCENT_INVALID": "The pass limit must be a whole number from {min, number} to {max, number}.",
+    "QUIZ_DUE_INVALID": "Enter the day and the time of a due date in the years 2000–2999.",
     "QUIZ_SETTING_INVALID": "The setting for showing correct answers is not valid.",
     "QUIZ_CHAPTER_INVALID": "The chapter is not valid. Choose a chapter from the list.",
     "CHAPTER_NOT_FOUND": "The chosen chapter no longer exists. Choose another, or save the quiz without a chapter.",
+    "CHAPTER_NOT_SHARED": "You cannot join the quiz to the chosen chapter: it is not yours, and its owner has not let you edit or share it. Choose another, or save the quiz without a chapter.",
     "QUIZ_NO_QUESTIONS": "The quiz must have at least one question.",
     "QUIZ_TOO_MANY_QUESTIONS": "The quiz can have at most {max, number} questions.",
     "QUESTION_INVALID": "Question {question, number} has an invalid shape.",
@@ -376,6 +392,7 @@
     "text": "The earlier quiz can no longer be traced. Check the list; saving again creates a new one."
   },
   "chapterPicker": {
+    "onlyOwn": "Only your own chapters are offered, and those whose owner let you edit or share them.",
     "title": "Choose a chapter",
     "close": "Close",
     "search": "Chapter name",
@@ -409,6 +426,19 @@
   },
   "handedIn": {
     "title": "{count, plural, one {Students have handed in # attempt} other {Students have handed in # attempts}}",
-    "text": "If you change the wording, options or correct answer of a question, the results overview shows the earlier and the new wording separately. Handed-in attempts stay as they are and are not graded again."
+    "text": "If you change the wording, options or correct answer of a question, or whether it requires diacritics, the results overview shows the earlier and the new wording separately. Handed-in attempts stay as they are and are not graded again."
+  },
+  "place": {
+    "label": "Explanation in the text",
+    "none": "No link",
+    "hint": "Whoever answers wrong gets a link to this subchapter with the result.",
+    "noChapter": "An explanation in the text can be chosen when the quiz is joined to a chapter.",
+    "noSubchapters": "The joined chapter has no subchapters, there is nothing to link to.",
+    "failed": "The subchapters of the joined chapter could not be loaded.",
+    "goneOption": "A subchapter the chapter does not have",
+    "gone": "The chosen subchapter is not in the joined chapter. Students get no link to it.",
+    "loading": "Loading subchapters…",
+    "chosenLoading": "The chosen subchapter (loading…)",
+    "chosenFailed": "The chosen subchapter (could not be loaded)"
   }
 }

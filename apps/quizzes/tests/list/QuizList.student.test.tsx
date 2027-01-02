@@ -76,6 +76,27 @@ describe('quizzes listing for a student', () => {
     fetchSpy.mockImplementation(answer);
   });
 
+  it('#1058: a row says the date of the quiz and whether it has passed', async () => {
+    const q = (key: string, values: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, values);
+    const [, past] = q('list.meta.duePast', { date: '|' }).split('|');
+    const dated = (pastDue: boolean) =>
+      fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+        new URL(String(input), 'https://app').pathname === '/api/quizzes'
+          ? json({ total: 1, page: 0, elements: [{ ...quiz, dueAt: '2027-01-15T12:00:00.000Z', pastDue }] })
+          : answer(input),
+      );
+    const value = async () => (await screen.findByText(q('list.meta.due'))).parentElement!.textContent;
+    dated(false);
+    render(remote(i18n, '/quizzes'));
+    expect(await value()).toContain('2027');
+    expect(await value()).not.toContain(past);
+    cleanup();
+    dated(true);
+    render(remote(i18n, '/quizzes'));
+    expect(await value()).toContain(past);
+    fetchSpy.mockImplementation(answer);
+  });
+
   it('has no scope switch, no create button, no state badge, and shows the last result', async () => {
     render(remote(i18n, '/quizzes?scope=mine&state=draft'));
     const link = await screen.findByRole('link', { name: 'Kosti stehna' });

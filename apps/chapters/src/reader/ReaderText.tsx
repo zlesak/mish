@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import type { AreaRef } from '@mish/content';
-import { ContentView } from '@mish/content/react';
+import { ContentView, type ContentViewProps } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
 import type { ViewerArea } from '@mish/3d-viewer';
 import { Button } from '@mish/ui/button';
@@ -46,6 +46,9 @@ export interface ReaderTextProps {
   after?: ReactNode;
   /** The address of a step, where it has one. */
   stepHref?: (index: number) => string;
+  /** How a stored picture is drawn; without it with the signed-in reader's token. */
+  renderImage?: ContentViewProps['renderImage'];
+  renderImageCredit?: ContentViewProps['renderImageCredit'];
   /** What this reader has read; none for who only looks at the chapter. */
   progress?: { read: ReadonlySet<string>; readCount: number; total: number };
   content: {
@@ -386,8 +389,8 @@ export function ReaderText(props: ReaderTextProps) {
             <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
               <ContentView
                 content={{ blocks: s.blocks }}
-                renderImage={renderChapterImage}
-                renderImageCredit={renderImageCredit}
+                renderImage={props.renderImage ?? renderChapterImage}
+                renderImageCredit={props.renderImageCredit ?? renderImageCredit}
                 {...content}
               />
             </section>

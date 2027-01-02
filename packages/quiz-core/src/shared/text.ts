@@ -1,3 +1,5 @@
+import { QUIZ_LIMITS } from '../limits/index.js';
+
 /** Code points of `s`, but stops counting past `max + 1` (CPU bound on hostile strings). */
 export function codePointsOver(s: string, max: number): boolean {
   if (s.length <= max) return false;
@@ -25,3 +27,10 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
 export const own = (o: object, k: string): boolean => Object.hasOwn(o, k);
 export const isInt = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+/** A date-time with its zone (`Z` or an offset): without one the instant would be a guess. */
+export const isInstant = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(Z|[+-]\d{2}:\d{2})$/.test(v)) return false;
+  // NaN for what is no date, which is in no range.
+  const year = new Date(v).getUTCFullYear();
+  return year >= QUIZ_LIMITS.dueYearMin && year <= QUIZ_LIMITS.dueYearMax;
+};

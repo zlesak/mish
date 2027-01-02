@@ -47,7 +47,9 @@
       "points": "⟦Bóóďů:⟧",
       "owner": "⟦Vláášťňík:⟧",
       "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
-      "updated": "⟦ŮŮpřávěěňó:⟧"
+      "updated": "⟦ŮŮpřávěěňó:⟧",
+      "due": "⟦Ťěěřmíň⟧",
+      "duePast": "⟦{date} (ůůplýňůůl)⟧"
     },
     "pagination": {
       "label": "⟦Šťřááňkóvááňí kvíížů⟧",
@@ -193,8 +195,8 @@
       "repair": {
         "titlePublished": "⟦Kvííž ťěď ňěějďě špůůšťíť⟧",
         "titleDraft": "⟦Kvííž má ňáálěžýý, kťěřéé břáňíí půblííkóvááňí⟧",
-        "textPublished": "⟦Ňěěkťěřáá óťáážká óóďkážůůjě ňáá móďěěl ňěbóó óbláášť, kťěřáá ůž ňěěňí ďóóšťůpňáá. Šťůďěěňťí kvííž ňěšpůůšťí, ďóókůď hóó ňěóópřávííťě v ěěďíťóóřů.⟧",
-        "textDraft": "⟦Ňěěkťěřáá óťáážká óóďkážůůjě ňáá móďěěl ňěbóó óbláášť, kťěřáá ůž ňěěňí ďóóšťůpňáá. Přěď půůblíkóóváňíím kvíž óópřávťěě v ěďííťóřůů.⟧",
+        "textPublished": "⟦Ňěěkťěřáá óťáážká póóůžíívá móóďěl ňěěbó óóblášť, kťěěřé ťěěď ňějďěě póůůžíť. Šťůůďěňťíí kvíž ňěěšpůšťíí, ďókůůď ťó ňěěňápřáávíťěě.⟧",
+        "textDraft": "⟦Ňěěkťěřáá óťáážká póóůžíívá móóďěl ňěěbó óóblášť, kťěěřé ťěěď ňějďěě póůůžíť. Ňáápřávťěě ťó přěěď půblííkóvááňím kvíížů.⟧",
         "item": "⟦ÓÓťážkáá {number, number}: {problem}⟧",
         "itemUnknown": "⟦{problem}⟧",
         "modelNotPublished": "⟦móóďěl ňěěňí půůblíkóóváňýý⟧",
@@ -275,5 +277,12 @@
   },
   "trial": {
     "title": "⟦Žkóóůškáá kvížůů⟧"
+  },
+  "due": {
+    "before": "⟦Výýplňťě ďóó {date}.⟧",
+    "beforeClosing": "⟦Výýplňťě ďóó {date}. Póó ťěřmííňů ůůž ňóvýý pókůůš ňěžááhájííťě.⟧",
+    "after": "⟦Ťěěřmíň býýl {date}. Kvííž můžěěťě výýplňíť íí ťěď, óóďěvžďááňí bůůďě óóžňáčěěňé „póó ťěřmííňů“.⟧",
+    "afterClosing": "⟦Kvííž šě ůůžávřěěl {date}.⟧",
+    "afterClosingRunning": "⟦Ťěěřmíň býýl {date}. Ňóóvý póókůš ůůž ňějďěě žáháájíť, řóóžpřáčóóváňýý můžěěťě ďóókóňčííť.⟧"
   }
 }

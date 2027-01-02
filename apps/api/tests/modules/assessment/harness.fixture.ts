@@ -32,7 +32,7 @@ import type { Db, MongoClient } from 'mongodb';
 import { configureApp, createExpress } from '../../../src/configure-app';
 import { runMigrations } from '../../../src/migrations/run-migrations';
 import { defaultFlagValues } from '@mish/flags';
-import { ChaptersPublicApi, ChapterTextSearch } from '../../../src/modules/chapters';
+import { ChaptersPublicApi, ChapterTextSearch, ChapterOutlineSource } from '../../../src/modules/chapters';
 import { FlagsModule } from '../../../src/modules/flags';
 import { ModelAreaNames, ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../../../src/modules/models';
 import { UsersPublicApi } from '../../../src/modules/users';
@@ -188,9 +188,24 @@ export class FakeQuizzes extends QuizzesForAssessment {
     };
   }
 
+  async textPlaces(quizId: string) {
+    const q = this.quizzes.get(quizId);
+    if (q === undefined || q.deleted || q.quiz.chapterId === null) return null;
+    const subchapters = new Map(
+      q.quiz.questions.flatMap((x) => (x.subchapterId ? [[x.questionId, x.subchapterId] as const] : [])),
+    );
+    return { chapterId: q.quiz.chapterId, subchapters };
+  }
+
   async currentQuestions(quizId: string) {
     const q = this.quizzes.get(quizId);
     return q === undefined || q.deleted ? null : q.quiz.questions;
+  }
+
+  async dueDate(quizId: string): Promise<Date | null | undefined> {
+    const q = this.quizzes.get(quizId);
+    if (q === undefined || q.deleted) return undefined;
+    return q.quiz.dueAt ? new Date(q.quiz.dueAt) : null;
   }
 
   async showCorrectAnswers(quizId: string): Promise<boolean | null> {
@@ -242,15 +257,26 @@ export const fakeAreaNames = {
   getAreaNames: async (modelId: string, textureId: string) => areaNamesByTexture.get(`${modelId}/${textureId}`) ?? null,
 } as unknown as ModelAreaNames;
 
-/** Chapters for the real `quizzes` module: ch-1 readable by everyone, ch-hidden by nobody. */
+/** Chapters for the real `quizzes` module: ch-1 readable by everyone, ch-carol by carol alone, ch-hidden by nobody. */
 export const fakeChaptersApi = {
   iterateChaptersForIndex: async function* () {},
   getChapterForIndex: async () => null,
-  filterReadable: async (_p: Principal, ids: readonly string[]) => [...new Set(ids)].filter((id) => id === 'ch-1'),
+  filterReadable: async (p: Principal, ids: readonly string[]) =>
+    [...new Set(ids)].filter((id) => id === 'ch-1' || (id === 'ch-carol' && p.sub === 'carol')),
   readableQuickChapters: async () => [],
   getChapterNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (id === 'ch-1' || id === 'ch-hidden' ? [[id, 'Mozek'] as const] : []))),
+  joinRight: async () => 'allowed',
 } as unknown as ChaptersPublicApi;
+
+/** QZ-094: the subchapters each chapter has now; a test renames, removes or adds them here. */
+export const chapterOutlines = new Map<string, { id: string; title: string }[]>();
+export const fakeOutlines: ChapterOutlineSource = {
+  getOutline: async (id: string) => {
+    const subchapters = chapterOutlines.get(id);
+    return subchapters === undefined ? null : { ownerId: 'alice', subchapters };
+  },
+};
 
 @Global()
 @Module({
@@ -364,6 +390,8 @@ export async function startHarness(
   mongoUrl: string,
   { captureLogger, createTestIssuer, testConfig, testDatabase }: TestKit,
   mode: 'fake' | 'real' = 'fake',
+  /** The real `chapters` module over chapters a test stores, in place of the fake chapters and outlines. */
+  chapters: 'fake' | 'real' = 'fake',
 ): Promise<Harness> {
   const t = await testDatabase(mongoUrl, { maxPoolSize: 60 });
   await runMigrations({ url: t.url });
@@ -389,12 +417,14 @@ export async function startHarness(
     .useValue(fakeModelsApi)
     .overrideProvider(ModelAreaNames)
     .useValue(fakeAreaNames)
-    .overrideProvider(ChaptersPublicApi)
-    .useValue(fakeChaptersApi)
     .overrideProvider(UsersPublicApi)
     .useValue(fakeUsers)
     .overrideProvider(ASSESSMENT_CLOCK)
     .useValue(clock.now);
+  if (chapters === 'fake') {
+    builder.overrideProvider(ChaptersPublicApi).useValue(fakeChaptersApi);
+    builder.overrideProvider(ChapterOutlineSource).useValue(fakeOutlines);
+  }
   if (mode === 'fake') builder.overrideProvider(QuizzesForAssessment).useValue(quizzes);
   const ref = await builder.compile();
   const app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));

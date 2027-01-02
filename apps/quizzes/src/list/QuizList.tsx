@@ -365,6 +365,14 @@ function QuizRow({
         },
         { label: t('list.meta.questions'), value: format.number(quiz.questionCount) },
         { label: t('list.meta.points'), value: format.number(quiz.maxScore) },
+        quiz.dueAt
+          ? {
+              label: t('list.meta.due'),
+              value: quiz.pastDue
+                ? t('list.meta.duePast', { date: format.dateTime(quiz.dueAt) })
+                : format.dateTime(quiz.dueAt),
+            }
+          : null,
         // The owner for everyone, as in chapters: the Vlastník filter offers these names, so a student sees whom they
         // filter by (DEVCR-M3-7b NIT 2).
         owner ? { label: t('list.meta.owner'), value: owner } : null,

@@ -97,6 +97,13 @@
       }
     },
     {
+      "id": "pdue",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz může mít <b>termín</b>. Je napsaný na stránce kvízu, ve výpisu kvízů, pod textem kapitoly i na úvodní stránce; pod kapitolou a na úvodní stránce u kvízu, který se termínem uzavře, stojí <i>zavírá se</i>. Po termínu kvíz obvykle vyplnit můžete, odevzdání je jen označené jako <i>po termínu</i>. Pokud stránka kvízu píše, že po termínu nový pokus nezahájíte, platí to podle hodin serveru i na stránce otevřené dříve; pokus zahájený včas dokončíte a odevzdáte jako obvykle."
+      }
+    },
+    {
       "id": "h8",
       "type": "header",
       "data": {
@@ -166,7 +173,7 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Nad polem může být nápověda od učitele, například v jaké jednotce nebo jakým jazykem odpovědět. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud vyučující nepožaduje přesnou shodu.",
+            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Nad polem může být nápověda od učitele, například v jaké jednotce nebo jakým jazykem odpovědět. Velikost písmen se rozlišuje, jen když vyučující požaduje přesnou shodu. Zda záleží na diakritice, čtete pod polem: <i>Diakritika se počítá</i>, nebo <i>Na diakritice nezáleží</i>.",
             "meta": {},
             "items": []
           },
@@ -280,7 +287,7 @@
       "id": "p17d",
       "type": "paragraph",
       "data": {
-        "text": "Na kvíz odpovídejte jen v jednom okně. Když na něj odpovíte i v jiném okně nebo na jiném zařízení, stránka po návratu do okna nebo po uložení odpovědi napíše <i>Kvíz je otevřený i jinde</i> a ukáže odpovědi uložené odtamtud; mohou nahradit vaši neodeslanou změnu. Když na to přijde až při odesílání, kvíz se neodevzdá: zkontrolujte odpovědi a odevzdejte ho znovu."
+        "text": "Na kvíz odpovídejte jen v jednom okně. Když na něj odpovíte i v jiném okně nebo na jiném zařízení, stránka po návratu do okna nebo po uložení odpovědi napíše <i>Kvíz je otevřený i jinde</i> a ukáže odpovědi uložené odtamtud; mohou nahradit vaši neodeslanou změnu. Když na to přijde až při odesílání, kvíz se neodevzdá: zkontrolujte odpovědi a odevzdejte ho znovu. Pokud jste kvíz mezitím odevzdali z jiného okna, platí to odevzdání a stránka vyjmenuje otázky, u kterých se odpověď napsaná tady nezapočítala."
       }
     },
     {
@@ -295,7 +302,7 @@
       "id": "p19",
       "type": "paragraph",
       "data": {
-        "text": "Zbývající čas je stále vidět: nad otázkami, na telefonu na šířku dole mezi tlačítky <b>Předchozí</b> a <b>Další</b>. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
+        "text": "Zbývající čas je stále vidět: nad otázkami, na telefonu na šířku dole mezi tlačítky <b>Předchozí</b> a <b>Další</b>. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Když se některá odpověď nezapočítala, dialog řekne, na kterou otázku. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
       }
     },
     {
@@ -354,7 +361,7 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, jinak <i>Splněno</i>; pod hranicí pro splnění vždy <i>Nesplněno</i>, i kdyby to bylo 92 % při hranici 95 %), hranici pro splnění, počet správných odpovědí a u každé otázky, jestli byla správně, špatně, nebo nezodpovězena. U otázek s výběrem vidíte všechny možnosti a u té, kterou jste zvolili, je napsáno <i>Odpověď</i>; u otázky, která nevyšla, vede odkaz do kapitoly. Pod skóre čtete, co z pokusu vidí vyučující. Správné odpovědi uvidíte jen tehdy, když to vyučující u kvízu povolil (pak výsledek také upozorní, že se vaše otevřená odpověď lišila jen diakritikou); jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, jinak <i>Splněno</i>; pod hranicí pro splnění vždy <i>Nesplněno</i>, i kdyby to bylo 92 % při hranici 95 %), hranici pro splnění, počet správných odpovědí a u každé otázky, jestli byla správně, špatně, nebo nezodpovězena. U otázek s výběrem vidíte všechny možnosti a u té, kterou jste zvolili, je napsáno <i>Odpověď</i>; u otázky, která nevyšla, vede odkaz do kapitoly; vybral-li vyučující místo v textu, jmenuje se <i>Vysvětlení v textu</i> s názvem podkapitoly a otevře přímo ji (tlačítkem Zpět prohlížeče se vrátíte k téže otázce výsledku). Pod skóre čtete, co z pokusu vidí vyučující. Správné odpovědi uvidíte jen tehdy, když to vyučující u kvízu povolil (pak výsledek u otevřené odpovědi lišící se jen diakritikou také ukáže správný pravopis, je-li uznaná, nebo napíše, že se liší jen diakritikou, je-li neuznaná); jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
             "meta": {},
             "items": []
           },

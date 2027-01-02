@@ -103,6 +103,8 @@ export function MultipleChoiceInput({ question, answer, onChange }: QuestionInpu
 export function OpenTextInput({ question, answer, onDraft, onFlush }: QuestionInputProps<OpenTextAttemptQuestion>) {
   const { t } = useTranslation('quiz-player');
   const text = answer?.type === 'OPEN_TEXT' ? answer.text : '';
+  // ASM-093: a trial keeps nothing, so nothing here says that it does.
+  const trial = use(TrialContext);
   const fieldId = useId();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flushRef = useRef(onFlush);
@@ -152,7 +154,14 @@ export function OpenTextInput({ question, answer, onDraft, onFlush }: QuestionIn
         }}
       />
       <p id={`${fieldId}-hint`} className={styles.hint}>
-        {t('player.open.hint')}
+        {/* ASM-094: whether diacritics count is said before the answer is written. */}
+        {question.requireDiacritics
+          ? trial
+            ? t('player.open.hintTrialDiacritics')
+            : t('player.open.hintDiacritics')
+          : trial
+            ? t('player.open.hintTrial')
+            : t('player.open.hint')}
       </p>
     </div>
   );

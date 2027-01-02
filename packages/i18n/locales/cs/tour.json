@@ -78,6 +78,10 @@
       "title": "Moje výsledky",
       "body": "Tady najdete výsledky svých kvízů. Odkaz je i v nabídce účtu."
     },
+    "adminTasks": {
+      "title": "Správa",
+      "body": "Na Přehledu máte v bloku Správa hledání osoby, návod k odchodu učitele, souhrn užívání a skupiny."
+    },
     "adminContent": {
       "title": "Správa obsahu",
       "body": "Jako správce vidíte všechny kapitoly a můžete je upravit i jim změnit vlastníka."

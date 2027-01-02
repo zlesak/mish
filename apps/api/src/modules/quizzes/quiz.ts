@@ -36,6 +36,10 @@ export interface QuizDocument {
   showCorrectAnswers: boolean;
   /** #1021: missing on a quiz stored without it = 60 (`passPercentOf`). */
   passPercent?: number;
+  /** QZ-093: the instant the quiz is to be done by; missing or null = none. */
+  dueAt?: Date | null;
+  /** QZ-093: no new attempt after `dueAt`. */
+  closeAfterDue?: boolean;
   questions: Question[];
   /** Derived (quizModelIds): models of the texture questions, distinct, in question order. */
   modelIds: string[];
@@ -95,6 +99,7 @@ export function toCoreQuiz(doc: QuizDocument): Quiz {
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
     passPercent: passPercentOf(doc.passPercent),
+    ...(doc.dueAt ? { dueAt: doc.dueAt.toISOString(), closeAfterDue: doc.closeAfterDue === true } : {}),
     questions: doc.questions,
   };
 }
@@ -118,6 +123,10 @@ export interface QuickQuizView {
   readonly maxAttempts: number | null;
   readonly showCorrectAnswers: boolean;
   readonly passPercent: number;
+  readonly dueAt: string | null;
+  readonly closeAfterDue: boolean;
+  /** QZ-093: `dueAt` is over by the server's clock at this read. */
+  readonly pastDue: boolean;
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
@@ -125,8 +134,12 @@ export interface QuickQuizView {
   readonly issueCount?: number;
 }
 
+/** QZ-093: the instant itself still counts, the millisecond after it does not. */
+export const isPastDue = (dueAt: Date | null | undefined, now: Date): boolean =>
+  !!dueAt && now.getTime() > dueAt.getTime();
+
 /** QuickQuiz: list, summary, state changes. No questions, nothing of the key. */
-export function toQuickView(doc: Omit<QuizDocument, 'questions'>): QuickQuizView {
+export function toQuickView(doc: Omit<QuizDocument, 'questions'>, now: Date = new Date()): QuickQuizView {
   return {
     id: doc._id,
     name: doc.name,
@@ -144,6 +157,9 @@ export function toQuickView(doc: Omit<QuizDocument, 'questions'>): QuickQuizView
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
     passPercent: passPercentOf(doc.passPercent),
+    dueAt: doc.dueAt?.toISOString() ?? null,
+    closeAfterDue: doc.closeAfterDue === true,
+    pastDue: isPastDue(doc.dueAt, now),
     questionCount: doc.questionCount,
     maxScore: doc.maxScore,
     hasTextureQuestion: doc.hasTextureQuestion,
@@ -164,7 +180,7 @@ export function questionWithoutKey(q: Question): Record<string, unknown> {
       // R41: options keep the author order ("a) … d) všechny"); the key is a separate id, not a position.
       return { ...base, options: copyItems(q.options) };
     case 'OPEN_TEXT':
-      return { ...base, placeholder: q.placeholder ?? '' };
+      return { ...base, placeholder: q.placeholder ?? '', ...(q.requireDiacritics ? { requireDiacritics: true } : {}) };
     case 'ORDERING':
       return { ...base, items: byItemId(q.items) };
     case 'MATCHING':
@@ -176,7 +192,13 @@ export function questionWithoutKey(q: Question): Record<string, unknown> {
 
 /** `QuestionWithKey` of quiz.yaml (owner and admin): author order and the key with its `type`. */
 export function questionWithKey(q: Question): Record<string, unknown> {
-  const base = { questionId: q.questionId, type: q.type, questionText: q.questionText, points: q.points };
+  const base = {
+    questionId: q.questionId,
+    type: q.type,
+    questionText: q.questionText,
+    points: q.points,
+    ...(q.subchapterId === undefined ? {} : { subchapterId: q.subchapterId }),
+  };
   switch (q.type) {
     case 'SINGLE_CHOICE':
       return { ...base, options: copyItems(q.options), key: { type: q.type, correctItemId: q.key.correctItemId } };
@@ -190,6 +212,7 @@ export function questionWithKey(q: Question): Record<string, unknown> {
       return {
         ...base,
         placeholder: q.placeholder ?? '',
+        ...(q.requireDiacritics ? { requireDiacritics: true } : {}),
         key: { type: q.type, acceptableAnswers: [...q.key.acceptableAnswers], exactMatch: q.key.exactMatch },
       };
     case 'ORDERING':
@@ -243,6 +266,7 @@ const base = {
   questionId: z.string().nullable().optional(),
   questionText: z.string(),
   points: z.number(),
+  subchapterId: idSchema.optional(),
 };
 /**
  * correctMatches: a plain object of strings, passed on as it is. z.record would silently drop an own `__proto__` key
@@ -275,6 +299,7 @@ const questionInput = z.discriminatedUnion('type', [
     type: z.literal('OPEN_TEXT'),
     // Not an R42 limit (main 30. 11.): the contract's maxLength as a shape rule.
     placeholder: z.string().max(500).optional(),
+    requireDiacritics: z.boolean().optional(),
     // R40: exactMatch is required, a missing value is 400.
     key: z.object({ type: z.literal('OPEN_TEXT'), acceptableAnswers: z.array(z.string()), exactMatch: z.boolean() }),
   }),
@@ -309,6 +334,8 @@ export const quizInputSchema = z.object({
   maxAttempts: z.number().nullable(),
   showCorrectAnswers: z.boolean(),
   passPercent: z.number().optional(),
+  dueAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  closeAfterDue: z.boolean().optional(),
   questions: z.array(questionInput),
 });
 export type QuizInputShape = z.infer<typeof quizInputSchema>;

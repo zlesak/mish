@@ -1,14 +1,17 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { useAuth } from '@mish/auth';
 import { FacultyLogos } from '@mish/ui/landing-art';
 import actions from '../layout/actions.module.css';
 import { infoHref, paths } from '../paths';
+import { remotes } from '../remotes';
 import { useHydrated } from './useStory';
 import styles from './Lower.module.css';
 
 /** The guides' screenshots, copied into the release by the build (rsbuild.config.ts). */
 const shot = (name: string) => `/landing/guides/${name}.webp`;
+/** The sample's page, of the chapters remote. */
+const SAMPLE_PATH = `${remotes.chapters.basePath}/sample`;
 const NEXT_KEYS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 function Teach() {
@@ -118,10 +121,26 @@ function ForWhom() {
   );
 }
 
+/** Whether there is a public sample chapter (CH-078). A plain request: the landing page loads no API client. */
+function useSample() {
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/public-sample/status', { signal: controller.signal })
+      .then((response) => (response.ok ? (response.json() as Promise<{ available?: boolean }>) : null))
+      .then((body) => setAvailable(body?.available === true))
+      // eslint-disable-next-line mish/no-dropped-rejection -- no answer, no link: the page needs nothing else from this
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  return available;
+}
+
 /** What follows the interactive part (#611): features, the part for teachers, both faculties and the closing call. */
 export function Lower() {
   const { t } = useTranslation('landing');
   const { user } = useAuth();
+  const sample = useSample();
   const id = useId();
   const features = [
     [t('features.browserTitle'), t('features.browserText')],
@@ -185,6 +204,11 @@ export function Lower() {
           >
             {user ? t('overview') : t('start')}
           </a>
+          {sample ? (
+            <p className={styles.sample}>
+              {t('sample.text')} <a href={SAMPLE_PATH}>{t('sample.link')}</a>
+            </p>
+          ) : null}
           {user ? null : <ForWhom />}
         </div>
       </section>

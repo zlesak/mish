@@ -20,6 +20,10 @@ import * as zod from 'zod';
  * (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
  * Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
  * (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+ * Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+ * rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+ * odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+ * "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -80,6 +84,7 @@ export const startQuizAttemptResponseTwoQuestionsItemTwoTwoOptionsItemTextMax = 
 
 export const startQuizAttemptResponseTwoQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const startQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const startQuizAttemptResponseTwoQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const startQuizAttemptResponseTwoQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -339,6 +344,12 @@ export const StartQuizAttemptResponse = zod
                       .optional()
                       .describe(
                         'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                    requireDiacritics: zod
+                      .boolean()
+                      .default(startQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault)
+                      .describe(
+                        '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                       ),
                   }),
                 )
@@ -830,6 +841,7 @@ export const startQuizTrialResponseQuestionsItemTwoTwoOptionsItemTextMax = 500;
 
 export const startQuizTrialResponseQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const startQuizTrialResponseQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const startQuizTrialResponseQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const startQuizTrialResponseQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1005,6 +1017,12 @@ export const StartQuizTrialResponse = zod
                     .optional()
                     .describe(
                       'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                    ),
+                  requireDiacritics: zod
+                    .boolean()
+                    .default(startQuizTrialResponseQuestionsItemThreeTwoRequireDiacriticsDefault)
+                    .describe(
+                      '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                     ),
                 }),
               )
@@ -1391,6 +1409,7 @@ export const scoreQuizTrialResponseItemsItemQuestionTwoTwoOptionsItemTextMax = 5
 
 export const scoreQuizTrialResponseItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const scoreQuizTrialResponseItemsItemQuestionThreeTwoRequireDiacriticsDefault = false;
 export const scoreQuizTrialResponseItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const scoreQuizTrialResponseItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -1443,6 +1462,9 @@ export const scoreQuizTrialResponseItemsItemAnswerOneFiveOrderItemRegExp = new R
 export const scoreQuizTrialResponseItemsItemAnswerOneFiveOrderMax = 20;
 
 export const scoreQuizTrialResponseItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
+export const scoreQuizTrialResponseItemsItemTextPlaceChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemTextPlaceSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const scoreQuizTrialResponseItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1601,6 +1623,12 @@ export const ScoreQuizTrialResponse = zod
                       .optional()
                       .describe(
                         'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                    requireDiacritics: zod
+                      .boolean()
+                      .default(scoreQuizTrialResponseItemsItemQuestionThreeTwoRequireDiacriticsDefault)
+                      .describe(
+                        '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                       ),
                   }),
                 )
@@ -1895,6 +1923,16 @@ export const ScoreQuizTrialResponse = zod
             .describe(
               'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
             ),
+          textPlace: zod
+            .object({
+              chapterId: zod.string().regex(scoreQuizTrialResponseItemsItemTextPlaceChapterIdRegExp),
+              subchapterId: zod.string().regex(scoreQuizTrialResponseItemsItemTextPlaceSubchapterIdRegExp),
+              subchapterName: zod.string().min(1).describe('Současný název podkapitoly, prostý text.'),
+            })
+            .optional()
+            .describe(
+              '„Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající\nsmí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.\n',
+            ),
           correctAnswer: zod
             .union([
               zod.object({
@@ -1936,7 +1974,7 @@ export const ScoreQuizTrialResponse = zod
                   exactMatch: zod
                     .boolean()
                     .describe(
-                      'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                      'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                     ),
                 })
                 .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -2166,6 +2204,7 @@ export const getQuizAttemptResponseTwoQuestionsItemTwoTwoOptionsItemTextMax = 50
 
 export const getQuizAttemptResponseTwoQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const getQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault = false;
 export const getQuizAttemptResponseTwoQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const getQuizAttemptResponseTwoQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -2421,6 +2460,12 @@ export const GetQuizAttemptResponse = zod
                       .optional()
                       .describe(
                         'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                    requireDiacritics: zod
+                      .boolean()
+                      .default(getQuizAttemptResponseTwoQuestionsItemThreeTwoRequireDiacriticsDefault)
+                      .describe(
+                        '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                       ),
                   }),
                 )
@@ -2987,7 +3032,8 @@ export const SaveAttemptAnswerResponse = zod
  * a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
  * už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
- * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+ * uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+ * `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
  *
  * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
@@ -3126,131 +3172,154 @@ export const SubmitQuizAttemptBody = zod
     'Odevzdání; `answers` jsou jen ještě neuložené odpovědi, každá otázka nejvýš jednou. Odevzdání je konečné:\ntyto odpovědi přepíší uložené bez ohledu na `clientSeq` (ASM-041).\n',
   );
 
-export const submitQuizAttemptResponseOneOneIdMax = 64;
+export const submitQuizAttemptResponseOneOneOneIdMax = 64;
 
-export const submitQuizAttemptResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const submitQuizAttemptResponseOneOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const submitQuizAttemptResponseOneTwoQuizIdMax = 64;
+export const submitQuizAttemptResponseOneOneTwoQuizIdMax = 64;
 
-export const submitQuizAttemptResponseOneTwoQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const submitQuizAttemptResponseOneTwoAttemptIdMax = 64;
+export const submitQuizAttemptResponseOneOneTwoQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const submitQuizAttemptResponseOneOneTwoAttemptIdMax = 64;
 
-export const submitQuizAttemptResponseOneTwoAttemptIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const submitQuizAttemptResponseOneOneTwoAttemptIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
-export const submitQuizAttemptResponseOneTwoMaxScoreMin = 0;
+export const submitQuizAttemptResponseOneOneTwoMaxScoreMin = 0;
 
-export const submitQuizAttemptResponseOneTwoTotalScoreMin = 0;
+export const submitQuizAttemptResponseOneOneTwoTotalScoreMin = 0;
 
-export const submitQuizAttemptResponseOneTwoPercentageMin = 0;
-export const submitQuizAttemptResponseOneTwoPercentageMax = 100;
+export const submitQuizAttemptResponseOneOneTwoPercentageMin = 0;
+export const submitQuizAttemptResponseOneOneTwoPercentageMax = 100;
 
-export const submitQuizAttemptResponseOneTwoPassPercentMax = 100;
+export const submitQuizAttemptResponseOneOneTwoPassPercentMax = 100;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const submitQuizAttemptResponseTwoItemsItemPointsMin = 0;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseOneTwoItemsItemPointsMin = 0;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-
-export const submitQuizAttemptResponseTwoItemsItemQuestionOneTwoOptionsItemItemIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]{1,64}$',
-);
-export const submitQuizAttemptResponseTwoItemsItemQuestionOneTwoOptionsItemTextMax = 500;
-
-export const submitQuizAttemptResponseTwoItemsItemQuestionTwoOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-
-export const submitQuizAttemptResponseTwoItemsItemQuestionTwoTwoOptionsItemItemIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]{1,64}$',
-);
-export const submitQuizAttemptResponseTwoItemsItemQuestionTwoTwoOptionsItemTextMax = 500;
-
-export const submitQuizAttemptResponseTwoItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionOneOneQuestionIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-
-export const submitQuizAttemptResponseTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionOneTwoOptionsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemQuestionFourTwoLeftItemsItemTextMax = 500;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionOneTwoOptionsItemTextMax = 500;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionFourTwoRightItemsItemItemIdRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionTwoOneQuestionIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemQuestionFourTwoRightItemsItemTextMax = 500;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionFiveOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-
-export const submitQuizAttemptResponseTwoItemsItemQuestionFiveTwoItemsItemItemIdRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionTwoTwoOptionsItemItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemQuestionFiveTwoItemsItemTextMax = 500;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionTwoTwoOptionsItemTextMax = 500;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoTextureIdMax = 64;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault = false;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFourOneQuestionIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelModelIdMax = 64;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoLeftItemsItemTextMax = 500;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoRightItemsItemItemIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoRightItemsItemTextMax = 500;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelFileIdMax = 64;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFiveOneQuestionIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdMax = 64;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFiveTwoItemsItemItemIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionFiveTwoItemsItemTextMax = 500;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixOneQuestionIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoTextureIdMax = 64;
+
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelModelIdMax = 64;
+
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelFileIdMax = 64;
+
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdMax = 64;
+
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]+$',
 );
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdMax = 64;
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdMax = 64;
 
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]+$',
 );
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoLettersItemLetterRegExp = new RegExp('^[A-Z]{1,3}$');
-export const submitQuizAttemptResponseTwoItemsItemQuestionSixTwoLettersItemColorRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoLettersItemLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+export const submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoLettersItemColorRegExp = new RegExp(
   '^#[0-9A-Fa-f]{6}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneTwoItemIdsMax = 20;
-
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneThreeTextMax = 1000;
-
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneFourMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderMax = 20;
-
-export const submitQuizAttemptResponseTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
-
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneTwoItemIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneTwoItemIdsMax = 20;
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneTwoItemIdsMax = 20;
 
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax = 200;
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneThreeTextMax = 1000;
 
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax = 20;
-
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFourMatchesRegExpOne = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneFourMatchesRegExpOne = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFiveOrderItemRegExp = new RegExp(
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneFiveOrderMax = 20;
+
+export const submitQuizAttemptResponseOneTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
+export const submitQuizAttemptResponseOneTwoItemsItemTextPlaceChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseOneTwoItemsItemTextPlaceSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFiveOrderMax = 20;
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneTwoItemIdsMax = 20;
 
-export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax = 200;
+
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax = 20;
+
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneFourMatchesRegExpOne = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneFiveOrderItemRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneFiveOrderMax = 20;
+
+export const submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
+export const submitQuizAttemptResponseTwoNotCountedItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseTwoNotCountedMax = 100;
 
 export const SubmitQuizAttemptResponse = zod
   .object({
     id: zod
       .string()
       .min(1)
-      .max(submitQuizAttemptResponseOneOneIdMax)
-      .regex(submitQuizAttemptResponseOneOneIdRegExp)
+      .max(submitQuizAttemptResponseOneOneOneIdMax)
+      .regex(submitQuizAttemptResponseOneOneOneIdRegExp)
       .optional()
       .describe(
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
@@ -3288,16 +3357,16 @@ export const SubmitQuizAttemptResponse = zod
       quizId: zod
         .string()
         .min(1)
-        .max(submitQuizAttemptResponseOneTwoQuizIdMax)
-        .regex(submitQuizAttemptResponseOneTwoQuizIdRegExp)
+        .max(submitQuizAttemptResponseOneOneTwoQuizIdMax)
+        .regex(submitQuizAttemptResponseOneOneTwoQuizIdRegExp)
         .describe(
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
         ),
       attemptId: zod
         .string()
         .min(1)
-        .max(submitQuizAttemptResponseOneTwoAttemptIdMax)
-        .regex(submitQuizAttemptResponseOneTwoAttemptIdRegExp)
+        .max(submitQuizAttemptResponseOneOneTwoAttemptIdMax)
+        .regex(submitQuizAttemptResponseOneOneTwoAttemptIdRegExp)
         .describe(
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
         ),
@@ -3314,20 +3383,26 @@ export const SubmitQuizAttemptResponse = zod
         .describe(
           'Jak pokus skončil: `submitted` = odevzdal student, `expired` = uzavřel server po termínu z uložených\nodpovědí (ASM-046, ASM-048). Pozdní odevzdání po uzavření dostane výsledek s `expired` (R44).\n',
         ),
-      maxScore: zod.int().min(submitQuizAttemptResponseOneTwoMaxScoreMin),
-      totalScore: zod.int().min(submitQuizAttemptResponseOneTwoTotalScoreMin),
+      maxScore: zod.int().min(submitQuizAttemptResponseOneOneTwoMaxScoreMin),
+      totalScore: zod.int().min(submitQuizAttemptResponseOneOneTwoTotalScoreMin),
       percentage: zod
         .number()
-        .min(submitQuizAttemptResponseOneTwoPercentageMin)
-        .max(submitQuizAttemptResponseOneTwoPercentageMax)
+        .min(submitQuizAttemptResponseOneOneTwoPercentageMin)
+        .max(submitQuizAttemptResponseOneOneTwoPercentageMax)
         .describe('`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'),
       passPercent: zod
         .int()
         .min(1)
-        .max(submitQuizAttemptResponseOneTwoPassPercentMax)
+        .max(submitQuizAttemptResponseOneOneTwoPassPercentMax)
         .optional()
         .describe(
           'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
+      missedDueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe(
+          'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
         ),
     }),
   )
@@ -3342,7 +3417,7 @@ export const SubmitQuizAttemptResponse = zod
           .object({
             questionId: zod
               .string()
-              .regex(submitQuizAttemptResponseTwoItemsItemQuestionIdRegExp)
+              .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionIdRegExp)
               .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
             outcome: zod
               .enum(['correct', 'incorrect', 'unanswered'])
@@ -3351,7 +3426,7 @@ export const SubmitQuizAttemptResponse = zod
               ),
             points: zod
               .int()
-              .min(submitQuizAttemptResponseTwoItemsItemPointsMin)
+              .min(submitQuizAttemptResponseOneTwoItemsItemPointsMin)
               .describe(
                 'Získané body (0 nebo `maxPoints`, ASM-029); hodnocení vlastní odpovědi, ne klíč (výjimka jako `outcome`).',
               ),
@@ -3362,7 +3437,7 @@ export const SubmitQuizAttemptResponse = zod
                   .object({
                     questionId: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemQuestionOneOneQuestionIdRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionOneOneQuestionIdRegExp)
                       .describe(
                         'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
                       ),
@@ -3384,13 +3459,13 @@ export const SubmitQuizAttemptResponse = zod
                             .object({
                               itemId: zod
                                 .string()
-                                .regex(submitQuizAttemptResponseTwoItemsItemQuestionOneTwoOptionsItemItemIdRegExp)
+                                .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionOneTwoOptionsItemItemIdRegExp)
                                 .describe(
                                   'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                                 ),
                               text: zod
                                 .string()
-                                .max(submitQuizAttemptResponseTwoItemsItemQuestionOneTwoOptionsItemTextMax)
+                                .max(submitQuizAttemptResponseOneTwoItemsItemQuestionOneTwoOptionsItemTextMax)
                                 .describe(
                                   'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
                                 ),
@@ -3409,7 +3484,7 @@ export const SubmitQuizAttemptResponse = zod
                   .object({
                     questionId: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemQuestionTwoOneQuestionIdRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionTwoOneQuestionIdRegExp)
                       .describe(
                         'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
                       ),
@@ -3431,13 +3506,13 @@ export const SubmitQuizAttemptResponse = zod
                             .object({
                               itemId: zod
                                 .string()
-                                .regex(submitQuizAttemptResponseTwoItemsItemQuestionTwoTwoOptionsItemItemIdRegExp)
+                                .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionTwoTwoOptionsItemItemIdRegExp)
                                 .describe(
                                   'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                                 ),
                               text: zod
                                 .string()
-                                .max(submitQuizAttemptResponseTwoItemsItemQuestionTwoTwoOptionsItemTextMax)
+                                .max(submitQuizAttemptResponseOneTwoItemsItemQuestionTwoTwoOptionsItemTextMax)
                                 .describe(
                                   'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
                                 ),
@@ -3456,7 +3531,7 @@ export const SubmitQuizAttemptResponse = zod
                   .object({
                     questionId: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemQuestionThreeOneQuestionIdRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionThreeOneQuestionIdRegExp)
                       .describe(
                         'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
                       ),
@@ -3478,6 +3553,12 @@ export const SubmitQuizAttemptResponse = zod
                         .describe(
                           'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
                         ),
+                      requireDiacritics: zod
+                        .boolean()
+                        .default(submitQuizAttemptResponseOneTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault)
+                        .describe(
+                          '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
+                        ),
                     }),
                   )
                   .and(
@@ -3489,7 +3570,7 @@ export const SubmitQuizAttemptResponse = zod
                   .object({
                     questionId: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemQuestionFourOneQuestionIdRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionFourOneQuestionIdRegExp)
                       .describe(
                         'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
                       ),
@@ -3511,13 +3592,13 @@ export const SubmitQuizAttemptResponse = zod
                             .object({
                               itemId: zod
                                 .string()
-                                .regex(submitQuizAttemptResponseTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp)
+                                .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp)
                                 .describe(
                                   'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                                 ),
                               text: zod
                                 .string()
-                                .max(submitQuizAttemptResponseTwoItemsItemQuestionFourTwoLeftItemsItemTextMax)
+                                .max(submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoLeftItemsItemTextMax)
                                 .describe(
                                   'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
                                 ),
@@ -3531,13 +3612,15 @@ export const SubmitQuizAttemptResponse = zod
                             .object({
                               itemId: zod
                                 .string()
-                                .regex(submitQuizAttemptResponseTwoItemsItemQuestionFourTwoRightItemsItemItemIdRegExp)
+                                .regex(
+                                  submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoRightItemsItemItemIdRegExp,
+                                )
                                 .describe(
                                   'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                                 ),
                               text: zod
                                 .string()
-                                .max(submitQuizAttemptResponseTwoItemsItemQuestionFourTwoRightItemsItemTextMax)
+                                .max(submitQuizAttemptResponseOneTwoItemsItemQuestionFourTwoRightItemsItemTextMax)
                                 .describe(
                                   'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
                                 ),
@@ -3556,7 +3639,7 @@ export const SubmitQuizAttemptResponse = zod
                   .object({
                     questionId: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemQuestionFiveOneQuestionIdRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionFiveOneQuestionIdRegExp)
                       .describe(
                         'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
                       ),
@@ -3578,13 +3661,13 @@ export const SubmitQuizAttemptResponse = zod
                             .object({
                               itemId: zod
                                 .string()
-                                .regex(submitQuizAttemptResponseTwoItemsItemQuestionFiveTwoItemsItemItemIdRegExp)
+                                .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionFiveTwoItemsItemItemIdRegExp)
                                 .describe(
                                   'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                                 ),
                               text: zod
                                 .string()
-                                .max(submitQuizAttemptResponseTwoItemsItemQuestionFiveTwoItemsItemTextMax)
+                                .max(submitQuizAttemptResponseOneTwoItemsItemQuestionFiveTwoItemsItemTextMax)
                                 .describe(
                                   'Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).',
                                 ),
@@ -3605,7 +3688,7 @@ export const SubmitQuizAttemptResponse = zod
                   .object({
                     questionId: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemQuestionSixOneQuestionIdRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionSixOneQuestionIdRegExp)
                       .describe(
                         'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
                       ),
@@ -3624,8 +3707,8 @@ export const SubmitQuizAttemptResponse = zod
                       textureId: zod
                         .string()
                         .min(1)
-                        .max(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoTextureIdMax)
-                        .regex(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoTextureIdRegExp)
+                        .max(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoTextureIdMax)
+                        .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoTextureIdRegExp)
                         .describe(
                           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                         ),
@@ -3634,8 +3717,8 @@ export const SubmitQuizAttemptResponse = zod
                           modelId: zod
                             .string()
                             .min(1)
-                            .max(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelModelIdMax)
-                            .regex(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelModelIdRegExp)
+                            .max(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelModelIdMax)
+                            .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelModelIdRegExp)
                             .describe(
                               'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                             ),
@@ -3643,8 +3726,8 @@ export const SubmitQuizAttemptResponse = zod
                           fileId: zod
                             .string()
                             .min(1)
-                            .max(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelFileIdMax)
-                            .regex(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelFileIdRegExp)
+                            .max(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelFileIdMax)
+                            .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelFileIdRegExp)
                             .describe(
                               'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
                             ),
@@ -3653,9 +3736,11 @@ export const SubmitQuizAttemptResponse = zod
                               textureId: zod
                                 .string()
                                 .min(1)
-                                .max(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdMax)
+                                .max(
+                                  submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdMax,
+                                )
                                 .regex(
-                                  submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdRegExp,
+                                  submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureIdRegExp,
                                 )
                                 .describe(
                                   'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
@@ -3664,10 +3749,10 @@ export const SubmitQuizAttemptResponse = zod
                                 .string()
                                 .min(1)
                                 .max(
-                                  submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdMax,
+                                  submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdMax,
                                 )
                                 .regex(
-                                  submitQuizAttemptResponseTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdRegExp,
+                                  submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoModelTexturesItemTextureFileIdRegExp,
                                 )
                                 .describe(
                                   'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
@@ -3684,11 +3769,11 @@ export const SubmitQuizAttemptResponse = zod
                           zod.object({
                             letter: zod
                               .string()
-                              .regex(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoLettersItemLetterRegExp)
+                              .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoLettersItemLetterRegExp)
                               .describe('Písmeno oblasti v pokusu (R50).'),
                             color: zod
                               .string()
-                              .regex(submitQuizAttemptResponseTwoItemsItemQuestionSixTwoLettersItemColorRegExp),
+                              .regex(submitQuizAttemptResponseOneTwoItemsItemQuestionSixTwoLettersItemColorRegExp),
                           }),
                         )
                         .describe(
@@ -3711,7 +3796,7 @@ export const SubmitQuizAttemptResponse = zod
                       type: zod.enum(['SINGLE_CHOICE']),
                       itemId: zod
                         .string()
-                        .regex(submitQuizAttemptResponseTwoItemsItemAnswerOneOneItemIdRegExp)
+                        .regex(submitQuizAttemptResponseOneTwoItemsItemAnswerOneOneItemIdRegExp)
                         .describe(
                           'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                         ),
@@ -3722,18 +3807,18 @@ export const SubmitQuizAttemptResponse = zod
                         .array(
                           zod
                             .string()
-                            .regex(submitQuizAttemptResponseTwoItemsItemAnswerOneTwoItemIdsItemRegExp)
+                            .regex(submitQuizAttemptResponseOneTwoItemsItemAnswerOneTwoItemIdsItemRegExp)
                             .describe(
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .max(submitQuizAttemptResponseTwoItemsItemAnswerOneTwoItemIdsMax),
+                        .max(submitQuizAttemptResponseOneTwoItemsItemAnswerOneTwoItemIdsMax),
                     }),
                     zod.object({
                       type: zod.enum(['OPEN_TEXT']),
                       text: zod
                         .string()
-                        .max(submitQuizAttemptResponseTwoItemsItemAnswerOneThreeTextMax)
+                        .max(submitQuizAttemptResponseOneTwoItemsItemAnswerOneThreeTextMax)
                         .describe('Text odpovědi, nejvýš 1000 znaků (R42).'),
                     }),
                     zod.object({
@@ -3743,7 +3828,7 @@ export const SubmitQuizAttemptResponse = zod
                           zod.string(),
                           zod
                             .string()
-                            .regex(submitQuizAttemptResponseTwoItemsItemAnswerOneFourMatchesRegExpOne)
+                            .regex(submitQuizAttemptResponseOneTwoItemsItemAnswerOneFourMatchesRegExpOne)
                             .describe(
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
@@ -3756,19 +3841,19 @@ export const SubmitQuizAttemptResponse = zod
                         .array(
                           zod
                             .string()
-                            .regex(submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderItemRegExp)
+                            .regex(submitQuizAttemptResponseOneTwoItemsItemAnswerOneFiveOrderItemRegExp)
                             .describe(
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .max(submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderMax)
+                        .max(submitQuizAttemptResponseOneTwoItemsItemAnswerOneFiveOrderMax)
                         .describe('`itemId` v pořadí, které student určil (ASM-026).'),
                     }),
                     zod.object({
                       type: zod.enum(['TEXTURE_CLICK']),
                       letter: zod
                         .string()
-                        .regex(submitQuizAttemptResponseTwoItemsItemAnswerOneSixLetterRegExp)
+                        .regex(submitQuizAttemptResponseOneTwoItemsItemAnswerOneSixLetterRegExp)
                         .describe('Písmeno oblasti v pokusu (R50).'),
                     }),
                   ])
@@ -3785,13 +3870,23 @@ export const SubmitQuizAttemptResponse = zod
               .describe(
                 'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
               ),
+            textPlace: zod
+              .object({
+                chapterId: zod.string().regex(submitQuizAttemptResponseOneTwoItemsItemTextPlaceChapterIdRegExp),
+                subchapterId: zod.string().regex(submitQuizAttemptResponseOneTwoItemsItemTextPlaceSubchapterIdRegExp),
+                subchapterName: zod.string().min(1).describe('Současný název podkapitoly, prostý text.'),
+              })
+              .optional()
+              .describe(
+                '„Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající\nsmí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.\n',
+              ),
             correctAnswer: zod
               .union([
                 zod.object({
                   type: zod.enum(['SINGLE_CHOICE']),
                   itemId: zod
                     .string()
-                    .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp)
+                    .regex(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneOneItemIdRegExp)
                     .describe(
                       'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                     ),
@@ -3802,12 +3897,12 @@ export const SubmitQuizAttemptResponse = zod
                     .array(
                       zod
                         .string()
-                        .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp)
+                        .regex(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp)
                         .describe(
                           'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                         ),
                     )
-                    .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneTwoItemIdsMax),
+                    .max(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneTwoItemIdsMax),
                 }),
                 zod
                   .object({
@@ -3817,16 +3912,16 @@ export const SubmitQuizAttemptResponse = zod
                         zod
                           .string()
                           .min(1)
-                          .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax),
+                          .max(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax),
                       )
-                      .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
+                      .max(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
                         'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                       ),
                     exactMatch: zod
                       .boolean()
                       .describe(
-                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                       ),
                   })
                   .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -3837,7 +3932,7 @@ export const SubmitQuizAttemptResponse = zod
                       zod.string(),
                       zod
                         .string()
-                        .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFourMatchesRegExpOne)
+                        .regex(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneFourMatchesRegExpOne)
                         .describe(
                           'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                         ),
@@ -3850,12 +3945,12 @@ export const SubmitQuizAttemptResponse = zod
                     .array(
                       zod
                         .string()
-                        .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFiveOrderItemRegExp)
+                        .regex(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneFiveOrderItemRegExp)
                         .describe(
                           'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                         ),
                     )
-                    .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFiveOrderMax)
+                    .max(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneFiveOrderMax)
                     .describe('`itemId` v pořadí, které student určil (ASM-026).'),
                 }),
                 zod
@@ -3863,7 +3958,7 @@ export const SubmitQuizAttemptResponse = zod
                     type: zod.enum(['TEXTURE_CLICK']),
                     letter: zod
                       .string()
-                      .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneSixLetterRegExp)
+                      .regex(submitQuizAttemptResponseOneTwoItemsItemCorrectAnswerOneSixLetterRegExp)
                       .describe('Písmeno oblasti v pokusu (R50).'),
                     areaName: zod
                       .string()
@@ -3889,7 +3984,23 @@ export const SubmitQuizAttemptResponse = zod
       ),
     }),
   )
-  .describe('Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).');
+  .describe('Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).')
+  .and(
+    zod.object({
+      notCounted: zod
+        .array(
+          zod
+            .string()
+            .regex(submitQuizAttemptResponseTwoNotCountedItemRegExp)
+            .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+        )
+        .max(submitQuizAttemptResponseTwoNotCountedMax)
+        .describe(
+          'Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak\n(mezery okolo, pořadí zaškrtnutí) se neuvádí, jiná velikost písmen ano; opakované odevzdání najde své odpovědi\nve výsledku, takže vrátí prázdné pole.\n',
+        ),
+    }),
+  )
+  .describe('Výsledek pokusu, který uzavřel někdo jiný než toto odevzdání (jiné okno, konec času).');
 
 /**
  * Výpis bez rozpisu po otázkách (AUTH-015). Každý vidí své výsledky; učitel navíc výsledky kvízů, které
@@ -4197,6 +4308,12 @@ export const ListQuizResultsResponse = zod
                 .describe(
                   'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
                 ),
+              missedDueAt: zod.iso
+                .datetime({ offset: true })
+                .nullish()
+                .describe(
+                  'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
+                ),
             }),
           )
           .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).'),
@@ -4355,6 +4472,7 @@ export const ListQuizResultStudentsResponse = zod
                 .max(listQuizResultStudentsResponseTwoElementsItemLastPassPercentMax)
                 .optional()
                 .describe('Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.'),
+              missedDueAt: zod.iso.datetime({ offset: true }).nullish().describe('Jako u `QuickQuizResult` (ASM-095).'),
             })
             .describe('Skóre jednoho pokusu v řádku studenta.'),
           best: zod
@@ -4386,6 +4504,7 @@ export const ListQuizResultStudentsResponse = zod
                 .max(listQuizResultStudentsResponseTwoElementsItemBestPassPercentMax)
                 .optional()
                 .describe('Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.'),
+              missedDueAt: zod.iso.datetime({ offset: true }).nullish().describe('Jako u `QuickQuizResult` (ASM-095).'),
             })
             .describe('Skóre jednoho pokusu v řádku studenta.'),
         }),
@@ -4460,6 +4579,8 @@ export const getQuizResultsOverviewResponseAttemptCountMin = 0;
 
 export const getQuizResultsOverviewResponseStudentCountMin = 0;
 
+export const getQuizResultsOverviewResponseLateCountMin = 0;
+
 export const getQuizResultsOverviewResponseAveragePercentageMin = 0;
 export const getQuizResultsOverviewResponseAveragePercentageMax = 100;
 
@@ -4531,6 +4652,11 @@ export const GetQuizResultsOverviewResponse = zod
       .min(getQuizResultsOverviewResponseAttemptCountMin)
       .describe('Počet výsledků (uzavřených pokusů) studentů; zkušební pokusy učitelů a správců ne (#383).'),
     studentCount: zod.int().min(getQuizResultsOverviewResponseStudentCountMin),
+    lateCount: zod
+      .int()
+      .min(getQuizResultsOverviewResponseLateCountMin)
+      .optional()
+      .describe('Kolik z těchto výsledků bylo odevzdáno po termínu (ASM-095).'),
     averagePercentage: zod
       .number()
       .min(getQuizResultsOverviewResponseAveragePercentageMin)
@@ -4567,7 +4693,7 @@ export const GetQuizResultsOverviewResponse = zod
               'Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U\nsmazaného kvízu pořadí v tomto seznamu.\n',
             ),
           changed: zod
-            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER']))
+            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER', 'DIACRITICS']))
             .optional()
             .describe(
               'Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se\nliší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.\n',
@@ -4576,8 +4702,12 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .max(getQuizResultsOverviewResponseQuestionsItemWordingIdMax)
             .describe(
-              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.\n',
+              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.\n',
             ),
+          requireDiacritics: zod
+            .boolean()
+            .optional()
+            .describe('Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094).'),
           earlierWording: zod
             .boolean()
             .describe(
@@ -4792,6 +4922,7 @@ export const getQuizResultResponseTwoItemsItemQuestionTwoTwoOptionsItemTextMax =
 
 export const getQuizResultResponseTwoItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
+export const getQuizResultResponseTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault = false;
 export const getQuizResultResponseTwoItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const getQuizResultResponseTwoItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
@@ -4846,6 +4977,9 @@ export const getQuizResultResponseTwoItemsItemAnswerOneFiveOrderItemRegExp = new
 export const getQuizResultResponseTwoItemsItemAnswerOneFiveOrderMax = 20;
 
 export const getQuizResultResponseTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
+export const getQuizResultResponseTwoItemsItemTextPlaceChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getQuizResultResponseTwoItemsItemTextPlaceSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 
 export const getQuizResultResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResultResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
@@ -4949,6 +5083,12 @@ export const GetQuizResultResponse = zod
         .optional()
         .describe(
           'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
+      missedDueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe(
+          'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
         ),
     }),
   )
@@ -5098,6 +5238,12 @@ export const GetQuizResultResponse = zod
                         .optional()
                         .describe(
                           'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                        ),
+                      requireDiacritics: zod
+                        .boolean()
+                        .default(getQuizResultResponseTwoItemsItemQuestionThreeTwoRequireDiacriticsDefault)
+                        .describe(
+                          '`true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní\nsprávný pravopis, plyne jen z `correctAnswer` výsledku.\n',
                         ),
                     }),
                   )
@@ -5402,6 +5548,16 @@ export const GetQuizResultResponse = zod
               .describe(
                 'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
               ),
+            textPlace: zod
+              .object({
+                chapterId: zod.string().regex(getQuizResultResponseTwoItemsItemTextPlaceChapterIdRegExp),
+                subchapterId: zod.string().regex(getQuizResultResponseTwoItemsItemTextPlaceSubchapterIdRegExp),
+                subchapterName: zod.string().min(1).describe('Současný název podkapitoly, prostý text.'),
+              })
+              .optional()
+              .describe(
+                '„Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající\nsmí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.\n',
+              ),
             correctAnswer: zod
               .union([
                 zod.object({
@@ -5443,7 +5599,7 @@ export const GetQuizResultResponse = zod
                     exactMatch: zod
                       .boolean()
                       .describe(
-                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                        'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. O diakritice rozhoduje `requireDiacritics` otázky.\n',
                       ),
                   })
                   .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
@@ -5629,6 +5785,12 @@ export const GetQuizResultSummaryResponse = zod
         .optional()
         .describe(
           'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
+      missedDueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe(
+          'Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez\ntermínu. Pozdější změna termínu ho nemění.\n',
         ),
     }),
   )

@@ -36,6 +36,7 @@ import { ImagesService, type ImageActor } from './images';
 import type { AccessGrantInput } from '../../shared/grant-input';
 import { deleteReadingOfChapter } from './reading/reading';
 import { reconcileChapter } from './course-grants';
+import { auditSample, clearSample } from './sample/sample';
 import { storeChapterIssues } from './chapter-issues';
 import { loadAreas, prepareChapter, type PreparedChapter } from './validate';
 import { blockIdsInHistory, deleteVersionsOfChapter, findVersion } from './versions/versions';
@@ -379,9 +380,11 @@ export class ChaptersService {
     const store = this.store();
     // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
     if (current.version !== version) return err(await store.conflictOrMissing(current._id));
+    let wasSample = false;
     const deleted = await store.remove(current._id, version, async (session, doc) => {
       // FILE-027: its images are no longer used by it (the cleanup deletes them after 24 h if no other chapter does).
       await this.images.unlinkAll(session, doc._id);
+      wasSample = await clearSample(this.mongo.db(), doc._id, session);
       // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
       await deleteReadingOfChapter(this.mongo.db(), doc._id, session);
       // CH-042 (PV-13): so does its version history.
@@ -395,6 +398,10 @@ export class ChaptersService {
     });
     if (!deleted.ok) return deleted;
     audited(this.audit, 'delete', deleted.value);
+    if (wasSample) {
+      const entity = auditSample(deleted.value);
+      this.audit.record({ action: 'chapter.unpublish-sample', outcome: 'success', entity });
+    }
     return ok(undefined);
   }
 

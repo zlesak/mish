@@ -33,7 +33,11 @@
     "finish": "Dokončit",
     "open": "Otevřít",
     "all": "Zobrazit všechny kvízy ({count})",
-    "more": "Mezi {count, plural, one {# nejnovějším kvízem} few {# nejnovějšími kvízy} other {# nejnovějšími kvízy}} nemáte nic k vyplnění. Další kvízy najdete ve výpisu."
+    "more": "Mezi {count, plural, one {# nejnovějším kvízem} few {# nejnovějšími kvízy} other {# nejnovějšími kvízy}} nemáte nic k vyplnění. Další kvízy najdete ve výpisu.",
+    "emptyRunning": "Nemáte žádný rozepsaný kvíz.",
+    "due": "termín {date}",
+    "pastDue": "termín uplynul {date}",
+    "closes": "zavírá se {date}"
   },
   "results": {
     "title": "Poslední výsledky",
@@ -89,7 +93,8 @@
     "chapterHint": "Odkaz v textu nebo hlavní oblast vede na oblast modelu, která už neexistuje.",
     "total": "Celkem k opravě: {count}",
     "allQuizzes": "Zobrazit všechny kvízy ({count})",
-    "allChapters": "Zobrazit všechny kapitoly ({count})"
+    "allChapters": "Zobrazit všechny kapitoly ({count})",
+    "emptyAll": "Žádná kapitola ani kvíz nepotřebuje opravu."
   },
   "linkLabel": "{action}: {name}",
   "courses": {
@@ -107,5 +112,17 @@
   },
   "study": {
     "title": "Moje studium"
+  },
+  "useSummary": "Souhrn užívání",
+  "findPerson": "Najít osobu",
+  "admin": {
+    "title": "Správa",
+    "open": "Otevřít",
+    "findPersonHint": "Co člověk vlastní, ve kterých je skupinách a kdy byl naposledy v MISH.",
+    "leaving": "Odchod učitele",
+    "leavingHint": "Návod: co předat a komu, než učitel odejde.",
+    "useSummaryHint": "Anonymní počty za posledních 12 měsíců.",
+    "groupsHint": "Všechny skupiny studentů, jejich členové a vlastníci.",
+    "content": "Veškerý obsah:"
   }
 }

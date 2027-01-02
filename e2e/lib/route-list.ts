@@ -13,6 +13,9 @@ import { resolveExample } from './seed';
 /** The written guide the sweep opens (apps/shell/public/docs). */
 export const DOCS_GUIDE_EXAMPLE = '/help/chapter-find';
 
+/** The person page the sweep opens (#1061): the route is the admin's, so the swept personas get the 403 page. */
+const PERSON_EXAMPLE = '/people/nobody';
+
 const remoteRoutes: Record<string, Record<string, ListedRemoteRoute>> = { models, chapters, quizzes, courses };
 const missing = remoteList.filter((name) => !remoteRoutes[name]);
 if (missing.length) throw new Error(`no route list for remote(s) ${missing.join(', ')} in e2e/lib/route-list.ts`);
@@ -35,8 +38,10 @@ export const routeList = listedRoutes(
 ).map((route) => {
   // Shell pages behind sign-in (W13: /profile) carry their role like remote routes do.
   const role = (pathRoles as Record<string, ListedRemoteRoute['role']>)[route.template];
-  // A shell page with a parameter (M2-13: a documentation guide) is visited through the example written guide.
-  const visited = route.template === paths.docsGuide ? { ...route, path: DOCS_GUIDE_EXAMPLE } : route;
+  // A shell page with a parameter (M2-13: a documentation guide, #1061: a person) is visited through an example.
+  const examples: Record<string, string> = { [paths.docsGuide]: DOCS_GUIDE_EXAMPLE, [paths.person]: PERSON_EXAMPLE };
+  const example = examples[route.template];
+  const visited = example === undefined ? route : { ...route, path: example };
   return role ? { ...visited, role } : visited;
 });
 
@@ -46,4 +51,5 @@ export const routeList = listedRoutes(
  */
 export const notSwept: Record<string, string> = {
   [paths.signIn]: 'starts the Keycloak sign-in (no page of its own on the stack): features/prihlaseni.feature',
+  [`${remotes.chapters.basePath}/sample`]: 'the 404 page until the admin marks a sample: specs/public-sample.spec.ts',
 };

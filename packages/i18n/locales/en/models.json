@@ -192,7 +192,11 @@
       "selections": "Student selections"
     },
     "backToList": "Back to models",
-    "areaGone": "This model has no area “{area}”. It is open with no area chosen."
+    "areaGone": "This model has no area “{area}”. It is open with no area chosen.",
+    "publicSample": {
+      "title": "Public sample",
+      "text": "The chapter “{name}”, which anyone can read without signing in, shows this model. Stored changes of the model are public at once."
+    }
   },
   "conflict": {
     "title": "The model has changed meanwhile",

@@ -1,7 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
+import { ChapterAccessSources } from './access-sources';
 import { ChapterListing } from './chapter-listing';
 import { ChapterLoader } from './chapter.loader';
+import { PublicSampleController, PublicSampleMarkController } from './sample/sample.controller';
+import { PublicSampleService } from './sample/sample.service';
 import { ChapterCollaboratorsController } from './collaborators.controller';
 import { IMAGE_PROVIDERS, ImagesController } from './images';
 import { ChapterLinkReach } from './link-reach';
@@ -29,6 +32,7 @@ import { ReadingLoader } from './reading/reading.loader';
 import { ReadingService } from './reading/reading.service';
 import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summary';
 import { ChapterVersionsController } from './versions/versions.controller';
+import { ChapterUseSource, ChapterUseSourceImpl } from './use-source';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
 // Other modules use it only through index.ts (AR-03): ChaptersPublicApi.
@@ -51,13 +55,18 @@ import { ChapterVersionsController } from './versions/versions.controller';
     ReadingController,
     LinkReachController,
     ChaptersController,
+    PublicSampleController,
+    PublicSampleMarkController,
     ChapterVersionsController,
     ChapterCollaboratorsController,
     MoodleImportController,
   ],
   providers: [
+    { provide: ChapterUseSource, useClass: ChapterUseSourceImpl },
     ChaptersService,
     ChapterListing,
+    ChapterAccessSources,
+    PublicSampleService,
     ChapterLinkReach,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
     { provide: IMPORT_OPTIONS, useFactory: (): ImportOptions => importOptionsSchema.parse(process.env) },
@@ -105,6 +114,6 @@ import { ChapterVersionsController } from './versions/versions.controller';
     // PV-8: model events → the stored issueCount of the chapters over the model (CH-039).
     ChapterIssuesConsumer,
   ],
-  exports: [ChaptersPublicApi, ChapterOutlineSource, ReadingSummarySource],
+  exports: [ChaptersPublicApi, ChapterAccessSources, ChapterOutlineSource, ReadingSummarySource, ChapterUseSource],
 })
 export class ChaptersModule {}

@@ -5,12 +5,14 @@ import { useDataNoticePending } from '../dataNotice/state';
 import { ShellPage } from '../layout/ShellPage';
 import { WithTexts } from '../texts';
 import { isOffered, TourOfferSlot, usePhone } from '../tour/TourOfferSlot';
+import { AdminTasks } from './AdminTasks';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
 
 /**
  * Přehled po přihlášení (/dashboard, #63, R54): a lazy chunk of the shell, composed by the UI from existing listings
- * (R55). A teacher gets the teacher's blocks, everybody else (every signed-in user is a student, D1) the student's.
+ * (R55). A teacher gets the teacher's blocks, everybody else (every signed-in user is a student, D1) the student's;
+ * an administrator gets their own tasks first (NAV-033).
  * Every block has its own query, skeleton, empty state and error, so one failing request never breaks the page.
  */
 export default function DashboardPage() {
@@ -38,7 +40,7 @@ export default function DashboardPage() {
 function Overview() {
   const { hasRole } = useAuth();
   const teacher = hasRole('teacher');
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation(['shell', 'dashboard']);
   const phone = usePhone();
   return (
     <ShellPage
@@ -50,6 +52,8 @@ function Overview() {
       {/* AN-070: under the heading at every width. */}
       <DataNoticeSlot />
       {phone ? <TourOfferSlot /> : null}
+      {/* #1061: the admin's own tasks, above what they have as a teacher or a student. */}
+      {hasRole('admin') ? <AdminTasks /> : null}
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

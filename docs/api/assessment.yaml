@@ -41,6 +41,10 @@ paths:
         (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
         Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
         (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+        Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+        rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+        odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+        "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
         Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
         Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
         přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -343,7 +347,8 @@ paths:
         a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
         už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
         (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
-        uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+        uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+        `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
         nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
 
         **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
@@ -362,11 +367,11 @@ paths:
               $ref: '#/components/schemas/AttemptSubmit'
       responses:
         '200':
-          description: Pokus už byl uzavřený; vrací jeho výsledek.
+          description: Pokus už byl uzavřený; vrací jeho výsledek a otázky, jejichž poslaná odpověď v něm není.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QuizResult'
+                $ref: '#/components/schemas/SubmittedResult'
         '201':
           description: Pokus odevzdán a ohodnocen.
           headers:
@@ -1156,6 +1161,13 @@ components:
             placeholder:
               type: string
               description: Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.
+            requireDiacritics:
+              type: boolean
+              default: false
+              description: |
+                `true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní
+                správný pravopis, plyne jen z `correctAnswer` výsledku.
+              example: true
 
     MatchingAttemptQuestion:
       allOf:
@@ -1425,6 +1437,13 @@ components:
               description: |
                 Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *
                 maxScore`. Server ji posílá vždy; bez hodnoty platí 60.
+            missedDueAt:
+              type: [string, 'null']
+              format: date-time
+              example: '2027-01-15T22:59:00.000Z'
+              description: |
+                Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez
+                termínu. Pozdější změna termínu ho nemění.
 
     QuizResult:
       description: Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).
@@ -1440,6 +1459,24 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/QuizResultItem'
+
+    SubmittedResult:
+      description: Výsledek pokusu, který uzavřel někdo jiný než toto odevzdání (jiné okno, konec času).
+      allOf:
+        - $ref: '#/components/schemas/QuizResult'
+        - type: object
+          required: [notCounted]
+          properties:
+            notCounted:
+              type: array
+              maxItems: 100
+              description: |
+                Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak
+                (mezery okolo, pořadí zaškrtnutí) se neuvádí, jiná velikost písmen ano; opakované odevzdání najde své odpovědi
+                ve výsledku, takže vrátí prázdné pole.
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuestionId'
+              example: [q3]
 
     QuizResultItem:
       type: object
@@ -1479,6 +1516,26 @@ components:
             Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus
             běžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a
             id oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.
+        textPlace:
+          type: object
+          description: |
+            „Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající
+            smí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.
+          required: [chapterId, subchapterId, subchapterName]
+          properties:
+            chapterId:
+              type: string
+              pattern: '^[A-Za-z0-9_-]{1,64}$'
+              example: '665f1c2e9b1d8a0012345678'
+            subchapterId:
+              type: string
+              pattern: '^[A-Za-z0-9_-]{1,64}$'
+              example: 'Kd9f-mozek'
+            subchapterName:
+              type: string
+              minLength: 1
+              description: Současný název podkapitoly, prostý text.
+              example: Mozkový kmen
         correctAnswer:
           x-mish-answer-key-reveal: R47
           description: |
@@ -1558,6 +1615,11 @@ components:
           minimum: 1
           maximum: 100
           description: Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.
+        missedDueAt:
+          type: [string, 'null']
+          format: date-time
+          example: null
+          description: Jako u `QuickQuizResult` (ASM-095).
 
     QuizResultStudent:
       type: object
@@ -1607,6 +1669,11 @@ components:
         studentCount:
           type: integer
           minimum: 0
+        lateCount:
+          type: integer
+          minimum: 0
+          example: 2
+          description: Kolik z těchto výsledků bylo odevzdáno po termínu (ASM-095).
         averagePercentage:
           type: [number, 'null']
           format: double
@@ -1667,13 +1734,17 @@ components:
                   liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
                 items:
                   type: string
-                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER]
+                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER, DIACRITICS]
               wordingId:
                 type: string
                 maxLength: 64
                 description: |
                   Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
-                  i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+                  i jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.
+              requireDiacritics:
+                type: boolean
+                description: Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094).
+                example: true
               earlierWording:
                 type: boolean
                 description: |

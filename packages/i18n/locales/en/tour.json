@@ -78,6 +78,10 @@
       "title": "My results",
       "body": "The results of your quizzes are here. The account menu links here too."
     },
+    "adminTasks": {
+      "title": "Administration",
+      "body": "On the overview, the Administration block has the search for a person, the guide to a leaving teacher, the summary of use and the groups."
+    },
     "adminContent": {
       "title": "Managing content",
       "body": "As an administrator you see every chapter and may edit it or change its owner."

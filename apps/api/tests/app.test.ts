@@ -149,6 +149,9 @@ describe('api app', () => {
         'getChapterReach',
         'getModelProblemAreas',
         'getQuizStudyImpact',
+        // #1061: the summary of use lives in UseSummaryModule
+        'getUseSummary',
+        'getPersonAccess',
         // AN-6: "Moje studium" lives in AnalyticsMeModule; dropping it from AppModule must fail here
         'getMyLearningSummary',
         // AN-9: the research export lives in LearningExportModule

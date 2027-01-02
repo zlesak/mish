@@ -13,6 +13,7 @@ export const problemCodes = [
   'ATTEMPT_CLOSED',
   'ATTEMPT_LIMIT_REACHED',
   'QUIZ_NEEDS_REPAIR',
+  'QUIZ_PAST_DUE',
   'ANSWER_INVALID',
   'AREA_NOT_FOUND',
   'GROUP_SYNCED',

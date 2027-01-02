@@ -51,6 +51,102 @@ import type {
 } from '@tanstack/react-query';
 
 import { apiFetch } from '../fetcher.ts';
+export interface ContentCount {
+  /** @minimum 0 */
+  published: number;
+  /** @minimum 0 */
+  drafts: number;
+}
+
+export type UseSummaryContent = {
+  chapters: ContentCount;
+  models: ContentCount;
+  quizzes: ContentCount;
+  courses: ContentCount;
+};
+
+export type UseSummaryMonthsItem = {
+  /** @pattern ^\d{4}-\d{2}$ */
+  month: string;
+  /**
+   * Lidé (všechny role), jejichž poslední přihlášený požadavek byl v tomto měsíci, na desítky; null = méně než 10.
+   * @minimum 10
+   * @nullable
+   */
+  lastRequestPeople: number | null;
+  /**
+   * Studenti s dokončeným pokusem v měsíci, na desítky; null = méně než `minStudents`.
+   * @minimum 10
+   * @nullable
+   */
+  quizStudents: number | null;
+};
+
+export type UseSummaryReadChaptersChaptersItem = {
+  chapterId: string;
+  name: string;
+  /** @minimum 10 */
+  students: number;
+};
+
+export type UseSummaryReadChapters = {
+  /** Zda se teď učební záznamy sbírají (`analytics.collect`). */
+  recording: boolean;
+  /** @maxItems 10 */
+  chapters: UseSummaryReadChaptersChaptersItem[];
+};
+
+export type UseSummaryCoursesRowsItem = {
+  courseId: string;
+  name: string;
+  /**
+   * @minimum 10
+   * @nullable
+   */
+  students: number | null;
+  /**
+   * @minimum 10
+   * @nullable
+   */
+  attempts: number | null;
+  /**
+   * @minimum 0
+   * @maximum 100
+   * @nullable
+   */
+  averagePercent: number | null;
+};
+
+export type UseSummaryCourses = {
+  truncated: boolean;
+  /** @maxItems 200 */
+  rows: UseSummaryCoursesRowsItem[];
+};
+
+export interface UseSummary {
+  computedAt: string;
+  /** @pattern ^\d{4}-\d{2}$ */
+  fromMonth: string;
+  /** @pattern ^\d{4}-\d{2}$ */
+  toMonth: string;
+  /** @minimum 1 */
+  minStudents: number;
+  content: UseSummaryContent;
+  /**
+   * @minItems 12
+   * @maxItems 12
+   */
+  months: UseSummaryMonthsItem[];
+  /**
+   * Dokončené pokusy studentů za období, na desítky; null = stojí za nimi méně než 10 studentů.
+   * @minimum 10
+   * @nullable
+   */
+  attempts: number | null;
+  readChapters: UseSummaryReadChapters;
+  courses: UseSummaryCourses;
+}
+
 /**
  * Id podkapitoly = id bloku nadpisu úrovně 1 (CH-018), stejný tvar jako v postupu čtení.
  * @pattern ^[A-Za-z0-9_-]{1,64}$
@@ -991,6 +1087,7 @@ export const ProblemCode = {
   ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
   ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
   QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  QUIZ_PAST_DUE: 'QUIZ_PAST_DUE',
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
@@ -1071,7 +1168,7 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`, `/problems/quiz-past-due`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
    * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
@@ -2739,6 +2836,148 @@ export function useDownloadLearningExport<TData = Awaited<ReturnType<typeof down
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getDownloadLearningExportQueryOptions(operationId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetUseSummaryUrl = () => {
+  return `/api/analytics/use-summary`;
+};
+
+/**
+ * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
+ * @summary Souhrn užívání za posledních 12 měsíců (správce)
+ */
+export const getUseSummary = async (options?: Parameters<typeof apiFetch>[1]): Promise<UseSummary> => {
+  return apiFetch<UseSummary>(getGetUseSummaryUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetUseSummaryQueryKey = () => {
+  return [`/api/analytics/use-summary`] as const;
+};
+
+export const getGetUseSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUseSummary>>,
+  TError = Problem,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUseSummary>>, TError, TData>>;
+  request?: SecondParameter<typeof apiFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetUseSummaryQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getUseSummary>>> = ({ signal }) =>
+    getUseSummary({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUseSummary>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetUseSummaryQueryResult = NonNullable<Awaited<ReturnType<typeof getUseSummary>>>;
+export type GetUseSummaryQueryError = Problem;
+
+/**
+ * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
+ * @summary Souhrn užívání za posledních 12 měsíců (správce)
+ */
+export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUseSummary>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUseSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getUseSummary>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
+ * @summary Souhrn užívání za posledních 12 měsíců (správce)
+ */
+export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUseSummary>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUseSummary>>,
+          TError,
+          Awaited<ReturnType<typeof getUseSummary>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
+ * @summary Souhrn užívání za posledních 12 měsíců (správce)
+ */
+export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUseSummary>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
+ * @summary Souhrn užívání za posledních 12 měsíců (správce)
+ */
+export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getUseSummary>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetUseSummaryQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
