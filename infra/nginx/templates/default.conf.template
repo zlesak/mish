@@ -141,9 +141,25 @@ map "$upstream_http_x_request_id $uri" $gateway_request_id {
     "~^ /api(/|$)"  $request_id;
     default         "";
 }
-# The image's `main` format plus the id the page was given, whoever made it.
-log_format mish '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent '
-                '"$http_referer" "$http_user_agent" "$http_x_forwarded_for" request_id=$sent_http_x_request_id';
+# The gateway writes the path without the query, like the app (AUD-016), and the referrer without query and fragment.
+# From $request_uri, as the client sent it ($uri is decoded and changes on an internal redirect). A request line that
+# nginx could not read has neither method nor path.
+map $request_uri $log_path {
+    ""                            "-";
+    "~^(?<log_path_part>[^?#]*)"  $log_path_part;
+}
+map $http_referer $log_referer {
+    ""                               "-";
+    "~^(?<log_referer_part>[^?#]*)"  $log_referer_part;
+}
+# The image's `main` format with those two, plus the id the page was given, whoever made it.
+log_format mish '$remote_addr - $remote_user [$time_local] "$request_method $log_path $server_protocol" $status '
+                '$body_bytes_sent "$log_referer" "$http_user_agent" "$http_x_forwarded_for" '
+                'request_id=$sent_http_x_request_id';
+
+# Error lines cannot be reformatted: nginx puts the request line and the referrer in them as they came (AUD-016). So
+# the public server writes errors only (no limit refusals, no buffering warnings; 429 is in the access line), and the
+# locations whose queries name a person or a sign-in write none: their failures show as the status in the access line.
 
 # POST /api/rum keeps nothing about who sent it: only a report that was not taken is written, without the address,
 # the page and the browser.
@@ -163,6 +179,9 @@ server {
     listen 8080 default_server;
     server_name _;
 
+    # nginx.conf's own access_log would write the whole request line.
+    access_log /var/log/nginx/access.log mish;
+
     location = /healthz {
         access_log off;
         default_type text/plain;
@@ -181,6 +200,8 @@ server {
     http2 on;
     server_name _;
 
+    access_log /var/log/nginx/access.log mish;
+
     ssl_certificate     /etc/nginx/ssl/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/privkey.pem;
 
@@ -198,6 +219,9 @@ server {
 
     # At server level it takes the place of nginx.conf's access_log; beside it every request would be written twice.
     access_log /var/log/nginx/access.log mish;
+    error_log /var/log/nginx/error.log error;
+    # As for limit_req above (warn): below the level of error_log, so not written.
+    limit_conn_log_level warn;
 
     ssl_certificate     /etc/nginx/ssl/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/privkey.pem;
@@ -316,6 +340,16 @@ server {
     location ~* ^/api/health/ {
         include /etc/nginx/snippets/headers-common.conf;
         return 404;
+    }
+
+    # The people search and the results by student: their queries name a person, so no error lines (above).
+    location ~* ^/api/(users|results)(/|$) {
+        error_log /var/log/nginx/error.log crit;
+        limit_req zone=api burst=500 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
     }
 
     # RUM beacons (W12, POST /api/rum): sent by every page view, so a page or script stuck in a loop could flood the
@@ -593,6 +627,8 @@ server {
     # trailing slash, so no other spelling of the same endpoint reaches Keycloak around the zone (W15; smoke.sh probes
     # the variants against the live limits).
     location ~* ^/auth/realms/[^/]+/(login-actions/|protocol/openid-connect/token/?$) {
+        # Queries of sign-in and sign-out carry codes and tokens: no error lines (above), here and in /auth/.
+        error_log /var/log/nginx/error.log crit;
         limit_req zone=login burst=300 nodelay;
         proxy_pass $keycloak_upstream;
         include /etc/nginx/snippets/keycloak.conf;
@@ -600,6 +636,7 @@ server {
 
     # Everything else of Keycloak (login pages, OIDC discovery, certs).
     location /auth/ {
+        error_log /var/log/nginx/error.log crit;
         proxy_pass $keycloak_upstream;
         include /etc/nginx/snippets/keycloak.conf;
     }

@@ -222,6 +222,29 @@ sám se nespraví a restart app nepomůže, úklid naráží na chybu v datech n
      import by založil druhou, v režimu přidání by obsah přidal podruhé. Import opakovat, jen když tam obsah není.
 3. V databázi nic ručně nepřepisovat ani nemazat: stav operace, modelu a souborů musí zůstat spolu v souladu.
 
+## Logy
+
+Co se píše: app ECS JSON na standardní výstup (metoda a cesta bez dotazu, `trace.id`, `user.id`; audit `mish.audit`),
+brána přístupový řádek na standardní výstup a chyby na chybový. Ostatní služby (Keycloak, PostgreSQL, MongoDB, clamd)
+píšou svůj výchozí výstup.
+
+Kde a kolik: vše drží Docker na disku VM (`json-file`, čte se `infra/deploy/compose.sh logs <služba>`). Každý kontejner
+má nejvýš `LOG_MAX_FILE` souborů po `LOG_MAX_SIZE` (výchozí 10 × 100 MB, tedy asi 1 GB na kontejner); nejstarší soubor
+se zahazuje, takže doba uchování závisí na provozu a nový kontejner (nasazení nové verze) začíná s prázdným logem.
+Odesílání logů mimo VM zatím není (#96). Jiné meze se nastaví v souboru prostředí a platí od dalšího vytvoření
+kontejnerů.
+
+Brána (AUD-016):
+
+- Přístupový řádek: adresa, čas, `"metoda cesta protokol"` bez dotazu, stav, velikost, odkazující stránka bez dotazu a
+  fragmentu, prohlížeč, `X-Forwarded-For`, `request_id`. Cesta je tak, jak ji klient poslal, a může v ní být id záznamu
+  nebo uživatele. Řádek, který nginx nepřečetl, má místo metody a cesty `-`.
+- Chybové řádky nginx nejdou přeformátovat: nesou celý řádek požadavku i `Referer`. Veřejný server proto píše jen
+  úroveň `error` (selhání upstreamu, příliš velké tělo; ne odmítnutí limitem, to je stav `429` v přístupovém řádku) a
+  `/api/users`, `/api/results`, přihlašovací cesty `/auth/` a `/api/rum` nepíšou žádné: selhání je u nich jen stav
+  (`502`, `504`) v přístupovém řádku. U ostatních cest může chybový řádek dotaz obsahovat, například hledaný text, i z
+  adresy stránky, ze které požadavek přišel.
+
 ## Hledání chyby podle kódu
 
 Stránka chyby ukazuje pod nadpisem a textem **Kód pro správce** ve tvaru `3F9A-C21B`. Tlačítko „Kopírovat údaje“ dá
@@ -240,7 +263,7 @@ Co se našlo, říká, odkud kód je:
 | Řádek                    | Čí je kód                                                           | Co dál                                                                                                                                          |
 | ------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | app, `trace.id`          | požadavek, na který odpovědělo API (prvních osm znaků `X-Request-Id`) | řádek `mish.http` nese stav, cestu a `user.id`; ostatní řádky se stejným `trace.id` říkají, co se stalo                                         |
-| nginx, `request_id=`     | požadavek, na který brána odpověděla sama (502, 503, 504, 429, 413)  | stav je v řádku; důvod bývá v sousedních řádcích `[error]` téhož času (`upstream`, `limiting requests`)                                         |
+| nginx, `request_id=`     | požadavek, na který brána odpověděla sama (502, 503, 504, 429, 413)  | stav je v řádku; důvod bývá v sousedních řádcích `[error]` téhož času (`upstream`; odmítnutí limitem jen stav `429`)                                          |
 | app, `mish.rum.fault`    | pád stránky nebo nenačtená část aplikace (kód vyrobil prohlížeč)     | řádek nese `error.type`, očištěný text chyby, šablonu stránky, verzi aplikace a prohlížeč; žádného uživatele                                    |
 
 Id od API je v logu brány taky (`request_id=`), takže u odpovědi app se najdou oba řádky.
