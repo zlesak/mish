@@ -349,6 +349,8 @@ server {
         limit_req zone=api burst=600 nodelay;
         limit_req zone=sample burst=600 nodelay;
         limit_conn sample-conn 400;
+        # A slow reader is served at its own pace, without a copy of the file on the gateway's disk.
+        proxy_max_temp_file_size 0;
         limit_conn_status 429;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
