@@ -32,7 +32,7 @@ import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import type { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
 import type { PublishFailure } from '../access/publish-choice';
 import { dropCopies, invalidateCopies } from './chapterCopies';
@@ -42,6 +42,9 @@ import { mainAreasToSave, serverFindings, subchapterModelsToSave } from './findi
 import type { SaveAction } from './saveState';
 import type { useSaveMark } from './useChapterDraft';
 import type { ChapterSaveInput } from './useChapterSave';
+
+/** The message that says what was typed during a save is not stored. */
+const EARLIER = 'chapter-saved-earlier';
 
 /** What one save or delete works with, as the press that started it sees it. */
 export interface ChapterWrite extends ChapterSaveInput {
@@ -270,7 +273,7 @@ async function storedOnly(ctx: ChapterWrite, attempt: Attempt, id: string, store
   if (guard.isOpen() && !gone) {
     stay(ctx, attempt, stored);
     dispatch({ type: 'publishFailed', problem: publishRefusalText(ctx, error), models: unpublishedModels(error) });
-    if (late) showToast({ tone: 'warning', title: t('chapters:editor.toast.savedEarlier') });
+    if (late) showToast({ id: EARLIER, tone: 'warning', title: t('chapters:editor.toast.savedEarlier') });
     return;
   }
   void invalidate(ctx, id);
@@ -330,7 +333,7 @@ async function afterStore(
         done.intent === 'publish'
           ? t('chapters:editor.toast.publishedEarlier')
           : t('chapters:editor.toast.savedEarlier');
-      showToast({ tone: 'warning', title });
+      showToast({ id: EARLIER, tone: 'warning', title });
     } else {
       // A question about leaving asked during the save has nothing left to ask.
       guard.saved();
@@ -352,6 +355,8 @@ export async function writeChapter(
   const { chapter, basePath, form, choice, setOpen, dispatch, localDraft, queryClient, navigate } = ctx;
   setOpen(null);
   // Also takes back what was said about an earlier publish.
+  // What was left unsaved by the last save goes with this one.
+  closeToast(EARLIER);
   dispatch({ type: 'saveStarted', kind: intent });
   ctx.fromRef.current = intent === 'draft' && chapter?.state !== 'published' ? 'draft' : 'main';
   const mark = ctx.markSave();

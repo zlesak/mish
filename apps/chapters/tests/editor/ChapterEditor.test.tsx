@@ -16,7 +16,7 @@ import { SEVERITY, type ChapterContent } from '@mish/content';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import {
   browserRemote,
@@ -62,6 +62,7 @@ const editor: {
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  closeToast: vi.fn(),
   showToast: vi.fn(),
 }));
 
@@ -3804,7 +3805,11 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     // The rich-text editor was not started again.
     expect(editor.props!.initial).toBe(editorProps);
     expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
+    const earlier = vi.mocked(showToast).mock.calls.at(-1)![0].id;
+    expect(earlier).toBeTruthy();
+    vi.mocked(closeToast).mockClear();
     await press('editor.actions.saveDraft');
+    expect(closeToast).toHaveBeenCalledWith(earlier);
     await waitFor(() => expect(toasts().at(-1)).toBe(t('editor.toast.saved')));
     expect(puts()[1]).toMatchObject(
       what === 'name'

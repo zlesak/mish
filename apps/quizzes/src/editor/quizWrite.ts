@@ -16,13 +16,16 @@ import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import type { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
 import { serverFindings } from './check';
 import { sameQuiz, withStoredIds, type Draft } from './draft';
 import type { Intent, SaveAction, SaveButton } from './saveState';
 import type { useQuizDraft } from './useQuizDraft';
 import type { QuizSaveProps } from './useQuizSave';
+
+/** The message that says what was typed during a save is not stored. */
+const EARLIER = 'quiz-saved-earlier';
 
 /** What one save works with. */
 export interface QuizWrite {
@@ -202,7 +205,12 @@ async function finish(ctx: QuizWrite, attempt: Attempt, current: QuizWithAnswers
       return toastSaved(props.quiz ? t('quiz-editor:toast.saved') : t('quiz-editor:toast.created'), true, '');
     }
     const title = intent === 'publish' ? t('quiz-editor:toast.publishedEarlier') : t('quiz-editor:toast.savedEarlier');
-    return showToast({ tone: 'warning', title, ...(intent === 'publish' ? { description: seenBy } : null) });
+    return showToast({
+      id: EARLIER,
+      tone: 'warning',
+      title,
+      ...(intent === 'publish' ? { description: seenBy } : null),
+    });
   }
   void ctx.invalidate(id);
   const keeps = await keepTyped(ctx, attempt, current);
@@ -235,7 +243,7 @@ async function storedOnly(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnsw
     stay(ctx, attempt, stored);
     form.showRefused(failures);
     dispatch({ type: 'publishFailed', found: failures.length > 0 });
-    if (typed(ctx, attempt)) showToast({ tone: 'warning', title: t('quiz-editor:toast.savedEarlier') });
+    if (typed(ctx, attempt)) showToast({ id: EARLIER, tone: 'warning', title: t('quiz-editor:toast.savedEarlier') });
     return;
   }
   void ctx.invalidate(stored.id);
@@ -255,6 +263,8 @@ export async function writeQuiz(ctx: QuizWrite, intent: Intent, body: QuizInput)
   const button = intent === 'save' && !published ? 'draft' : 'main';
   ctx.pressedButtonRef.current = button;
   // Also takes back what was said about an earlier publish.
+  // What was left unsaved by the last save goes with this one.
+  closeToast(EARLIER);
   dispatch({ type: 'saveStarted', intent });
   // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
   if (props.quiz) void ctx.invalidate(props.quiz.id!, true);

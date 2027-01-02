@@ -10,7 +10,7 @@ import { getGetModelQueryOptions } from '@mish/api-client/models';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../auth';
 import {
@@ -47,6 +47,7 @@ const items = () => [...drafts.store!.data.keys()].map((at) => at.replace(/~@[^~
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  closeToast: vi.fn(),
   showToast: vi.fn(),
 }));
 
@@ -2934,7 +2935,11 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       await waitFor(() => expect(written('alice-sub:quiz:q1')?.baseVersion).toBeGreaterThan(3));
       const published = button === 'bar.publish';
       stored = { ...stored, state: published ? 'published' : 'draft', version: published ? 5 : 4 };
+      const earlier = vi.mocked(showToast).mock.calls.at(-1)![0].id;
+      expect(earlier).toBeTruthy();
+      vi.mocked(closeToast).mockClear();
       await press(published ? 'bar.savePublished' : 'bar.saveDraft');
+      expect(closeToast).toHaveBeenCalledWith(earlier);
       await waitFor(() => expect(toasts().at(-1)).toBe(t('toast.saved')));
       expect(puts()[1]).toMatchObject({ name: 'Kosti stehna jedna dvě', version: published ? 5 : 4 });
     },
