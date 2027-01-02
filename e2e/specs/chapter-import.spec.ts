@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { book, BOOK_TITLE, zipSlip, type ArchiveFile } from '../fixtures/moodle/archives';
 import { deleteChapters, editorBox, openEditor } from '../lib/editor';
+import { pickFiles } from '../lib/models';
 import { settle } from '../lib/routes';
 import { SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
@@ -47,7 +48,7 @@ async function importArchive(page: Page, archive: ArchiveFile, problems: string[
   await select.getByRole('button', { name: picker.confirm }).click();
   await expect(select).toBeHidden();
   await expect(dialog.getByText(SEED_MODEL_NAME)).toBeVisible();
-  await dialog.locator('input[type="file"]').setInputFiles(archive);
+  await pickFiles(dialog.locator('input[type="file"]'), archive);
   await dialog.getByRole('button', { name: t.start, exact: true }).click();
 }
 
