@@ -30,6 +30,7 @@ import { analyseQuestions, FirstAttemptCollector, type AnalysisInput } from './i
 import { resultsFilter } from './list-query';
 import { OverviewAccumulator, withAnalysis, type OverviewInput } from './overview';
 import { QuizzesForAssessment } from './ports';
+import { wordingOfQuestion, wordingOfResult } from './wording';
 import { queryValues } from '../../shared/query-values';
 
 const dateTime = z.iso.datetime({ offset: true });
@@ -246,9 +247,12 @@ export class ResultsService {
    */
   async overview(quizId: string, students: readonly string[] | undefined = undefined) {
     const { acc, first } = await this.readResults(quizId, students);
+    // ASM-080: which wording of each question is the current one; the numbers stay with the wording that was answered.
+    const questions = await this.quizzes.currentQuestions(quizId);
+    const current = questions && new Map(questions.map((q) => [q.questionId, wordingOfQuestion(q)] as const));
     // AN-065 / MOD-033: the matrix names areas from the results themselves (the chosen area of each attempt's own
     // model version), so no lookup in the current model.
-    return withAnalysis(acc.result(), analyseQuestions(first));
+    return withAnalysis(acc.result(current), analyseQuestions(first));
   }
 
   /** The reading phase of the overview: one pass over the quiz's results into the two accumulators. */
@@ -272,19 +276,22 @@ export class ResultsService {
         completion: 1,
         'items.questionId': 1,
         'items.outcome': 1,
-        'items.question.questionText': 1,
-        'items.question.type': 1,
-        'items.textureAreas.chosen': 1,
-        'items.question.model.modelId': 1,
-        'items.question.model.textureId': 1,
+        'items.question': 1,
+        'items.textureAreas': 1,
         'items.answer': 1,
-        'items.correctAnswer.itemId': 1,
-        'items.correctAnswer.itemIds': 1,
+        'items.correctAnswer': 1,
       },
     });
     for await (const r of cursor) {
-      acc.add(r as unknown as OverviewInput);
-      first.add(r as unknown as AnalysisInput);
+      const seen = {
+        ...r,
+        items: r.items.map((i) => {
+          const { id, parts } = wordingOfResult(i);
+          return { ...i, wording: id, parts };
+        }),
+      };
+      acc.add(seen as unknown as OverviewInput);
+      first.add(seen as unknown as AnalysisInput);
     }
     return { acc, first };
   }

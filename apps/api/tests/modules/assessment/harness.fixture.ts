@@ -182,6 +182,11 @@ export class FakeQuizzes extends QuizzesForAssessment {
     };
   }
 
+  async currentQuestions(quizId: string) {
+    const q = this.quizzes.get(quizId);
+    return q === undefined || q.deleted ? null : q.quiz.questions;
+  }
+
   async showCorrectAnswers(quizId: string): Promise<boolean | null> {
     const q = this.quizzes.get(quizId);
     return q === undefined || q.deleted ? null : q.quiz.showCorrectAnswers;
