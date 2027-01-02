@@ -27,7 +27,8 @@ import {
   type AttemptSummary,
 } from '@mish/api-client/assessment';
 import { getQuiz, getQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
-import { AttemptView, reasonOf, type LeftSubmission } from './AttemptView';
+import { reasonOf, type LeftSubmission } from './AttemptSession';
+import { AttemptView } from './AttemptView';
 import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
 import { pendingPresses } from './submission';
