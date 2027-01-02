@@ -321,7 +321,12 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ elements: [{ id: 'g1', name: '1. ročník' }], total: 1, page: 0, size: 20 });
   if (url.pathname === '/api/users/students') return json([{ id: 'erik-sub', name: 'Erik Student', login: 'erik' }]);
   if (url.pathname === '/api/chapters/c1/versions')
-    return json({ total: 1, page: 0, elements: [{ ...savedVersion2, content: undefined }] });
+    return json({
+      total: 1,
+      page: 0,
+      elements: [{ ...savedVersion2, content: undefined }],
+      current: { ...savedVersion2, content: undefined, version: stored?.version ?? 3, name: stored?.name ?? '' },
+    });
   if (url.pathname === '/api/chapters/c1/versions/2') return json(savedVersion2);
   if (url.pathname === '/api/chapters/c1/versions/2/restore' && method === 'POST') {
     if (restoreGate) await restoreGate;
@@ -343,6 +348,20 @@ const user = () => userEvent.setup();
 const withoutModel = () =>
   t('editor.publishDialog.withoutModel', { titles: '„Hlavice“, „Tělo kosti“, „Distální konec“' });
 const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.url.pathname === path);
+/** Presses "Historie verzí" and returns the comparison of the page that opens over the editor (CH-081). */
+async function openHistory(u = user()) {
+  await u.click(screen.getByRole('button', { name: t('editor.actions.history') }));
+  return screen.findByRole('region', { name: t('editor.history.compareTitle') });
+}
+/** "Obnovit celou verzi 2": the confirmation, once the version is read. */
+async function askRestore(page: HTMLElement, u = user()) {
+  await u.click(await within(page).findByRole('button', { name: t('editor.history.restore', { version: 2 }) }));
+  await waitFor(() =>
+    expect(within(page).getByRole<HTMLButtonElement>('button', { name: t('editor.history.confirm') }).disabled).toBe(
+      false,
+    ),
+  );
+}
 
 beforeAll(async () => {
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
@@ -2065,30 +2084,23 @@ describe('publishing a draft: who reads it (#248)', () => {
 });
 
 describe('PV-13: version history, restore, the conflict’s differences and the quizzes of a deleted chapter (#54)', () => {
-  it('Historie verzí lists the earlier versions, previews one read-only and restores it after a confirmation', async () => {
+  it('Historie verzí opens the page over the editor, and a version is restored after a confirmation', async () => {
     await openStored();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    const list = await within(dialog).findByRole('list', { name: t('editor.history.list') });
-    expect(within(list).getByText('Stehenní kost (dřív)')).toBeTruthy();
-    expect(within(list).getByText(/Alice Nováková/)).toBeTruthy();
+    const page = await openHistory();
+    const list = await screen.findByRole('list', { name: t('editor.history.list') });
+    expect(within(list).getByText(/Verze 2 .*Alice Nováková/)).toBeTruthy();
     // CH-080: every version the history may hold, 20 and 10 named
     expect(sent('GET', '/api/chapters/c1/versions')[0]!.url.searchParams.get('size')).toBe('30');
-    await user().click(within(list).getByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    const preview = await within(dialog).findByRole('region', { name: /Stehenní kost \(dřív\)/ });
-    expect(preview.textContent).toContain('Starý úvod kapitoly.');
-    // read only: nothing to type into
-    expect(within(preview).queryByRole('textbox')).toBeNull();
     expect(sent('POST', '/api/chapters/c1/versions/2/restore')).toHaveLength(0);
-    await user().click(within(dialog).getByRole('button', { name: t('editor.history.restore') }));
-    expect(within(dialog).getByText(t('editor.history.confirmTitle', { version: 2 }))).toBeTruthy();
+    await askRestore(page);
+    expect(within(page).getByText(t('editor.history.confirmTitle', { version: 2 }))).toBeTruthy();
     // nothing is sent before the confirmation
     expect(sent('POST', '/api/chapters/c1/versions/2/restore')).toHaveLength(0);
-    await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+    await user().click(within(page).getByRole('button', { name: t('editor.history.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/c1/versions/2/restore')).toHaveLength(1));
     expect(sent('POST', '/api/chapters/c1/versions/2/restore')[0]!.url.searchParams.get('version')).toBe('3');
     // the editor starts again from the restored chapter (version 4, its name)
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: t('editor.history.title') })).toBeNull());
     await waitFor(() =>
       expect(
         (screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement).value,
@@ -2099,13 +2111,11 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
 
   it('after a restored version the keyboard is on "Historie verzí" of the editor started again', async () => {
     await openStored();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
     await waitFor(() => expect(editor.props!.initial).toEqual(savedVersion2.content));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: t('editor.history.title') })).toBeNull());
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.actions.history') })),
     );
@@ -2121,10 +2131,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
       return json(body);
     });
     await openStored({ ownerId: 'bob-sub', myRight: 'edit' });
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
     await waitFor(() =>
       expect(
@@ -2137,10 +2145,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
   it('CH-043: the confirmation names the subchapter models the restore removes and does not promise an undo', async () => {
     // saved chapter: "Tělo kosti" (s2) has Holenní kost; version 2 has no headings at all
     await openStored();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     expect(within(dialog).getByText(t('editor.history.confirmModels', { count: 1, version: 2 }))).toBeTruthy();
     const dropped = within(dialog).getByRole('list', {
       name: t('editor.history.confirmModels', { count: 1, version: 2 }),
@@ -2157,10 +2163,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
   it('#426: names still loading → the confirmation says the name is loading, not that the model is unavailable', async () => {
     batchGate = new Promise<void>(() => undefined);
     await openStored();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     const dropped = within(dialog).getByRole('list', {
       name: t('editor.history.confirmModels', { count: 1, version: 2 }),
     });
@@ -2178,10 +2182,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     // The teacher removes the model of "Tělo kosti" before opening the history: the saved chapter still has it.
     await modelAction(t('editor.models.row', { number: 2, title: 'Tělo kosti' }), t('editor.models.remove'));
     await waitFor(() => expect(within(panelRow('s2')).getByText(t('editor.models.none'))).toBeTruthy());
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     const dropped = () =>
       within(within(dialog).getByRole('list', { name: t('editor.history.confirmModels', { count: 1, version: 2 }) }))
         .getAllByRole('listitem')
@@ -2202,10 +2204,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     });
     await waitFor(() => expect(within(panelRow('main')).getByText('Stehenní kost')).toBeTruthy());
     await modelAction(t('editor.models.row', { number: 2, title: 'Tělo kosti' }), t('editor.models.remove'));
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     const list = within(dialog).getByRole('list', {
       name: t('editor.history.confirmModels', { count: 1, version: 2 }),
     });
@@ -2214,7 +2214,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
         t('editor.history.confirmModel', { title: 'Tělo kosti', model: t('editor.models.unknown') }),
       ),
     );
-    expect(sent('GET', '/api/models/batch').at(-1)!.url.searchParams.getAll('ids')).toEqual(['ghost']);
+    // asked for alone: the form no longer holds it
+    expect(sent('GET', '/api/models/batch').map((c) => c.url.searchParams.getAll('ids'))).toContainEqual(['ghost']);
   });
 
   it('#426: the removed saved model is asked for only when the history opens, once, alone', async () => {
@@ -2224,10 +2225,10 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     await waitFor(() => expect(sent('GET', '/api/models/batch')).toHaveLength(2));
     const asked = () => sent('GET', '/api/models/batch').map((c) => c.url.searchParams.getAll('ids'));
     expect(asked()[1]).toEqual(['femur']);
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await waitFor(() => expect(asked()).toHaveLength(3));
-    expect(asked()[2]).toEqual(['tibia']);
+    await openHistory();
+    // the saved model the form removed, alone: the other lookups are the page's own, for its two sides
+    await waitFor(() => expect(asked()).toContainEqual(['tibia']));
+    expect(asked().filter((ids) => ids.length === 1 && ids[0] === 'tibia')).toHaveLength(1);
   });
 
   it('#426: the removed saved model\'s own lookup fails → "Model není dostupný" in the confirmation', async () => {
@@ -2238,10 +2239,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     await waitFor(() => expect(within(panelRow('main')).getByText('Stehenní kost')).toBeTruthy());
     // The form's lookup has answered; only the history's lookup of the removed model fails.
     batchStatus = 500;
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     const list = within(dialog).getByRole('list', {
       name: t('editor.history.confirmModels', { count: 1, version: 2 }),
     });
@@ -2257,10 +2256,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
 
   it('no subchapter model lost → no such warning', async () => {
     await openStored({ subchapterModels: [], modelIds: ['femur'] });
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     expect(within(dialog).getByText(t('editor.history.confirmText', { version: 2 }))).toBeTruthy();
     expect(within(dialog).queryByRole('list', { name: /model/i })).toBeNull();
   });
@@ -2273,12 +2270,10 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     });
     await openStored();
     await screen.findByRole('button', { name: t('editor.localDraft.restore') });
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: t('editor.history.title') })).toBeNull());
     await waitFor(() => expect(drafts.store!.data.size).toBe(0));
     expect(screen.queryByRole('button', { name: t('editor.localDraft.restore') })).toBeNull();
     expect(screen.queryByText(t('editor.localDraft.outdated'))).toBeNull();
@@ -2287,20 +2282,16 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
   it('unsaved changes: the confirmation says they are lost', async () => {
     await openStored();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     expect(within(dialog).getByText(new RegExp(t('editor.history.confirmUnsaved')))).toBeTruthy();
   });
 
   it('a restore over a stale version (409) opens "Kapitola se mezitím změnila"', async () => {
     await openStored();
     restoreStatus = 409;
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
   });
@@ -2318,13 +2309,10 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     };
     try {
       await openStored();
-      await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-      const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-      await user().click(
-        await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }),
+      const dialog = await openHistory();
+      await waitFor(() =>
+        expect(dialog.textContent).toContain(i18n.t('common:origin.authorOf', { name: 'Jan Novák' })),
       );
-      const preview = await within(dialog).findByRole('region', { name: /Stehenní kost \(dřív\)/ });
-      expect(preview.textContent).toContain(i18n.t('common:origin.authorOf', { name: 'Jan Novák' }));
     } finally {
       savedVersion2.content = before;
     }
@@ -2490,9 +2478,9 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
 
   it('the history says who saved each version by name (O3): "Uložil(a): Alice Nováková"', async () => {
     await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    const list = await within(dialog).findByRole('list', { name: t('editor.history.list') });
+    const dialog = await openHistory();
+    expect(dialog).toBeTruthy();
+    const list = await screen.findByRole('list', { name: t('editor.history.list') });
     expect(list.textContent).toContain(
       t('editor.history.item', { version: 2, when: '', who: 'Alice Nováková' }).split(' · ').at(-1),
     );
@@ -2632,10 +2620,8 @@ describe('the edited chapter is read once (#523)', () => {
 
   const restoreVersion2 = async () => {
     const u = user();
-    await u.click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await u.click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await u.click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory(u);
+    await askRestore(dialog, u);
     await u.click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/c1/versions/2/restore')).toHaveLength(1));
   };
@@ -2938,10 +2924,8 @@ describe('a save that fails after the author left the editor (#584)', () => {
 
   const restore = async () => {
     await openStored();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
   };
   const restored = () => json({ ...stored, name: 'Stehenní kost (dřív)', version: 4 });
@@ -3517,12 +3501,8 @@ describe('a delete or restore that fails after the author left the editor (#616)
       method: 'POST',
       path: '/api/chapters/c1/versions/2/restore',
       run: async () => {
-        await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-        const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-        await user().click(
-          await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }),
-        );
-        await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+        const dialog = await openHistory();
+        await askRestore(dialog);
         await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
       },
       refused: 'editor.left.notRestored',
@@ -3533,13 +3513,13 @@ describe('a delete or restore that fails after the author left the editor (#616)
     throw new TypeError('Failed to fetch');
   };
 
-  it('a restore failing after only its dialog was closed says so: the author believes it was restored', async () => {
+  it('a restore failing after only its page was left says so: the author believes it was restored', async () => {
     const answer = hold(actions.restore.method, actions.restore.path, () => problem(503, 'X'));
     await openStored();
     await actions.restore.run();
     await waitFor(() => expect(sent(actions.restore.method, actions.restore.path)).toHaveLength(1));
-    await user().keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: t('editor.history.title') })).toBeNull());
     vi.mocked(showToast).mockClear();
     await answer();
     expect(vi.mocked(showToast).mock.calls).toStrictEqual([
@@ -4312,10 +4292,13 @@ describe('the browser’s Back and Forward leaving the chapter editor (NAV-006)'
     expect(window.location.pathname).toBe('/chapters');
   });
 
-  it('Back with the version history open asks too', async () => {
+  it('Back from the page with the versions returns to the editor without a question; the next one asks', async () => {
     await typed();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await openHistory();
+    expect(window.location.pathname).toBe('/chapters/c1/edit/versions');
+    await browserStep(-1);
+    expect(window.location.pathname).toBe('/chapters/c1/edit');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     await browserStep(-1);
     expect(await leaveDialog()).toBeTruthy();
     expect(window.location.pathname).toBe('/chapters/c1/edit');
@@ -4796,10 +4779,8 @@ describe('main area of a subchapter (#615, CH-050)', () => {
   }, 30_000);
 
   const openRestore = async () => {
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     return dialog;
   };
 
@@ -4833,10 +4814,8 @@ describe('main area of a subchapter (#615, CH-050)', () => {
         { headingBlockId: 's1', ...choch },
       ],
     });
-    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     const name = t('editor.history.confirmAreas', { count: 2, version: 2 });
     await waitFor(() =>
       expect(
@@ -4933,12 +4912,10 @@ describe('the wiring of the editor’s parts (#552)', () => {
       return response;
     });
     await openStored({ state: 'published' });
-    await press(t('editor.actions.history'));
-    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
-    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
-    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dialog = await openHistory();
+    await askRestore(dialog);
     await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: t('editor.history.title') })).toBeNull());
     expect(showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: t('editor.history.restored', { version: 2 }) }),
     );

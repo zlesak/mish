@@ -15,7 +15,10 @@ function Form() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [text, setText] = useState('');
-  const own = useLeaveGuard(text !== '', navigate);
+  // `/form/:id/sub` is a page of the form's own: the form stays mounted there.
+  const own = useLeaveGuard(text !== '', navigate, false, false, (path) =>
+    [`/form/${id}`, `/form/${id}/sub`].includes(path),
+  );
   useEffect(() => {
     nav = navigate;
     guard = own;
@@ -61,7 +64,7 @@ function app() {
     <StrictMode>
       <BrowserRouter>
         <Routes>
-          <Route path="/form/:id" element={<Form />} />
+          <Route path="/form/:id/sub?" element={<Form />} />
           <Route path="*" element={<Plain />} />
         </Routes>
       </BrowserRouter>
@@ -126,6 +129,18 @@ describe('useLeaveGuard: Back and Forward', () => {
     await press('Odejít bez uložení');
     expect(at()).toBe(path);
     expect(heading()).toBe(title);
+  });
+
+  it('a step between the form and a page of its own asks nothing, and the form keeps what was typed', async () => {
+    await onTheForm();
+    await visit('/form/1/sub');
+    await go(-1);
+    expect(at()).toBe('/form/1');
+    expect(dialog()).toBeNull();
+    await go(1);
+    expect(at()).toBe('/form/1/sub');
+    expect(dialog()).toBeNull();
+    expect(typed()).toBe('rozepsáno');
   });
 
   it('after staying, Back and Forward lead where they did before', async () => {

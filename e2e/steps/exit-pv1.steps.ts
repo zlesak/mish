@@ -672,15 +672,16 @@ Then(
 
 Then('editor ukazuje kapitolu bez podkapitol knihy a historie má i verzi s importem', async ({ page, editing }) => {
   const h = texts.chapters.editor.history;
-  await expect(page.getByRole('dialog', { name: h.title })).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: h.title })).toBeHidden();
   await expect(page.getByText(fill(h.restored, { version: 1 }))).toBeVisible();
   const box = page.locator('[data-editor-ready="true"]');
   await expect(box).toContainText(editing.own!.subchapters[2]!);
   // R93/R92: "Přidat na konec" was undone by restoring the version before it; the import is kept as version 2.
   await expect(box).not.toContainText('Obličejová část');
   await page.getByRole('button', { name: texts.chapters.editor.actions.history }).click();
-  const list = page.getByRole('dialog', { name: h.title }).getByRole('list', { name: h.list });
-  await expect(list.getByRole('listitem')).toHaveCount(2);
+  const list = page.getByRole('list', { name: h.list });
+  // the current state and versions 2 and 1
+  await expect(list.getByRole('listitem')).toHaveCount(3);
 });
 
 Given('učitelka {string} má publikovanou kapitolu C s navázaným kvízem', async ({ pv1 }, teacher: TestUser) => {

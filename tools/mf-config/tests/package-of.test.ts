@@ -31,6 +31,7 @@ describe('packageOf', () => {
     expect(packageOf('/r/packages/content/dist/index.js')).toBe('@mish/content');
     expect(packageOf('/r/packages/content/dist/links.js')).toBe('@mish/content/links');
     expect(packageOf('/r/packages/content/dist/credit.js')).toBe('@mish/content/credit');
+    expect(packageOf('/r/packages/content/dist/compare/chapter.js')).toBe('@mish/content/compare');
     expect(packageOf('/r/packages/content/dist/react/ContentView.js')).toBe('@mish/content');
   });
 

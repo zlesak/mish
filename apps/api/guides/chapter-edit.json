@@ -271,7 +271,7 @@
       "id": "p19",
       "type": "paragraph",
       "data": {
-        "text": "Každé uložení kapitoly vytvoří verzi. Drží se posledních 20 uložení, nejdéle 180 dní. Čísla verzí mohou přeskakovat: rostou i při změnách, které do historie nepatří, například při publikování nebo změně vlastníka. Historii vidí vlastník, správce a spolupracovník s právem Upravovat."
+        "text": "Každé uložení kapitoly vytvoří verzi. Drží se posledních 20 uložení, nejdéle 180 dní, a navíc nejvýš 10 verzí, které pojmenujete. Čísla verzí mohou přeskakovat: rostou i při změnách, které do historie nepatří, například při publikování nebo změně vlastníka. Historii vidí vlastník, správce a spolupracovník s právem Upravovat."
       }
     },
     {
@@ -284,7 +284,7 @@
         },
         "items": [
           {
-            "content": "V editoru zvolte <b>Historie verzí</b>. Dialog vypíše dřívější verze: číslo, kdy a kdo kapitolu uložil.",
+            "content": "V editoru zvolte <b>Historie verzí</b>. Stránka vypíše současnou verzi a dřívější verze: číslo, kdy a kdo kapitolu uložil a kolik se změnilo. <b>Zpět k úpravám</b> vás vrátí do editoru, rozepsané úpravy v něm zůstanou.",
             "meta": {},
             "items": []
           }
@@ -300,7 +300,7 @@
         },
         "width": 560,
         "height": 238,
-        "alt": "Dialog Historie verzí se seznamem dřívějších verzí kapitoly, datem, autorkou uložení a tlačítkem Zobrazit",
+        "alt": "Stránka Historie verzí se seznamem verzí kapitoly, datem, autorkou uložení a tlačítky Porovnat se současnou a Pojmenovat",
         "caption": "Historie verzí kapitoly",
         "withBorder": true
       }
@@ -316,12 +316,12 @@
         },
         "items": [
           {
-            "content": "Tlačítkem <b>Zobrazit</b> si verzi prohlédnete. <b>Zpět na seznam verzí</b> vás vrátí k seznamu.",
+            "content": "Pod seznamem vidíte, čím se liší dvě verze, výchozí je předchozí a současná. Jiné vyberte v polích <b>Starší verze</b> a <b>Novější verze</b>, nebo v seznamu zvolte <b>Porovnat se současnou</b>. Přidaný, smazaný a upravený text je vyznačený podtržením, přeškrtnutím a slovy; nezměněné části se rozbalí tlačítkem.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zvolte <b>Obnovit tuto verzi</b> a potvrďte <b>Obnovit</b>. Název a obsah kapitoly se nahradí vybranou verzí; popis, výchozí model a zpřístupnění zůstanou. Současný název a obsah se předtím uloží do historie, takže obnovení jde vrátit. Neuložené změny v editoru se ztratí.",
+            "content": "Zvolte <b>Obnovit celou verzi</b> (obnoví se starší z porovnávaných) a potvrďte <b>Obnovit</b>. Název a obsah kapitoly se nahradí vybranou verzí; popis, výchozí model a zpřístupnění zůstanou. Současný název a obsah se předtím uloží do historie, takže obnovení jde vrátit. Neuložené změny v editoru se ztratí.",
             "meta": {},
             "items": []
           }
@@ -337,8 +337,8 @@
         },
         "width": 560,
         "height": 614,
-        "alt": "Náhled verze 1 kapitoly v dialogu Historie verzí s tlačítky Zpět na seznam verzí a Obnovit tuto verzi",
-        "caption": "Náhled a obnovení verze",
+        "alt": "Porovnání dvou verzí kapitoly na stránce Historie verzí s tlačítkem Obnovit celou verzi",
+        "caption": "Porovnání a obnovení verze",
         "withBorder": true
       }
     },
@@ -346,7 +346,7 @@
       "id": "p24",
       "type": "paragraph",
       "data": {
-        "text": "Když verze nemá nadpis podkapitoly, ke kterému je přiřazený model, dialog před obnovením upozorní, že se přiřazení modelu odebere. Stejně vypíše hlavní oblasti podkapitol, které obnovit nejde zachovat."
+        "text": "Když verze nemá nadpis podkapitoly, ke kterému je přiřazený model, potvrzení před obnovením upozorní, že se přiřazení modelu odebere. Stejně vypíše hlavní oblasti podkapitol, které obnovit nejde zachovat. Tlačítkem <b>Pojmenovat</b> dáte verzi jméno, aby se z historie sama neodstranila; před zrušením jména se stránka zeptá a řekne, když se tím verze smí hned odstranit."
       }
     },
     {

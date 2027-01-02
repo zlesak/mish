@@ -33,11 +33,11 @@ export function boundaryProblems(source: (f: string) => string = read): string[]
       // PV-13: the history, the conflict's differences and "Kapitola už není dostupná" are chunks of their own (the
       // chapters remoteEntry has ~160 B left, and neither the editor's nor the reader's first load may grow).
       // "Kapitola už není dostupná" belongs to the lazy reader chunk only (a reader file), never to the App expose.
-      const lazyOnly = ['./History', './ConflictDiff', './diff'];
+      const lazyOnly = ['./VersionsPage', './ConflictDiff', './diff'];
       if (/Unavailable(\.tsx)?$/.test(target) && !file.startsWith(`reader${path.sep}`))
         problems.push(`${file} imports ${target} statically (PV-13: the reader chunk only)`);
       if (lazyOnly.some((name) => target === name || target === `${name}.tsx` || target === `${name}.ts`)) {
-        const inLazy = /(?:^|[\\/])(History|ConflictDiff)\.tsx$/.test(file);
+        const inLazy = /(?:^|[\\/])(VersionsPage|ConflictDiff)\.tsx$/.test(file);
         if (!(inLazy && (target === './diff' || target === './ConflictDiff')))
           problems.push(`${file} imports ${target} statically (PV-13: lazy only)`);
       }
@@ -104,24 +104,24 @@ describe('the editor loads lazily', () => {
     ]);
   });
 
-  it('PV-13 mutants: a static import of the history into the editor or of Unavailable into App.tsx is reported', () => {
+  it('PV-13 mutants: a static import of the versions page into the editor or of Unavailable into App.tsx is reported', () => {
     const page = path.join('editor', 'ChapterEditor.tsx');
     const reader = path.join('reader', 'ChapterReader.tsx');
-    expect(read(path.join('editor', 'HistoryDialog.tsx'))).toMatch(/lazyRetry\(\(\) => import\('\.\/History'\)/);
+    expect(read(path.join('editor', 'versionsEntry.tsx'))).toMatch(/lazyRetry\(\(\) => import\('\.\/VersionsPage'\)/);
     expect(read(path.join('editor', 'ConflictDialog.tsx'))).toMatch(
-      /lazyRetry\(\(\) =>\s*import\('\.\/History'\)\.then\(\(module\) => \(\{ default: module\.ConflictDiff \}\)\)/,
+      /lazyRetry\(\(\) =>\s*import\('\.\/VersionsPage'\)\.then\(\(module\) => \(\{ default: module\.ConflictDiff \}\)\)/,
     );
     expect(read(reader)).toMatch(/import Unavailable from '\.\/Unavailable'/);
     expect(read('App.tsx')).toMatch(/lazy\(\(\) => import\('\.\/reader\/ChapterReader'\)/);
     const mutated = (f: string) =>
       f === page
-        ? `import { History } from './History';\nimport { diffBySubchapter } from './diff';\n${read(f)}`
+        ? `import { VersionsPage } from './VersionsPage';\nimport { diffBySubchapter } from './diff';\n${read(f)}`
         : f === 'App.tsx'
           ? `import Unavailable from './reader/Unavailable';\n${read(f)}`
           : read(f);
     expect(boundaryProblems(mutated).sort()).toEqual(
       [
-        `${page} imports ./History statically (PV-13: lazy only)`,
+        `${page} imports ./VersionsPage statically (PV-13: lazy only)`,
         `${page} imports ./diff statically (PV-13: lazy only)`,
         `App.tsx imports ./reader/Unavailable statically (PV-13: the reader chunk only)`,
       ].sort(),

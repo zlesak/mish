@@ -12,6 +12,8 @@ export interface HistoryGuard {
   armed: () => boolean;
   /** `to` = the number of entries to step, or the address when the entry has no number. */
   ask: (to: number | string) => void;
+  /** Whether the form stays on screen at this other path (a page of its own over the form): a step there is no leaving. */
+  keeps?: (path: string) => boolean;
 }
 
 interface Entry {
@@ -90,7 +92,7 @@ function onStep(event: Event): void {
   const guard = resuming ? undefined : [...guards].find((g) => g.armed());
   resuming = false;
   // Another entry of the same page (a fragment, a query the page writes) is no leaving.
-  if (!guard || now.path === shown.path) {
+  if (!guard || now.path === shown.path || guard.keeps?.(now.path)) {
     shown = now;
     return;
   }

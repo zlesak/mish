@@ -1,4 +1,4 @@
-// Steps of features/kapitoly-historie.feature (PV-13, #54). The draft comes from tvorba.steps.ts (createOwnChapter,
+// Steps of features/kapitoly-historie.feature (PV-13, #54; CH-081, CH-082). The draft comes from tvorba.steps.ts (createOwnChapter,
 // deleted after the scenario with its history, CH-042); texts from the cs catalogs (lib/texts.ts).
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
@@ -15,9 +15,14 @@ const RENAMED = ' – přejmenováno';
 const { When, Then } = createBdd(test);
 
 const nameField = (page: Page) => page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) });
-const historyDialog = (page: Page) => page.getByRole('dialog', { name: h.title });
+const historyList = (page: Page) => page.getByRole('list', { name: h.list });
+const comparison = (page: Page) => page.getByRole('region', { name: h.compareTitle });
 const fill = (text: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), text);
+const itemOf = (page: Page, version: number) =>
+  historyList(page)
+    .getByRole('listitem')
+    .filter({ hasText: fill(h.item, { version, when: '', who: '' }).split(' · ')[0]! });
 
 When('kapitolu přejmenuje, uloží koncept a znovu otevře editor', async ({ page, editing }) => {
   const own = editing.own!;
@@ -30,61 +35,61 @@ When('kapitolu přejmenuje, uloží koncept a znovu otevře editor', async ({ pa
 
 When('v editoru otevře historii verzí', async ({ page }) => {
   await page.getByRole('button', { name: t.actions.history }).click();
-  await expect(historyDialog(page)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: h.title })).toBeVisible();
 });
 
-Then('seznam ukazuje verzi {int} s původním názvem kapitoly', async ({ page, editing }, version: number) => {
-  const list = historyDialog(page).getByRole('list', { name: h.list });
-  const item = list
-    .getByRole('listitem')
-    .filter({ hasText: fill(h.item, { version, when: '', who: '' }).split(' · ')[0]! });
-  await expect(item).toHaveCount(1);
-  await expect(item).toContainText(editing.own!.name);
-  await expect(item).not.toContainText(RENAMED);
+Then('seznam ukazuje verzi {int}', async ({ page }, version: number) => {
+  await expect(itemOf(page, version)).toHaveCount(1);
 });
 
-Then('dialog historie nemá vážné ani kritické chyby přístupnosti', async ({ page }) => {
-  const { violations } = await (await axeOn(page)).include('[role="dialog"]').withTags(AXE_TAGS).analyze();
+Then('porovnání ukazuje změnu názvu kapitoly jen ke čtení', async ({ page, editing }) => {
+  const region = comparison(page);
+  await expect(region.locator('del')).toContainText(editing.own!.name);
+  await expect(region.locator('ins')).toContainText(editing.own!.name + RENAMED);
+  await expect(region.locator('[contenteditable="true"], textarea')).toHaveCount(0);
+});
+
+Then('stránka historie nemá vážné ani kritické chyby přístupnosti', async ({ page }) => {
+  const { violations } = await (await axeOn(page)).include('main').withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });
 
-When('si zobrazí verzi {int}', async ({ page }, version: number) => {
-  const prefix = fill(h.item, { version, when: '', who: '' }).split(' · ')[0]!;
-  await historyDialog(page)
-    .getByRole('button', { name: new RegExp(`^${h.show}: ${prefix} ·`) })
-    .click();
+When('verzi {int} pojmenuje {string}', async ({ page }, version: number, name: string) => {
+  await page.getByRole('button', { name: fill(h.nameOf, { version }), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: fill(h.nameTitle, { version }) });
+  await dialog.getByRole('textbox', { name: new RegExp(`^${h.nameField}`) }).fill(name);
+  await dialog.getByRole('button', { name: h.nameSave }).click();
+  await expect(dialog).toBeHidden();
 });
 
-Then('náhled ukazuje původní název a text kapitoly jen ke čtení', async ({ page, editing }) => {
-  const dialog = historyDialog(page);
-  const preview = dialog.getByRole('region', { name: fill(h.previewTitle, { version: 1, name: editing.own!.name }) });
-  await expect(preview).toContainText('Tělo je prohnuté.');
-  await expect(preview).toContainText(editing.own!.subchapters[0]!);
-  // read only: the reader's renderer, nothing editable
-  await expect(preview.locator('[contenteditable="true"], input, textarea')).toHaveCount(0);
+Then('seznam ukazuje, že verze {string} se neodstraní', async ({ page }, name: string) => {
+  await expect(historyList(page).getByRole('listitem').filter({ hasText: name })).toContainText(h.kept);
 });
 
-When('verzi obnoví a obnovení potvrdí', async ({ page }) => {
-  const dialog = historyDialog(page);
-  await dialog.getByRole('button', { name: h.restore }).click();
-  await expect(dialog.getByText(fill(h.confirmTitle, { version: 1 }))).toBeVisible();
+When('verzi {int} obnoví a obnovení potvrdí', async ({ page }, version: number) => {
+  const region = comparison(page);
+  await region.getByRole('button', { name: fill(h.restore, { version }) }).click();
+  await expect(region.getByText(fill(h.confirmTitle, { version }))).toBeVisible();
   const restored = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && /\/api\/chapters\/[^/]+\/versions\/1\/restore/.test(r.url()),
+    (r) =>
+      r.request().method() === 'POST' && new RegExp(`/api/chapters/[^/]+/versions/${version}/restore`).test(r.url()),
   );
-  await dialog.getByRole('button', { name: h.confirm, exact: true }).click();
+  await region.getByRole('button', { name: h.confirm, exact: true }).click();
   expect((await restored).status()).toBe(200);
 });
 
 Then('editor ukazuje původní název kapitoly', async ({ page, editing }) => {
-  await expect(historyDialog(page)).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1, name: h.title })).toBeHidden();
   await expect(nameField(page)).toHaveValue(editing.own!.name);
   await expect(page.getByText(fill(h.restored, { version: 1 }))).toBeVisible();
 });
 
-Then('historie verzí ukazuje i přejmenovanou verzi', async ({ page, editing }) => {
+Then('historie verzí ukazuje i přejmenovanou verzi', async ({ page }) => {
   await page.getByRole('button', { name: t.actions.history }).click();
-  const list = historyDialog(page).getByRole('list', { name: h.list });
-  // version 1 (the original), version 2 (the renamed one, replaced by the restore)
-  await expect(list.getByRole('listitem')).toHaveCount(2);
-  await expect(list.getByRole('listitem').first()).toContainText(editing.own!.name + RENAMED);
+  const list = historyList(page);
+  // The current state (the restored one), version 2 (the renamed one, replaced by the restore) and version 1.
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await expect(list.getByRole('listitem').nth(1)).toContainText(
+    fill(h.item, { version: 2, when: '', who: '' }).split(' · ')[0]!,
+  );
 });

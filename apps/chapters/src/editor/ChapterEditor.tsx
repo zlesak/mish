@@ -43,14 +43,14 @@ import { ConflictDialog } from './ConflictDialog';
 import { DeleteChapterDialog } from './DeleteChapterDialog';
 import { EditorActionBar } from './EditorActionBar';
 import { EditorLeaveDialog } from './EditorLeaveDialog';
-import { HistoryDialog } from './HistoryDialog';
 import { ImportChapterDialog } from './ImportChapterDialog';
 import { PublishDialog } from './PublishDialog';
 import { DEFAULT_CHOICE, type ChapterReaders, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
-import type { LostRestore } from './History';
+import type { LostRestore } from './VersionRestore';
 import { DeleteFailure, SaveNotices } from './SaveNotices';
 import { useChapterSave } from './useChapterSave';
 import { PreviewBoundary } from './PreviewBoundary';
+import { useOpenerReturn, useVersionsEntry, VersionsSlot } from './versionsEntry';
 import { usePreviewEntry, markOf } from './usePreviewEntry';
 import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
@@ -72,9 +72,14 @@ const MODELS_ANCHOR = 'modely-podkapitol';
 const focusBarMenu = () => document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup]')?.focus();
 
 /** The scroll and the focus of the page now. */
-const placeNow = () => ({ x: window.scrollX, y: window.scrollY, focus: document.activeElement });
+const placeNow = (opener?: string) => ({
+  x: window.scrollX,
+  y: window.scrollY,
+  focus: document.activeElement,
+  opener,
+});
 
-type Open = null | 'publish' | 'unpublish' | 'conflict' | 'delete' | 'history' | 'import';
+type Open = null | 'publish' | 'unpublish' | 'conflict' | 'delete' | 'import';
 
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/new. */
@@ -183,7 +188,9 @@ function ChapterEditorForm(props: FormProps) {
   const shownAreas = useMemo(() => activeAreas(mainAreas), [mainAreas]);
   const [areaPick, setAreaPick] = useState<{ key: string; row: string; modelId: string }>();
   const preview = usePreviewEntry();
-  const mode = preview.open ? 'preview' : 'edit';
+  // CH-081: the page with the versions stands over the editor, which stays mounted under it.
+  const versions = useVersionsEntry(basePath, chapter?.id, preview.open);
+  const { mode } = versions;
   const [open, setOpen] = useState<Open>(null);
   // #248, CRS-023: who a draft is published for, chosen in the publish dialog (it starts from the chapter's access).
   // A refused publish starts from the refused choice, never silently from "all signed-in".
@@ -218,13 +225,7 @@ function ChapterEditorForm(props: FormProps) {
     // A narrow bar keeps some of them in its menu: the menu's button takes the keyboard instead.
     if (document.activeElement !== opener) focusBarMenu();
   }, [returnFocus]);
-  useEffect(() => {
-    const to = openerRef?.current;
-    if (!to) return;
-    openerRef.current = undefined;
-    // Not from something in use: an import finished in the background may start the editor again at any time.
-    if (document.activeElement === document.body) setReturnFocus({ to });
-  }, [openerRef]);
+  useOpenerReturn(openerRef, versions.open, setReturnFocus);
   useEffect(() => {
     if (restored) restoredRef.current?.focus();
   }, [restored]);
@@ -240,7 +241,7 @@ function ChapterEditorForm(props: FormProps) {
     rememberName,
     savedSubchapterModels,
     savedMainAreas,
-  } = useChapterModels({ mainModelId, subModels, chapter, historyOpen: open === 'history' });
+  } = useChapterModels({ mainModelId, subModels, chapter, historyOpen: versions.open });
 
   // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
@@ -363,7 +364,7 @@ function ChapterEditorForm(props: FormProps) {
     localDraft,
     reload,
     openerRef,
-    close: () => setOpen(null),
+    close: versions.close,
   });
 
   /** #756: what was typed just before is the page's first, so that it is stored beside the restored text. */
@@ -427,6 +428,8 @@ function ChapterEditorForm(props: FormProps) {
       window.scrollTo(place.x, place.y);
       if (place.focus instanceof HTMLElement && place.focus.isConnected && place.focus !== document.body)
         place.focus.focus({ preventScroll: true });
+      // The page's actions, the button among them, are drawn anew after the versions.
+      else if (place.opener) document.querySelector<HTMLElement>(place.opener)?.focus({ preventScroll: true });
       else focusPreviewToggle();
     });
   }, [mode, focusPreviewToggle]);
@@ -573,7 +576,13 @@ function ChapterEditorForm(props: FormProps) {
       .then(() => sectionsRef.current && preview.show())
       .finally(() => (openingRef.current = false));
   };
-  const title = editing ? t('editor.title.edit') : t('editor.title.create');
+  const openVersions = () => {
+    save.openedFrom('history');
+    placeRef.current = placeNow('[data-opens="history"]');
+    // The editor's last keys are read first: the page says whether there are unsaved changes.
+    void save.currentCheck().then(() => sectionsRef.current && versions.show());
+  };
+  const title = versions.title(editing);
   // The outline stands beside the text with the chapter's model and the shown part's (CH-060); without an editor the
   // whole panel of models stands in the page.
   const modelsPanel = (show?: 'main' | 'rows') => (
@@ -621,16 +630,14 @@ function ChapterEditorForm(props: FormProps) {
     <Page
       title={title}
       actions={
-        editing ? (
+        versions.open ? (
+          <Button variant="secondary" onPress={versions.close}>
+            {t('editor.actions.backToEdit')}
+          </Button>
+        ) : editing ? (
           <>
-            <Button
-              variant="quiet"
-              data-opens="history"
-              onPress={() => {
-                save.openedFrom('history');
-                setOpen('history');
-              }}
-            >
+            {/* Not while a save is on its way: its end may leave the editor. */}
+            <Button variant="quiet" data-opens="history" isDisabled={save.saving !== null} onPress={openVersions}>
               {t('editor.actions.history')}
             </Button>
             {moodleImport ? (
@@ -647,7 +654,21 @@ function ChapterEditorForm(props: FormProps) {
         ) : undefined
       }
     >
-      <div className={styles.editor}>
+      <VersionsSlot
+        open={versions.open}
+        chapter={chapter}
+        lostRef={restoreRef}
+        // A stored draft on offer is dropped by a restore as well.
+        dirty={dirty || localDraft.offer !== null}
+        onRestored={onVersionRestored}
+        onConflict={(error) => {
+          save.openedFrom('restore');
+          void save.openConflict(error);
+        }}
+        subchapterModels={savedSubchapterModels}
+        mainAreas={savedMainAreas}
+      />
+      <div className={styles.editor} hidden={versions.open}>
         <DeleteFailure failure={save.failure} />
         {published && chapter?.id ? (
           <Suspense>
@@ -979,21 +1000,6 @@ function ChapterEditorForm(props: FormProps) {
         showDiff={differencesShown}
         onShowDiff={save.showDifferences}
       />
-
-      {chapter?.id ? (
-        <HistoryDialog
-          isOpen={open === 'history'}
-          onClose={() => setOpen(null)}
-          chapterId={chapter.id}
-          chapter={chapter}
-          lostRef={restoreRef}
-          dirty={dirty}
-          onRestored={onVersionRestored}
-          onConflict={(error) => void save.openConflict(error)}
-          subchapterModels={savedSubchapterModels}
-          mainAreas={savedMainAreas}
-        />
-      ) : null}
 
       {open === 'import' && chapter?.id ? (
         <ImportChapterDialog

@@ -14,6 +14,7 @@ import { useLocalDraft } from '@mish/ui/local-draft';
 import { useFailureFocus } from '@mish/ui/notification';
 import type { PublishChoice } from '../access/publish-choice';
 import { useProblemText } from '../common/problem';
+import { hrefs } from '../routes';
 import { useViewer } from '../common/viewer';
 import type { ContentEditorHandle } from './adapter';
 import { openConflict, removeChapter, savedFields, writeChapter, type ChapterWrite } from './chapterWrite';
@@ -77,7 +78,11 @@ export function useChapterSave(input: ChapterSaveInput) {
   const dirty = saving === null && form.changed;
   // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
   const sending = saving !== null && saving !== 'delete';
-  const guard = useLeaveGuard(dirty, navigate, sending, input.covered);
+  // CH-081: Back and Forward between the editor and its versions leave nothing.
+  const ownPaths = chapter?.id
+    ? [hrefs.edit(input.basePath, chapter.id), hrefs.versions(input.basePath, chapter.id)]
+    : [];
+  const guard = useLeaveGuard(dirty, navigate, sending, input.covered, (path) => ownPaths.includes(path));
   const takesLong = useTakesLong(sending);
   const lostPictures = () => editorRef.current?.lostPictures() ?? 0;
   // The pictures lost before the question about leaving opened: the notice of a later one is behind it.

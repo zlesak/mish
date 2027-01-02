@@ -25,8 +25,7 @@ Požadavek: Exit Po v1
     Když v souhrnu zvolí "Zobrazit v editoru"
     Pak editor ukazuje původní podkapitoly a za nimi podkapitoly knihy
     Když v editoru otevře historii verzí
-    A si zobrazí verzi 1
-    A verzi obnoví a obnovení potvrdí
+    A verzi 1 obnoví a obnovení potvrdí
     Pak editor ukazuje kapitolu bez podkapitol knihy a historie má i verzi s importem
 
   Scénář: Kurz zpřístupněný skupině vede studenta Další kapitolou; cizí kapitolu kurz nezpřístupní
