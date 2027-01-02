@@ -1,0 +1,88 @@
+# Runbook: plán údržby
+
+Co, jak často, čím a jak poznat, že to dopadlo dobře. Časy jsou **hrubé odhady**, ne měření. Dokud není server
+(#114), platí hned jen části o repozitáři; řádky „na serveru“ začnou platit s ním (lokálně si je lze vyzkoušet na
+staging-like stacku). Nasazení a údržbu neplánujte do zkouškového období ([ADR 0002](../adr/0002-hosting.md)).
+`compose.sh` níže = `infra/deploy/compose.sh`.
+
+## Denně (na serveru, dokud chybí monitoring #96)
+
+| Co | Proč | Čím | Dobře je, když | Čas |
+|---|---|---|---|---|
+| Aplikace odpovídá | výpadek nikdo jiný neohlásí | `curl -fsS <adresa>/api/health`; `compose.sh ps` | `"status":"UP"`, všechny služby `healthy` | 2 min |
+| Vznikla záloha | RPO 24 h ([nfr.md](../nfr.md)) | [backup.sh](backup-restore.md#záloha); **sama se zatím nespouští** | nejnovější adresář `mish-backup-*` je z posledních 24 h a nekončí `.partial` | 2 min |
+
+## Týdně
+
+| Co | Proč | Čím | Dobře je, když | Čas |
+|---|---|---|---|---|
+| Červené běhy na `main` | noční a týdenní běhy GitHub spolehlivě neohlásí | `gh issue list --label ci`; [ci.md](ci.md#noční-a-týdenní-běhy) | žádné otevřené issue „CI na main červené“ | 5 min |
+| Zranitelné závislosti | [audit-nightly.yml](../../.github/workflows/audit-nightly.yml) vede jedno issue | `gh issue list --label security`; GitHub → Security (Dependabot, CodeQL, secret scanning, neveřejná hlášení) | nic otevřeného, nebo u každé položky je rozhodnutí | 10 min |
+| Týdenní běhy (pondělí) | nové CVE v image a obnova se posunutými image | Actions → **E2E**, **Security scan**, **Backup and restore** | tři zelené běhy z tohoto týdne | 5 min |
+| Aktualizace závislostí | viz níže | PR s aktualizacemi | PR se zelenými kontrolami sloučené | 30–60 min |
+| Logy (na serveru) | tiché chyby | `compose.sh logs --since 168h app \| grep -E 'dead-letter\|operation-cleanup-failed\|"log.level":"(error\|fatal)"'` | nic, nebo vysvětlené ([deploy.md](deploy.md#nedokončené-operace-522), [analytics.md](analytics.md#co-sledovat)) | 10 min |
+
+### Aktualizace závislostí
+
+Konfigurace [`renovate.json`](../../renovate.json) (pondělí ráno, 7 dní stará verze, skupiny, Node bez skoku hlavní
+verze) je připravená, ale **v repozitáři zatím není žádný PR od Renovate**: dokud se jeho GitHub aplikace nezapne,
+nikdo verze sám neposouvá. Dependabot alerty hlásí jen zranitelnosti. Do té doby ručně `pnpm outdated -r`, změna v
+`package.json` (přesné verze), `pnpm install`, PR se štítkem `full-ci`. PR se zabezpečovací výjimkou v
+`pnpm-workspace.yaml` (`overrides`) zkontrolujte, zda výjimku ještě potřebuje.
+
+## Měsíčně (na serveru)
+
+| Co | Proč | Čím | Dobře je, když | Čas |
+|---|---|---|---|---|
+| Disk | modely v GridFS, zálohy, stará vydání, image a logy nikdo sám nemaže | `df -h`; `docker system df -v`; `du -sh <adresář záloh>` | zaplněno pod ~80 %; `logs app` bez `models.previous_trees` ([deploy.md](deploy.md#starší-stromy-souborů-modelů-mod-026028-r89)) | 15 min |
+| Staré zálohy | doba uchování (návrh #93: denní 14 dní, týdenní 8 týdnů, měsíční 12 měsíců) zatím není automatická | ruční smazání adresářů | zůstává jen to, co odpovídá dohodnuté době | 10 min |
+| Certifikát | vypršení zastaví všechny | `compose.sh exec -T nginx cat /etc/nginx/ssl/fullchain.pem \| openssl x509 -noout -enddate`; nahrání nového [local-stack.md](local-stack.md#porty-a-adresy) | zbývá víc než 30 dní (self-signed z `cert-init` platí 825 dní a sám se neobnoví) | 5 min |
+| Antivirové signatury | `freshclam` v kontejneru je stahuje sám | `compose.sh exec clamd clamdscan --version` | datum databáze je nejvýš několik dní staré | 2 min |
+| Retenční úlohy | běží samy (TTL indexy a fronta), ověřit, že běží | `compose.sh logs app \| grep -E 'models-previous-trees\|analytics-rollup'` | `models-previous-trees` přibývá denně, bez chyb; přehled dob v [events.md](../events.md) a [analytics.md](analytics.md#kde-data-leží) | 5 min |
+| Aktualizace serveru (OS, Docker) | mimo repozitář | podle dohody s provozovatelem (#114) | služby po restartu `healthy`, `verify.sh` bez chyb | 30 min |
+
+## Čtvrtletně
+
+| Co | Proč | Čím | Dobře je, když | Čas |
+|---|---|---|---|---|
+| Výjimky skeneru image | v [`.trivyignore.yaml`](../../.trivyignore.yaml) platí nejvýš ~90 dní (`expired_at`), pak běh zčervená | upgrade image, nebo nové posouzení a nové datum | žádná položka nevyprší do příští kontroly | 30 min |
+| Image třetích stran | opravy chyb; Renovate zatím neběží | postup níže | `smoke.sh`, `verify.sh` a CI zelené | 1–3 h |
+| Přístupy | kdo už nemá mít přístup | GitHub, server, Keycloak (`MISH-ucitele`, `MISH-spravci`), držitelé klíčů záloh | seznam odpovídá skutečnosti | 20 min |
+| Plánované workflow | GitHub je u veřejného repozitáře po 60 dnech bez aktivity vypne | Actions → levý seznam | žádný workflow není „disabled“ | 2 min |
+
+### Image třetích stran
+
+Verze jsou v [`infra/compose.yaml`](../../infra/compose.yaml) (`mongo`, `postgres`, `keycloak` s digestem,
+`clamav-debian`, `nginx`; `mongo` a `nginx` na více místech) a základ Node v `infra/docker/*.Dockerfile` (tag a
+digest). Vždy: **nejdřív záloha**, jeden image na PR se štítkem `full-ci`, nasazení, `infra/scripts/smoke.sh`
+(vývojový stack) a `verify.sh`.
+
+| Image | Při upgradu | Dá se vrátit? |
+|---|---|---|
+| Keycloak | tag i digest; přečíst poznámky k upgradu; při startu sám převede databázi | **Ne.** Starší verze převedenou databázi nepodporuje; zpět jen obnovou zálohy udělané před upgradem |
+| PostgreSQL | oprava (17.x): jen tag. Nová hlavní verze nepřečte staré datové soubory: obnova dumpu do prázdného svazku | po hlavní verzi jen ze zálohy |
+| MongoDB | oprava: jen tag. Hlavní verze po jedné, s `featureCompatibilityVersion` podle dokumentace MongoDB | po zvýšení `featureCompatibilityVersion` počítejte jen se zálohou |
+| clamav-debian | tag; zkontrolovat [`supervise.sh`](../../infra/clamd/supervise.sh) (`tools/ci/tests/clamd-recovery.test.ts`) | ano |
+| nginx | tag; `smoke.sh` ověří hlavičky a limity | ano |
+
+Po upgradu Keycloaku, Monga a Postgresu musí projít `infra/backup/test/backup-restore-test.sh` (CI **Backup and
+restore**). `rollback.sh` vrací jen app a frontend, **ne** tyto image ani migrace.
+
+## Jednou za semestr
+
+| Co | Proč | Čím | Dobře je, když | Čas |
+|---|---|---|---|---|
+| Zkouška obnovy na čisté prostředí | záloha bez vyzkoušené obnovy je jen předpoklad | [backup-restore.md](backup-restore.md#obnova-celého-stacku); změřit čas | počty sedí s manifestem, přihlášení funguje, čas pod RTO 4 h; výsledek zapsaný v issue | 2–4 h |
+| Revize rizik | [politika](../risks.md#politika-řízení-rizik) | [risks.md](../risks.md), PR | každý řádek má nové datum revize | 1 h |
+| Nácvik návratu vydání | [rollback](deploy.md#rollback) | `infra/deploy/rollback.sh` mimo provoz | `verify.sh` bez chyb | 30 min |
+
+## Ročně nebo při události
+
+| Co | Kdy | Postup |
+|---|---|---|
+| Node | Node 24 je podporovaný do dubna 2028; přejít **nejpozději do 30. 10. 2027** ([ADR 0004, R2](../adr/0004-nastroje-platformy-v1.md#r2--běhové-prostředí-node-24-lts)) | nové ADR; `.nvmrc`, `engines`, oba Dockerfile |
+| Konec podpory ostatních (MongoDB, PostgreSQL, Keycloak, nginx, React, NestJS) | data v repozitáři nejsou | ročně ověřit na stránkách dodavatelů (nebo endoflife.date) proti verzím v `infra/compose.yaml` a `package.json` |
+| Spouštěče ADR | ročně | oddíly „Kdy rozhodnutí otevřít znovu“ v [ADR](../adr/README.md) |
+| Rotace hesel a klíčů | odchod správce nebo podezření na únik | [hesla](backup-restore.md#tajemství-na-vm-sops--age); `ANALYTICS_LEARNER_KEY` jen při úniku ([analytics.md](analytics.md#klíč-pseudonymu-analytics_learner_key)); `GROUP_CODE_KEY` zneplatní vydané kódy skupin ([deploy.md](deploy.md#na-vm-m4-114)) |
+| Klíč záloh (age) | odchod správce | přidat a odebrat veřejný klíč v `/etc/mish/backup-recipients.txt`; **staré zálohy dál otevře jen starý soukromý klíč**, ten neničit, dokud zálohy existují |
+| Vydání | po sloučení změn | release-please otevře PR; postup [deploy.md](deploy.md#na-vm-m4-114) |
