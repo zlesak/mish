@@ -184,3 +184,16 @@ export function manifestProblems(entries: unknown): string[] {
   });
   return problems;
 }
+
+/**
+ * The blocks as the page of a guide draws them (#882). The files number their sections from 2; the reader of
+ * @mish/content starts level 1 at `h2`, right under the title, so each header goes one level up. The ids stay, so links
+ * to a section (the search) still lead there.
+ */
+export function headingBlocks(blocks: DocsGuide['blocks']): DocsGuide['blocks'] {
+  return blocks.map((block) =>
+    block.type === 'header'
+      ? { ...block, data: { ...block.data, level: Math.max(1, block.data.level - 1) as 1 | 2 | 3 } }
+      : block,
+  );
+}
