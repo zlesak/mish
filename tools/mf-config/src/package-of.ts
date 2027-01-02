@@ -32,6 +32,8 @@ export function packageOf(modulePath: string | undefined): string | undefined {
   if (/(?:^|\/)packages\/content\/(?:dist|src)\/links\./.test(path)) return '@mish/content/links';
   // The same for @mish/content/credit: the licences and lengths of a work's origin, used by the forms too.
   if (/(?:^|\/)packages\/content\/(?:dist|src)\/credit\./.test(path)) return '@mish/content/credit';
+  // @mish/content/compare too: only the editor's page with the versions compares chapters, in its own chunk.
+  if (/(?:^|\/)packages\/content\/(?:dist|src)\/compare\//.test(path)) return '@mish/content/compare';
   const workspace = /(?:^|\/)packages\/([a-z0-9-]+)\//.exec(path);
   return workspace ? `@mish/${workspace[1]}` : undefined;
 }

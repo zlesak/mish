@@ -15,6 +15,8 @@ export const routes = {
   create: { path: 'new', role: 'teacher' },
   detail: { path: ':chapterId', example: 'seed:chapter' },
   edit: { path: ':chapterId/edit', example: 'seed:chapter', role: 'teacher' },
+  /** The versions of the chapter (CH-081), over the editor that stays mounted; the same roles as `edit`. */
+  versions: { path: ':chapterId/edit/versions', example: 'seed:chapter', role: 'teacher' },
 } as const satisfies Record<string, RemoteRoute>;
 
 /** Query parameter of the reader that names the subchapter on screen (the id of its level-1 heading block, #50). */
@@ -38,4 +40,6 @@ export const hrefs = {
     (subchapterId ? `?${SUBCHAPTER_PARAM}=${encodeURIComponent(subchapterId)}` : ''),
   edit: (basePath: string, chapterId: string) =>
     `${basePath}/${routes.edit.path.replace(':chapterId', encodeURIComponent(chapterId))}`,
+  versions: (basePath: string, chapterId: string) =>
+    `${basePath}/${routes.versions.path.replace(':chapterId', encodeURIComponent(chapterId))}`,
 };

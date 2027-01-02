@@ -31,7 +31,7 @@ await Promise.all([
   import('../src/reader/AccessPanel'),
   import('../src/reader/ReachPanel'),
   import('../src/reader/Unavailable'),
-  import('../src/editor/History'),
+  import('../src/editor/VersionsPage'),
   import('../src/editor/ConflictDiff'),
   import('@mish/access/form'),
   import('../src/editor/ChapterEditorPage'),

@@ -12,7 +12,7 @@ export interface ChapterModelsInput {
   subModels: Readonly<Record<string, string>>;
   /** The stored chapter; absent while a new one is written. */
   chapter: Chapter | undefined;
-  /** The history is open: the models of the saved chapter are wanted too. */
+  /** The page with the versions is open: the models of the saved chapter are wanted too. */
   historyOpen: boolean;
 }
 
@@ -58,7 +58,7 @@ export function useChapterModels({ mainModelId, subModels, chapter, historyOpen 
     t('editor.mainArea.unknown');
 
   // #426: the saved subchapter models the form no longer has (the teacher removed them) are not in the lookup above;
-  // the restore warning names them, so they get their own lookup while the history is open. At most 20 (CH-029, the
+  // the restore warning names them, so they get their own lookup while the versions are open. At most 20 (CH-029, the
   // batch's limit); the lookup above stays the form's models only (areas, preview, one request per chapter).
   const savedOnlyIds = useMemo(
     () =>

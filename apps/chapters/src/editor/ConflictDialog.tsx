@@ -5,8 +5,8 @@ import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 
-// PV-13 (#54): the differences load when the teacher asks for them, in the history's chunk (History.tsx).
-const ConflictDiff = lazyRetry(() => import('./History').then((module) => ({ default: module.ConflictDiff })));
+// PV-13 (#54): the differences load when the teacher asks for them, in the chunk of the page with the versions.
+const ConflictDiff = lazyRetry(() => import('./VersionsPage').then((module) => ({ default: module.ConflictDiff })));
 
 export interface ConflictDialogProps {
   isOpen: boolean;

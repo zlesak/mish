@@ -17,7 +17,7 @@ export interface ReplacedChapterInput {
   onStay: (saved: Chapter) => void;
   reload: () => Promise<boolean>;
   openerRef: RefObject<string | undefined> | undefined;
-  /** Closes the history. */
+  /** Leaves the page with the versions. */
   close: () => void;
 }
 
@@ -48,7 +48,6 @@ export function useReplacedChapter(input: ReplacedChapterInput) {
 
   /** PV-13: a version was restored; the editor starts again from the returned chapter (a new version). */
   function onVersionRestored(next: Chapter, restoredVersion: number) {
-    close();
     localDraft.clear({ offered: true });
     let note: string | undefined;
     if (next.id) {
@@ -61,6 +60,7 @@ export function useReplacedChapter(input: ReplacedChapterInput) {
       const editorKey = editorQueryKey(pageKey);
       const copy = queryClient.getQueryData<Chapter>(editorKey);
       if (guard.isOpen()) {
+        close();
         if (openerRef) openerRef.current = 'history';
         // With its own `myRight`, or a co-author's restore would turn the editor into "not yours".
         if (queryClient.getQueryState(editorKey))

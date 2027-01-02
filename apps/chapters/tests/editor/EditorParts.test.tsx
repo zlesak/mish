@@ -18,7 +18,7 @@ import { DEFAULT_CHOICE } from '../../src/access/publish-choice';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, testQueryClient } from '../render';
 
-vi.mock('../../src/editor/History', () => ({ ConflictDiff: () => <p>differences</p> }));
+vi.mock('../../src/editor/VersionsPage', () => ({ ConflictDiff: () => <p>differences</p> }));
 vi.mock('../../src/import/ImportAction', () => ({
   MoodleImportDialog: (props: { onOpenEditor: (id: string) => void }) => (
     <button type="button" onClick={() => props.onOpenEditor('c1')}>

@@ -2,8 +2,8 @@ src/access/PublishAccess.tsx: PublishAccess: complexity 40
 src/access/PublishAccess.tsx: PublishAccess: lines 246
 src/common/ModelPicker.tsx: PickerDialog: complexity 34
 src/editor/AreaLinkDialog.tsx: AreaForm: complexity 22
-src/editor/ChapterEditor.tsx: ChapterEditorForm: complexity 85
-src/editor/ChapterEditor.tsx: ChapterEditorForm: lines 787
+src/editor/ChapterEditor.tsx: ChapterEditorForm: complexity 83
+src/editor/ChapterEditor.tsx: ChapterEditorForm: lines 781
 src/editor/EditorActionBar.tsx: EditorActionBar: complexity 21
 src/editor/InternalLinkPicker.tsx: InternalLinkPicker: complexity 23
 src/editor/ModelsPanel.tsx: ModelsPanel: complexity 41

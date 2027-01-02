@@ -8,7 +8,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
-import { History, type LostRestore } from '../../src/editor/History';
+import { VersionRestore, type LostRestore } from '../../src/editor/VersionRestore';
 import { loadI18n, testQueryClient } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
 
@@ -30,8 +30,6 @@ let stored: Record<string, unknown> & { version: number };
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
-  if (url.pathname === '/api/chapters/c1/versions')
-    return json({ total: 1, page: 0, elements: [{ ...old, content: undefined }] });
   if (url.pathname === '/api/chapters/c1/versions/2') return json(old);
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if (method === 'GET')
@@ -61,9 +59,10 @@ const conflict = vi.fn();
 function Harness() {
   const lostRef = useRef<LostRestore | undefined>(undefined);
   return (
-    <History
+    <VersionRestore
       chapterId="c1"
-      version={3}
+      versionNumber={2}
+      currentVersion={3}
       state="draft"
       lostRef={lostRef}
       chapterName="Stehenní kost"
@@ -97,14 +96,16 @@ describe.each(['cs', 'en'])('#679: restoring a version, %s', (language) => {
         </QueryClientProvider>
       </I18nextProvider>,
     );
-    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('show')}`) }));
-    await user.click(await screen.findByRole('button', { name: t('restore') }));
+    await user.click(await screen.findByRole('button', { name: t('restore', { version: 2 }) }));
+    const confirm = await screen.findByRole<HTMLButtonElement>('button', { name: t('confirm') });
+    // The version is read first: the confirmation names what the restore removes.
+    await waitFor(() => expect(confirm.disabled).toBe(false));
     next();
     const press = () => user.click(screen.getByRole('button', { name: t('confirm') }));
     await press();
     return press;
   }
-  /** The failure under the preview (the confirmation has a warning of its own). */
+  /** The failure above the confirmation (which has a warning of its own). */
   const said = async (text: string) => expect(await screen.findByText(text)).toBeTruthy();
 
   it('a refusal stays a refusal', async () => {

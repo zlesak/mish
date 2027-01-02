@@ -60,6 +60,7 @@ export default function ChaptersApp(props: RemoteAppProps) {
         <Route path={routes.sample.path} element={<PublicSamplePage {...props} />} />
         <Route path={routes.create.path} element={editor} />
         <Route path={routes.edit.path} element={editor} />
+        <Route path={routes.versions.path} element={editor} />
         <Route path={routes.detail.path} element={<ChapterReaderPage {...props} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

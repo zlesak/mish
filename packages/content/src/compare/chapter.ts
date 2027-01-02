@@ -268,9 +268,21 @@ export function compareChapters(older: CompareSide, newer: CompareSide): Chapter
     if (own) own.push(block);
     else shown.set(id, [block]);
   }
-  const named = older.name !== undefined && newer.name !== undefined && older.name !== newer.name;
+  // The chapter's own data, each only where both sides say it and they differ.
+  const changed = (key: 'name' | 'description' | 'mainModelId') => {
+    const before = older[key];
+    const after = newer[key];
+    return before !== undefined && after !== undefined && before !== after
+      ? { older: before, newer: after }
+      : undefined;
+  };
+  const name = changed('name');
+  const description = changed('description');
+  const mainModel = changed('mainModelId');
   return {
-    ...(named ? { name: { older: older.name!, newer: newer.name! } } : {}),
+    ...(name ? { name } : {}),
+    ...(description ? { description } : {}),
+    ...(mainModel ? { mainModel } : {}),
     blocks,
     subchapters: subchapterOrder(sections)
       .map((s) => subchapter(s, shown.get(s.id) ?? [], touched.has(s.id), older, newer))
@@ -285,5 +297,7 @@ export function compareChapters(older: CompareSide, newer: CompareSide): Chapter
  */
 export const isSameChapter = (diff: ChapterDiff): boolean =>
   !diff.name &&
+  !diff.description &&
+  !diff.mainModel &&
   diff.subchapters.every((s) => s.status === 'same') &&
   diff.blocks.every((b) => b.status === 'unchanged');

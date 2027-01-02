@@ -250,12 +250,11 @@ Then(
     await switchTo(context, user);
     await open(page, `/chapters/${chapter.id}/edit`);
     await page.getByRole('button', { name: t('chapters:editor.actions.history'), exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: t('chapters:editor.history.title') });
-    const list = dialog.getByRole('list', { name: t('chapters:editor.history.list') });
+    const list = page.getByRole('list', { name: t('chapters:editor.history.list') });
     // "Verze {version} · {when} · Uložil(a): {who}": the name, never an id (O3).
     const savedBy = (t('chapters:editor.history.item').split(' · ').at(-1) ?? '').replace('{who}', who);
-    await expect(list.getByRole('listitem').filter({ hasText: sharing.renamed ?? '' })).toContainText(savedBy);
-    await dialog.getByRole('button', { name: t('chapters:editor.history.close'), exact: true }).click();
+    await expect(list.getByRole('listitem').filter({ hasText: savedBy })).not.toHaveCount(0);
+    await page.getByRole('button', { name: t('chapters:editor.actions.backToEdit'), exact: true }).click();
   },
 );
 

@@ -6,6 +6,9 @@ export interface CompareSide {
   /** The chapter document; anything malformed inside is compared as it is. */
   readonly content: unknown;
   readonly name?: string;
+  readonly description?: string;
+  /** The chapter's default model. */
+  readonly mainModelId?: string;
   readonly subchapterModels?: SubchapterModels;
   readonly mainAreas?: readonly MainArea[];
 }
@@ -66,6 +69,8 @@ export interface SubchapterEntry {
 
 export interface ChapterDiff {
   readonly name?: Change<string>;
+  readonly description?: Change<string>;
+  readonly mainModel?: Change<string>;
   /** The newer order, removed blocks after what preceded them. */
   readonly blocks: readonly BlockEntry[];
   readonly subchapters: readonly SubchapterEntry[];

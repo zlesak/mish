@@ -62,10 +62,17 @@ function freezeContent(): () => void {
  * One copy for the chapter, quiz and model forms; `@mish/ui` does not depend on the router, so the app passes `navigate`.
  * `sending` = a save is on its way (#715): leaving asks too, until the server has answered. The form words the question
  * for it and offers no save there. `covered` = the form has a dialog of its own open (a conflict, the impact): the
- * question gives way, two never stand over each other.
+ * question gives way, two never stand over each other. `keeps` = other paths at which the form stays on screen.
  */
-export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending = false, covered = false) {
+export function useLeaveGuard(
+  dirty: boolean,
+  navigate: LeaveNavigate,
+  sending = false,
+  covered = false,
+  keeps?: (path: string) => boolean,
+) {
   const armed = dirty || sending;
+  const keepsRef = useRef(keeps);
   /** An address, or a number of history entries (Back, Forward). */
   const [pending, setPending] = useState<string | number | null>(null);
   const dirtyRef = useRef(armed);
@@ -87,6 +94,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   useEffect(() => () => thawRef.current?.(), []);
   useEffect(() => {
     navigateRef.current = navigate;
+    keepsRef.current = keeps;
     dirtyRef.current = armed && !releasedRef.current;
     sendingRef.current = sending;
     pendingRef.current = pending;
@@ -130,7 +138,11 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       const detail = (event as Partial<CustomEvent<{ saving?: boolean } | null>>).detail;
       if (detail && sendingRef.current) detail.saving = true;
     };
-    const unwatch = watchHistory({ armed: () => dirtyRef.current, ask: setPending });
+    const unwatch = watchHistory({
+      armed: () => dirtyRef.current,
+      ask: setPending,
+      keeps: (path) => keepsRef.current?.(path) === true,
+    });
     window.addEventListener('beforeunload', beforeUnload);
     window.addEventListener(LEAVE_GUARD_CHECK_EVENT, check);
     document.addEventListener('click', click, true);
