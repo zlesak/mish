@@ -41,6 +41,10 @@ paths:
         (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
         Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
         (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+        Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+        rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+        odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+        "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
         Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
         Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
         přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -1432,6 +1436,13 @@ components:
               description: |
                 Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *
                 maxScore`. Server ji posílá vždy; bez hodnoty platí 60.
+            missedDueAt:
+              type: [string, 'null']
+              format: date-time
+              example: '2027-01-15T22:59:00.000Z'
+              description: |
+                Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez
+                termínu. Pozdější změna termínu ho nemění.
 
     QuizResult:
       description: Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).
@@ -1565,6 +1576,11 @@ components:
           minimum: 1
           maximum: 100
           description: Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.
+        missedDueAt:
+          type: [string, 'null']
+          format: date-time
+          example: null
+          description: Jako u `QuickQuizResult` (ASM-095).
 
     QuizResultStudent:
       type: object
@@ -1614,6 +1630,11 @@ components:
         studentCount:
           type: integer
           minimum: 0
+        lateCount:
+          type: integer
+          minimum: 0
+          example: 2
+          description: Kolik z těchto výsledků bylo odevzdáno po termínu (ASM-095).
         averagePercentage:
           type: [number, 'null']
           format: double

@@ -583,6 +583,8 @@ function stored(
     maxAttempts: q.maxAttempts,
     showCorrectAnswers: q.showCorrectAnswers,
     passPercent: passPercentOf(q.passPercent),
+    dueAt: q.dueAt ? new Date(q.dueAt) : null,
+    closeAfterDue: q.closeAfterDue === true,
     questions: [...q.questions],
     modelIds: p.modelIds,
     questionCount: q.questions.length,

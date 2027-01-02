@@ -49,11 +49,12 @@ export type QuizDraftAction =
 /** `restored`: the local draft the form starts again from ("Obnovit"). */
 export function startDraft({ quiz, restored }: { quiz?: QuizWithAnswers | undefined; restored?: Draft | undefined }) {
   const initial = quiz ? fromQuiz(quiz) : emptyDraft();
-  // A copy kept before the pass limit was a field has none: the stored one stands.
+  // A copy kept before a setting was a field has none: the stored one stands.
+  const { passPercent, due, dueDay, dueTime, closeAfterDue } = initial;
   const draft = !restored
     ? initial
-    : restored.passPercent === undefined
-      ? { ...restored, passPercent: initial.passPercent }
+    : restored.passPercent === undefined || restored.due === undefined
+      ? Object.assign({ passPercent, due, dueDay, dueTime, closeAfterDue }, restored)
       : restored;
   const state: QuizDraftState = {
     initial,

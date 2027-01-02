@@ -93,7 +93,8 @@
       "attempt": "⟦Póókůš:⟧",
       "chapter": "⟦Káápíťóólá:⟧",
       "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",
-      "expired": "⟦ÓÓďěšlááňó póó výpřšěěňí čáášů⟧"
+      "expired": "⟦ÓÓďěšlááňó póó výpřšěěňí čáášů⟧",
+      "late": "⟦Póó ťěřmííňů⟧"
     },
     "open": "⟦ÓÓťěvřííť⟧",
     "overviewLink": "⟦Přěěhlěď kvíížů⟧",
@@ -126,7 +127,8 @@
     "summary": {
       "attempts": "⟦ÓÓďěvžďááňýčh póókůšůů⟧",
       "students": "⟦Šťůůďěňťůů⟧",
-      "average": "⟦Přůůměřňáá úšpěěšňóšť⟧"
+      "average": "⟦Přůůměřňáá úšpěěšňóšť⟧",
+      "late": "⟦ÓÓďěvžďááňó póó ťěřmííňů⟧"
     },
     "fewStudents": "⟦Čííšlá výýčhážěějí jěěň ž {count,plural,one{póókůšůů jěďňóóhó šťůůďěňťáá} few{póókůšůů # šťůůďěňťůů} other{póókůšůů # šťůůďěňťůů}}, móóhóůů ťěďýý výpóóvíďááť ó kóóňkřéťňíím člóvěěků.⟧",
     "studentsLink": "⟦Výýšlěďkýý jěďňóóťlívýýčh šťůďěěňťů⟧",

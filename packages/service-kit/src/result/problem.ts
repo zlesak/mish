@@ -16,6 +16,7 @@ export const PROBLEM_CODES = [
   'ATTEMPT_CLOSED',
   'ATTEMPT_LIMIT_REACHED',
   'QUIZ_NEEDS_REPAIR',
+  'QUIZ_PAST_DUE',
   'ANSWER_INVALID',
   'AREA_NOT_FOUND',
   'GROUP_SYNCED',
@@ -109,6 +110,8 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   ATTEMPT_CLOSED: { status: 409, type: '/problems/attempt-closed', title: 'Attempt closed' },
   ATTEMPT_LIMIT_REACHED: { status: 422, type: '/problems/attempt-limit-reached', title: 'Attempt limit reached' },
   QUIZ_NEEDS_REPAIR: { status: 422, type: '/problems/quiz-needs-repair', title: 'Quiz needs repair' },
+  // #1058 (QZ-093): a new attempt after the date of a quiz that closes by it.
+  QUIZ_PAST_DUE: { status: 422, type: '/problems/quiz-past-due', title: 'Quiz past its date' },
   ANSWER_INVALID: { status: 422, type: '/problems/answer-invalid', title: 'Answer invalid' },
   AREA_NOT_FOUND: { status: 422, type: '/problems/area-not-found', title: 'Area not found' },
   GROUP_SYNCED: { status: 409, type: '/problems/group-synced', title: 'Group synced' },

@@ -8,7 +8,7 @@
 // - areaId (the texture key, QZ-048) is trimmed.
 // The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
 import { isValidId } from '../limits/index.js';
-import { isRecord, isString, withoutInvisible } from '../shared/text.js';
+import { isInstant, isRecord, isString, withoutInvisible } from '../shared/text.js';
 import {
   isQuestionType,
   type NormalizedQuiz,
@@ -213,6 +213,9 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): Normali
   const previous = new Map((opts.previous?.questions ?? []).map((p) => [p.questionId, p]));
   // Without one: what the quiz already has, so an update that does not say it changes nothing.
   const passPercent = i['passPercent'] ?? opts.previous?.passPercent;
+  // QZ-093: `null` takes the date away; only a body that does not say keeps it.
+  const dueAt = i['dueAt'] === undefined ? opts.previous?.dueAt : i['dueAt'];
+  const closeAfterDue = i['closeAfterDue'] ?? opts.previous?.closeAfterDue;
   const out: NormalizedQuiz = {
     name: trimmed(i['name']),
     description: trimmed(i['description'] ?? ''),
@@ -233,6 +236,13 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): Normali
         })
       : questions,
     ...(passPercent === undefined ? {} : { passPercent }),
+    // Without a date there is nothing to close by.
+    ...(dueAt === undefined || dueAt === null
+      ? {}
+      : {
+          dueAt: isInstant(dueAt) ? new Date(dueAt).toISOString() : dueAt,
+          ...(closeAfterDue === true ? { closeAfterDue } : {}),
+        }),
   };
   return out;
 }

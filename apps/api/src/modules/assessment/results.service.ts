@@ -272,6 +272,7 @@ export class ResultsService {
         percentage: 1,
         passPercent: 1,
         created: 1,
+        missedDueAt: 1,
         attemptNumber: 1,
         completion: 1,
         'items.questionId': 1,

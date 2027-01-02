@@ -394,3 +394,46 @@ describe('#638: a quiz once said to be gone stays gone until a read succeeds', (
     expect(screen.queryByText(new RegExp(t('detail.facts.attemptsUsed', { used: 1 })))).toBeNull();
   });
 });
+
+describe('the date of a quiz (#1058, QZ-093)', () => {
+  const serveDue = (due: Record<string, unknown>) =>
+    fetchSpy.mockImplementation(async (input) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes/q1/summary'
+        ? json({ ...quiz, dueAt: '2027-01-15T22:59:00.000Z', ...due })
+        : serveQuiz(input),
+    );
+  const note = (key: string) => {
+    const [before, after] = t(`due.${key}`, { date: '\u0000' }).split('\u0000');
+    return (_: string, element: Element | null) =>
+      element?.tagName === 'P' && element.textContent!.startsWith(before!) && element.textContent!.endsWith(after!);
+  };
+
+  it.each([
+    ['before', { pastDue: false, closeAfterDue: false }, true],
+    ['beforeClosing', { pastDue: false, closeAfterDue: true }, true],
+    ['after', { pastDue: true, closeAfterDue: false }, true],
+    ['afterClosing', { pastDue: true, closeAfterDue: true }, false],
+  ])('says %s and offers a start only where one is possible', async (key, due, startable) => {
+    serveDue(due);
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(note(key))).toBeTruthy();
+    expect(await screen.findByText(new RegExp(t('detail.facts.attemptsUsed', { used: 1 })))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.start.button') }) !== null).toBe(startable);
+  });
+
+  it('keeps the way back into a started attempt of a closed quiz', async () => {
+    serveDue({ pastDue: true, closeAfterDue: true });
+    attempts = {
+      quizId: 'q1',
+      attemptsUsed: 1,
+      maxAttempts: 3,
+      running: { attemptId: 'a1', answeredCount: 1, questionCount: 6, remainingSeconds: null },
+    };
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByRole('link', { name: t('detail.start.resume') })).toBeTruthy();
+    // Only who has such an attempt reads that it can be finished.
+    expect(screen.getByText(note('afterClosingRunning'))).toBeTruthy();
+    expect(screen.queryByText(note('afterClosing'))).toBeNull();
+    attempts = { quizId: 'q1', attemptsUsed: 1, maxAttempts: 3, running: null };
+  });
+});

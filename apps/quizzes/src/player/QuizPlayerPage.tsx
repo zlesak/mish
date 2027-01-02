@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { LazySection, lazyRetry, usePageRetryFocus } from '@mish/ui/notification';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { closeToast, showToast } from '@mish/ui/toast';
@@ -150,6 +150,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
 
 function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId: string }) {
   const { t } = useTranslation('quiz-player');
+  const format = useFormat();
   const problemText = useProblemText();
   const viewer = useViewer();
   // As in the detail: only staff read the quiz with its findings (`issues`), which keep it from being started.
@@ -399,6 +400,32 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
             focusHeading
             classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
             back={[{ to: LIST_PATH, label: t('common.toList') }]}
+          />
+        );
+      // QZ-093: the quiz closed by its date is a state of the quiz, not a failure: no code for the administrator.
+      const closedAt =
+        isApiError(phase.error) && phase.error.code === 'QUIZ_PAST_DUE' ? phase.error.params?.['dueAt'] : undefined;
+      if (typeof closedAt === 'string')
+        return (
+          <StatePage
+            Page={Page}
+            kind="unavailable"
+            title={t('player.closedByDate.title')}
+            text={
+              <span id={phase.focus ? OUTCOME_ID : undefined} tabIndex={phase.focus ? -1 : undefined}>
+                {t('player.closedByDate.text', { date: format.dateTime(closedAt) })}
+              </span>
+            }
+            actions={
+              <>
+                <Link className={linkButtonClass('primary')} to=".." relative="path">
+                  {t('common.backToQuiz')}
+                </Link>
+                <Link className={linkButtonClass('secondary')} to="../.." relative="path">
+                  {t('common.toList')}
+                </Link>
+              </>
+            }
           />
         );
       // A refusal (an answer 4xx, but for a timeout and too many requests) stays one: nothing to try again.

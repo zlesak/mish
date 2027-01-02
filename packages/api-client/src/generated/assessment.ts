@@ -780,6 +780,12 @@ export type QuickQuizResult = EntityBase & {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín kvízu, po kterém byl pokus odevzdán, jak platil při odevzdání (ASM-095); `null` = včas nebo bez
+   * termínu. Pozdější změna termínu ho nemění.
+   * @nullable
+   */
+  missedDueAt?: string | null;
 };
 
 /**
@@ -838,6 +844,11 @@ export interface StudentAttemptResult {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Jako u `QuickQuizResult` (ASM-095).
+   * @nullable
+   */
+  missedDueAt?: string | null;
 }
 
 export interface QuizResultStudent {
@@ -1074,6 +1085,11 @@ export interface QuizResultsOverview {
   attemptCount: number;
   /** @minimum 0 */
   studentCount: number;
+  /**
+   * Kolik z těchto výsledků bylo odevzdáno po termínu (ASM-095).
+   * @minimum 0
+   */
+  lateCount?: number;
   /**
    * Průměr procent; `null` bez výsledků.
    * @minimum 0
@@ -1469,6 +1485,7 @@ export const ProblemCode = {
   ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
   ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
   QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  QUIZ_PAST_DUE: 'QUIZ_PAST_DUE',
   ANSWER_INVALID: 'ANSWER_INVALID',
   AREA_NOT_FOUND: 'AREA_NOT_FOUND',
   GROUP_SYNCED: 'GROUP_SYNCED',
@@ -1549,7 +1566,7 @@ export interface Problem {
    * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
    * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
    * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`, `/problems/quiz-past-due`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
    * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
@@ -1692,6 +1709,15 @@ export type QuickQuiz = EntityBase & {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** `true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje. */
+  closeAfterDue?: boolean;
+  /** Termín už podle hodin serveru uplynul (v okamžiku odpovědi). */
+  readonly pastDue?: boolean;
   /**
    * Počet otázek.
    * @minimum 0
@@ -2019,6 +2045,14 @@ export interface QuizInput {
    * @maximum 100
    */
   passPercent?: number;
+  /**
+   * Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez
+   * hodnoty si upravovaný kvíz nechá svůj.
+   * @nullable
+   */
+  dueAt?: string | null;
+  /** Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny. */
+  closeAfterDue?: boolean;
   /** @maxItems 100 */
   questions: QuestionWithKey[];
 }
@@ -2258,6 +2292,10 @@ export const getStartQuizAttemptUrl = () => {
  * (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
  * Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
  * (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+ * Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+ * rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+ * odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+ * "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
@@ -2325,6 +2363,10 @@ export type StartQuizAttemptMutationVariables = { data: AttemptStart };
  * (`200`) a jeho termín se neposune (ASM-004); jinak vznikne nový (`201`) s plným limitem (ASM-049).
  * Souběžné starty založí jediný pokus. Nový pokus nad `maxAttempts` → `422 ATTEMPT_LIMIT_REACHED`
  * (`params.maxAttempts`); kvíz, jehož otázka už neodpovídá modelu → `422 QUIZ_NEEDS_REPAIR` (R43).
+ * Nový pokus po termínu kvízu, který se termínem uzavírá, → `422 QUIZ_PAST_DUE` (`params.dueAt`, QZ-093);
+ * rozhodují hodiny serveru. Dříve zahájený běžící pokus se vrátí, ukládá a odevzdá jako vždy. Příklad
+ * odpovědi: `{"type":"/problems/quiz-past-due","title":"Quiz past its date","status":422,"code":"QUIZ_PAST_DUE",
+ * "params":{"dueAt":"2027-01-15T22:59:00.000Z"}}`.
  * Odpověď nese otázky ve studentském tvaru bez klíče (ASM-050, ASM-051) a uložené odpovědi (R48).
  * Kvíz, jehož publikování bylo zrušeno nebo který byl smazán, vrátí `404` i studentovi s běžícím pokusem:
  * přehrávač proto pokus obnovuje přes `getQuizAttemptState` a `getQuizAttempt`, ne opakovaným startem (ASM-058).
