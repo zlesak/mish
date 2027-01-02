@@ -151,6 +151,8 @@ function normalizeKey(type: QuestionType, key: Rec, map: (field: string, v: unkn
 function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, prevQ: Question | undefined): Rec {
   const type = q['type'];
   const out: Rec = { questionId, type, questionText: trimmed(q['questionText']), points: q['points'] };
+  // QZ-094: whether the chapter still has it is not the quiz's rule, so only the shape of an id is looked at.
+  if (isValidId(q['subchapterId'])) out['subchapterId'] = q['subchapterId'];
   const keep = new Set<string>();
   if (prevQ)
     for (const f of Object.values(ITEM_FIELDS).flat()) {

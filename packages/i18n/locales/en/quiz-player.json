@@ -250,7 +250,8 @@
     "choices": "Options",
     "onlyDiacritics": "It differs from an accepted answer only in diacritics (accents). Diacritics count.",
     "openChapter": "Open the chapter {name}",
-    "spelling": "Accepted, only the diacritics differ. The right spelling: {spelling}"
+    "spelling": "Accepted, only the diacritics differ. The right spelling: {spelling}",
+    "textPlace": "Explained in the text: {name}"
   },
   "trial": {
     "title": "Quiz trial",

@@ -243,6 +243,13 @@ export interface QuestionBase {
    * @maximum 100
    */
   points: number;
+  /**
+   * „Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu
+   * 1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani
+   * pokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId?: string;
 }
 
 /**

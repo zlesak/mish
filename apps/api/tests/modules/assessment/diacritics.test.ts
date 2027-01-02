@@ -100,3 +100,19 @@ describe('diacritics in a result', () => {
     expect(analyseQuestions(first).get('o')!.wrongAnswers).toEqual([{ kind: 'text', text: shown, count: 5 }]);
   });
 });
+
+describe('QZ-094: the place in the text is no part of a question’s wording', () => {
+  it('a chosen or changed subchapter leaves the wording the same and stays out of the attempt’s snapshot', () => {
+    const placed = { ...question(false), subchapterId: 'sub-1' } as Question;
+    expect(wordingOfQuestion(placed).id).toBe(wordingOfQuestion(question(false)).id);
+    const snapshot = snapshotForAttempt(
+      {
+        ...{ name: 'K', description: 'd', chapterId: null, timeLimit: 0, maxAttempts: null },
+        showCorrectAnswers: false,
+        questions: [placed],
+      },
+      new Map(),
+    );
+    expect(JSON.stringify(snapshot)).not.toContain('sub-1');
+  });
+});

@@ -7,6 +7,7 @@ import type { ChapterChoice } from './ChapterField';
 import { checkDraft } from './check';
 import type { Draft } from './draft';
 import { modelStatuses, useModels } from './useModels';
+import { useSubchapters } from './useSubchapters';
 
 /**
  * Kontrola over the draft, with what it needs read: the models of the texture questions and the chapters. Also the
@@ -19,6 +20,7 @@ export function useQuizCheck(quiz: QuizWithAnswers | undefined, draft: Draft) {
     [draft.questions],
   );
   const models = useModels(modelIds);
+  const places = useSubchapters(draft.chapterId);
   const chapterList = useListChapters({ size: 100, sortBy: 'name', sortDir: 'asc' });
   // The chapter chosen here: the choice searches all of them, this list holds only the first.
   const [pickedChapter, setPickedChapter] = useState<ChapterChoice | null>(null);
@@ -54,6 +56,7 @@ export function useQuizCheck(quiz: QuizWithAnswers | undefined, draft: Draft) {
   return {
     check,
     models,
+    places,
     chapterExists,
     chaptersFailed: chapterList.isError,
     chapter: draft.chapterId

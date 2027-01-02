@@ -47,6 +47,7 @@ import type { QuizForAttempt } from './ports';
 import { ResultScope } from './result-scope';
 import { resultStudentsQuerySchema, ResultStudentsService } from './result-students';
 import { resultListQuerySchema, ResultsService } from './results.service';
+import { TextPlaces } from './text-places';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (after authorization, like the body). */
 function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
@@ -66,7 +67,10 @@ const attemptOf = (r: ResourceFacts) => r.entity as AttemptDocument;
  */
 @Controller('attempts/trials')
 export class TrialsController {
-  constructor(@Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix) {}
+  constructor(
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+    private readonly places: TextPlaces,
+  ) {}
 
   @Post()
   @HttpCode(200)
@@ -87,7 +91,8 @@ export class TrialsController {
     @Body(new ZodBody(trialScoreSchema)) body: TrialScore,
     @CurrentPrincipal() principal: Principal,
   ) {
-    return unwrap(scoreTrial(resource.entity as QuizForAttempt, body, this.readsKey(principal, resource)));
+    const quiz = resource.entity as QuizForAttempt;
+    return this.places.add(quiz.quizId, unwrap(scoreTrial(quiz, body, this.readsKey(principal, resource))), principal);
   }
 
   private readsKey(principal: Principal, resource: ResourceFacts): boolean {
@@ -101,6 +106,7 @@ export class AttemptsController {
   constructor(
     private readonly attempts: AttemptsService,
     private readonly results: ResultsService,
+    private readonly places: TextPlaces,
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
   ) {}
 
@@ -196,7 +202,7 @@ export class AttemptsController {
     } else {
       res.status(200);
     }
-    return this.results.submitted(result, principal);
+    return this.places.add(attempt.quizId, await this.results.submitted(result, principal), principal);
   }
 }
 
@@ -207,6 +213,7 @@ export class ResultsController {
     private readonly results: ResultsService,
     private readonly scope: ResultScope,
     private readonly students: ResultStudentsService,
+    private readonly places: TextPlaces,
   ) {}
 
   /** The attempts of listQuizResults grouped by student (#1000): the same permission and filter. */
@@ -245,8 +252,9 @@ export class ResultsController {
 
   @Get(':resultId')
   @Operation('getQuizResult', { load: ResultDetailLoader })
-  get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
-    return this.results.detail(resource.entity as ResultDocument, resource, principal, true);
+  async get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal) {
+    const doc = resource.entity as ResultDocument;
+    return this.places.add(doc.quizId, await this.results.detail(doc, resource, principal, true), principal);
   }
 
   @Get(':resultId/summary')
