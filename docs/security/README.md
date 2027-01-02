@@ -200,8 +200,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.read-image-hidden` | `getChapterImage` | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem | ne (404) – nečte kapitolu s obrázkem |  |
 | `chapter.read-reach` | `getChapterReach` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `chapter.list-issues` | `listChapters` (`hasIssues=true`, PV-8) | ne (prázdná stránka) | **ano** – vlastník | **ano** | Nové po v1. |
-| `chapter.read-history` | `listChapterVersions`, `getChapterVersion` (PV-13) | ne | **ano** – vlastník | **ano** | Nové po v1 (#54). |
-| `chapter.read-history-collaborator` | `listChapterVersions`, `getChapterVersion` (#394) | ne | **ano** – spoluautor | ne | Nové (ADR 0010 R106; T-SPK-R2). |
+| `chapter.read-history` | `listChapterVersions`, `getChapterVersion` (PV-13), `setChapterVersionLabel` (#869) | ne | **ano** – vlastník | **ano** | Nové po v1 (#54). |
+| `chapter.read-history-collaborator` | `listChapterVersions`, `getChapterVersion` (#394), `setChapterVersionLabel` (#869) | ne | **ano** – spoluautor | ne | Nové (ADR 0010 R106; T-SPK-R2). |
 | `chapter.restore-version` | `restoreChapterVersion` (PV-13) | ne | **ano** – vlastník | **ano** | Nové po v1 (#54). |
 | `chapter.restore-version-collaborator` | `restoreChapterVersion` (#394) | ne | **ano** – spoluautor | ne | Nové (ADR 0010 R106). |
 | `chapter.manage-collaborators` | `listChapterCollaborators`, `putChapterCollaborator`, `deleteChapterCollaborator` (#393) | ne | **ano** – vlastník (spolupracovník ne) | **ano** | Nové (ADR 0010 R103). |

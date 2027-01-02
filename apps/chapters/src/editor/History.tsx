@@ -23,8 +23,8 @@ import styles from './Editor.module.css';
 // entry, not two).
 export { default as ConflictDiff } from './ConflictDiff';
 
-/** CH-042: the history holds at most 20 versions, so one page shows all of them. */
-const PAGE_SIZE = 20;
+/** CH-042, CH-080: the history holds at most 20 versions and 10 named ones, so one page shows all of them. */
+const PAGE_SIZE = 30;
 
 /** #679: a restore without an answer: what the chapter holds once it is stored. */
 export type LostRestore = LostSave<Chapter> & { versionNumber: number };

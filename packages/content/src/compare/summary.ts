@@ -41,7 +41,7 @@ function bag(block: unknown): Map<string, number> {
 const surplus = (from: ReadonlyMap<string, number>, over: ReadonlyMap<string, number>): number =>
   [...from].reduce((n, [word, count]) => n + Math.max(0, count - (over.get(word) ?? 0)), 0);
 
-function countWords(blocks: readonly BlockEntry[]) {
+function countWords(blocks: readonly BlockEntry[], budget: number) {
   let wordsAdded = 0;
   let wordsRemoved = 0;
   let spent = 0;
@@ -50,7 +50,7 @@ function countWords(blocks: readonly BlockEntry[]) {
   const byCost = blocks.map((block) => ({ block, cost: cost(block) })).sort((a, b) => a.cost - b.cost);
   for (const { block, cost: own } of byCost) {
     spent += own;
-    if (spent <= BUDGET) {
+    if (spent <= budget) {
       const detail = blockDetail(block);
       wordsAdded += detail.wordsAdded;
       wordsRemoved += detail.wordsRemoved;
@@ -65,7 +65,8 @@ function countWords(blocks: readonly BlockEntry[]) {
   return { wordsAdded, wordsRemoved, wordsApproximate };
 }
 
-export function summarize(diff: ChapterDiff): DiffSummary {
+/** `budget`: a caller that cannot wait (a server's request) asks for less work and rougher word counts. */
+export function summarize(diff: ChapterDiff, budget = BUDGET): DiffSummary {
   // A whole added or removed subchapter is one change, whatever is in it.
   const whole = new Set(
     diff.subchapters.filter((s) => s.status === 'added' || s.status === 'removed').map((s) => s.id),
@@ -86,5 +87,5 @@ export function summarize(diff: ChapterDiff): DiffSummary {
     changes += whole.has(s.id) ? 1 : [s.moved, s.model, s.mainArea].filter(Boolean).length;
   }
   const subchapters = diff.subchapters.filter((s) => s.status !== 'same').length;
-  return { changes, subchapters, ...countWords(worded) };
+  return { changes, subchapters, ...countWords(worded, budget) };
 }

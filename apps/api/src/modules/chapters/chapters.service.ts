@@ -14,8 +14,11 @@ import {
   type PermissionMatrix,
   type Principal,
   type Result,
+  transact,
   TransactionAbort,
   versionProblem,
+  KIT_LOGGER,
+  type Logger,
 } from '@mish/service-kit';
 import { chapterFacts, type AccessCheck } from './access';
 import {
@@ -39,7 +42,15 @@ import { reconcileChapter } from './course-grants';
 import { auditSample, clearSample } from './sample/sample';
 import { storeChapterIssues } from './chapter-issues';
 import { loadAreas, prepareChapter, type PreparedChapter } from './validate';
-import { blockIdsInHistory, deleteVersionsOfChapter, findVersion } from './versions/versions';
+import { saveChanges } from './versions/changes';
+import { currentFacts, MAX_NAMED_VERSIONS, type VersionFacts } from './versions/version';
+import {
+  blockIdsInHistory,
+  countNamedVersions,
+  deleteVersionsOfChapter,
+  findVersion,
+  labelVersion,
+} from './versions/versions';
 import { ChapterStore, type WriteCheck } from './chapter-store';
 import { ChapterAccessGrants } from './chapter-access-grants';
 import { ChapterCollaborators } from './chapter-collaborators';
@@ -73,6 +84,7 @@ export class ChaptersService {
     private readonly groups: GroupDirectory,
     private readonly images: ImagesService,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
   ) {}
 
   get collection(): Collection<ChapterDocument> {
@@ -278,6 +290,8 @@ export class ChaptersService {
     );
     if (!images.ok) return images;
     const content = images.value.content;
+    // CH-079: counted before the transaction. It compares `current`: over any other version the write is refused below.
+    const changes = current.version === input.version ? this.changesOf(current, { ...prepared.value, content }) : null;
     const store = this.store(options.worker);
     const events = this.publisher(options.worker);
     return store.write(
@@ -293,6 +307,8 @@ export class ChaptersService {
           ...stored({ ...prepared.value, content }),
           savedBy: actor.sub,
           savedAt: new Date(),
+          savedChanges: changes,
+          savedLabel: null,
         });
         await storeChapterIssues(store.db, this.models, session, after); // CH-039 (PV-8)
         const unlinked = await this.images.link(store.db, session, after._id, images.value.imageIds);
@@ -305,6 +321,66 @@ export class ChaptersService {
       },
       { history: true, check: options.check },
     );
+  }
+
+  /** CH-079: a summary that cannot be counted is left out; it never fails the save. */
+  private changesOf(current: ChapterDocument, next: Parameters<typeof saveChanges>[1]) {
+    try {
+      return saveChanges(current, next);
+    } catch (error) {
+      this.logger.warn({ err: error, 'mish.entity.id': current._id }, 'changes of a save not counted');
+      return null;
+    }
+  }
+
+  /**
+   * setChapterVersionLabel (CH-080): names the current state or a version of the history, or takes the name away. Not a
+   * save: the chapter's `version` and `updated` stay. The chapter document is written first, so that a save or another
+   * naming of this chapter conflicts and runs again; the right to read the history is decided on it (T-B7-15).
+   */
+  async labelVersion(
+    current: ChapterDocument,
+    versionNumber: number,
+    label: string | null,
+    principal: Principal,
+  ): Promise<Result<VersionFacts, AppError>> {
+    const check = this.contentCheck('setChapterVersionLabel', principal);
+    const result = await transact(this.mongo, async (session) => {
+      const chapter = await this.collection.findOneAndUpdate(
+        { _id: current._id },
+        { $inc: { labelSync: 1 } },
+        { session, returnDocument: 'after' },
+      );
+      if (chapter === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      const refused = check(chapter);
+      if (refused !== null) throw new TransactionAbort(refused);
+      const db = this.mongo.db();
+      const now = currentFacts(chapter);
+      if (label !== null) {
+        const here = now.version !== versionNumber && now.label !== null ? 1 : 0;
+        const others = here + (await countNamedVersions(db, chapter._id, versionNumber, session));
+        if (others >= MAX_NAMED_VERSIONS) throw new TransactionAbort(LABEL_LIMIT);
+      }
+      if (versionNumber === chapter.version) {
+        await this.collection.updateOne({ _id: chapter._id }, { $set: { savedLabel: label } }, { session });
+        return { ...now, label };
+      }
+      const version = await labelVersion(db, session, chapter._id, versionNumber, label);
+      if (version === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      return version;
+    });
+    const entity = { type: 'chapter', id: current._id, name: current.name };
+    if (result.ok) this.audit.record({ action: 'chapter.version-label', outcome: 'success', entity });
+    else if (result.error.code === 'NOT_PERMITTED') {
+      this.audit.record({
+        action: 'chapter.version-label',
+        outcome: 'denied',
+        reason: 'NOT_PERMITTED: the right to read the history changed before the write (T-B7-15)',
+        permissions: this.matrix.operations.get('setChapterVersionLabel') ?? [],
+        entity,
+      });
+    }
+    return result;
   }
 
   /**
@@ -524,6 +600,13 @@ const keepRefused = (code: string, params?: Record<string, unknown>): AppError =
   code: 'VALIDATION_FAILED',
   errors: [{ pointer: '/keepPreviousOwnerAs', code, ...(params === undefined ? {} : { params }) }],
 });
+
+const LABEL_LIMIT: AppError = {
+  code: 'VALIDATION_FAILED',
+  errors: [
+    { pointer: '/label', code: 'VERSION_LABEL_LIMIT_REACHED', params: { maxNamedVersions: MAX_NAMED_VERSIONS } },
+  ],
+};
 
 /** The stored fields of a prepared chapter. */
 function stored(p: PreparedChapter): {

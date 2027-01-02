@@ -237,6 +237,11 @@ export const ROWS: Readonly<Record<string, Row>> = {
       apply: (e, { object }) => (e.status === 'allow' && noVersion(object) ? { ...e, status: 400, alt: 404 } : e),
     },
   },
+  setChapterVersionLabel: {
+    kind: 'chapter',
+    probe: 'invalid-body',
+    pathParams: (o) => ({ versionNumber: chapterVersion(o) }),
+  },
   getChapterReadingProgress: { kind: 'chapter', probe: 'read' },
   updateChapterReadingProgress: { kind: 'chapter', probe: 'invalid-body' },
   listChapterAccessGrants: { kind: 'chapter', probe: 'read' },

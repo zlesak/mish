@@ -117,6 +117,10 @@ const ACTIONS: Record<string, { call: (id: string, who: Who) => ReturnType<typeo
     call: (id, who) => c.call('post', `/api/chapters/${id}/versions/1/restore?version=2`, who),
     allowed: ['owner', 'editor', 'admin'],
   },
+  setChapterVersionLabel: {
+    call: (id, who) => c.call('put', `/api/chapters/${id}/versions/1/label`, who, { label: 'Před zkouškou' }),
+    allowed: ['owner', 'editor', 'admin'],
+  },
   // O6: the co-author reads the list, only the owner and the admin change it (R103).
   listChapterCollaborators: {
     call: (id, who) => c.call('get', `/api/chapters/${id}/collaborators`, who),
@@ -242,6 +246,10 @@ describe('CH-048, O3: every version records who saved it; the student never sees
       const list = await c.call('get', `/api/chapters/${id}/versions`, who);
       expect(list.status).toBe(200);
       expectShape('chapter.yaml#/components/schemas/ChapterVersionPage', list.body);
+      const one = await c.call('get', `/api/chapters/${id}/versions/2`, who);
+      expectShape('chapter.yaml#/components/schemas/ChapterVersion', one.body);
+      const named = await c.call('put', `/api/chapters/${id}/versions/2/label`, who, { label: 'Dobrá' });
+      expectShape('chapter.yaml#/components/schemas/ChapterVersionSummary', named.body);
       expect(list.body.elements.map((v: { version: number; savedBy: unknown }) => [v.version, v.savedBy])).toEqual([
         [2, { id: 'dana', name: 'Dana Učitelka' }],
         [1, { id: 'alice', name: 'Alice Nováková' }],

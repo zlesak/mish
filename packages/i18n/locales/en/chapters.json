@@ -622,7 +622,10 @@
       "offline": "You are offline, so nothing was sent. Try again once you are connected.",
       "confirmAreas": "{count, plural, one {Restoring version {version} cannot keep a main area, which is removed:} other {Restoring version {version} cannot keep # main areas, which are removed:}}",
       "confirmArea": "{row}: {area}",
-      "areasUnchecked": "The areas of the models could not be checked; restoring may remove further main areas."
+      "areasUnchecked": "The areas of the models could not be checked; restoring may remove further main areas.",
+      "errors": {
+        "VERSION_LABEL_LIMIT_REACHED": "A chapter has at most {max} named versions. Clear the name of a version you no longer need."
+      }
     },
     "left": {
       "notSaved": "The chapter was not saved",

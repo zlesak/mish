@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SUBJECT_MAX_LENGTH, subjectSchema, type LastSave } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { ChapterContent, MainArea } from '@mish/content';
+import type { DiffSummary } from '@mish/content/compare';
 import { queryValues } from '../../shared/query-values';
 import type { Principal } from '@mish/service-kit';
 
@@ -100,10 +101,18 @@ export interface ChapterDocument {
   collaborators?: ChapterCollaborator[];
   /**
    * PV-13 (CH-042): who saved the current name and content and when (create, update, restore). The history records
-   * them with the state a later save replaces. Not part of any view (the history shows them).
+   * them with the state a later save replaces. Not part of the chapter's views (the history shows them).
    */
   savedBy?: string;
   savedAt?: Date;
+  /**
+   * What that save changed (CH-079) and the name given to the current state (CH-080); both go to the history with the
+   * state. Missing = null. Read only by the history operations.
+   */
+  savedChanges?: DiffSummary | null;
+  savedLabel?: string | null;
+  /** Bumped by every naming of a version, so that namings and saves of one chapter conflict (the limit holds). */
+  labelSync?: number;
   /**
    * PV-3 (course-grants.ts): a counter every writer of inherited course grants bumps on each chapter it decides about,
    * so two such transactions always conflict on the chapter (no write skew between a course event and an owner change).

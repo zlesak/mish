@@ -1384,6 +1384,7 @@ const CHAPTER_OPS = [
   'listChapterVersions',
   'getChapterVersion',
   'restoreChapterVersion',
+  'setChapterVersionLabel',
   // ADR 0010 (#393, CRS-034): the collaborators, the owner's and the admin's; a co-author reads them (O6, #394).
   'listChapterCollaborators',
   'putChapterCollaborator',
@@ -1415,7 +1416,12 @@ const READING_OPS = new Set([
   'getChapterReadingProgress',
   'updateChapterReadingProgress',
 ]);
-const VERSION_OPS = new Set(['listChapterVersions', 'getChapterVersion', 'restoreChapterVersion']);
+const VERSION_OPS = new Set([
+  'listChapterVersions',
+  'getChapterVersion',
+  'restoreChapterVersion',
+  'setChapterVersionLabel',
+]);
 
 /** Seeds chapter ch-1 with the case's facts (owner, state, grant "all signed-in users", chapter owner). */
 async function seedCase(c: CellCase, sub: string): Promise<void> {
@@ -1479,10 +1485,17 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
       chapterId: 'ch-1',
       version: 1,
       name: 'Lebka v1',
+      description: null,
       content: basic() as never,
+      mainModelId: 'm-pub',
+      subchapterModels: [],
+      mainAreas: [],
       imageIds: [],
       savedBy: 'someone-else',
       savedAt: now,
+      changes: null,
+      label: null,
+      replacedAt: now,
       expireAt: new Date(now.getTime() + 3600_000),
     });
   }
@@ -1591,6 +1604,8 @@ async function callCase(c: CellCase) {
         return http().get(`${base}/versions/1`).set(headers);
       case 'restoreChapterVersion':
         return http().post(`${base}/versions/1/restore?version=2`).set(headers).send();
+      case 'setChapterVersionLabel':
+        return http().put(`${base}/versions/1/label`).set(headers).send({ label: 'Před zkouškou' });
       case 'listChapterCollaborators':
         return http().get(`${base}/collaborators`).set(headers);
       case 'putChapterCollaborator':

@@ -106,7 +106,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | obrázek kapitoly | chapter image (`imageId`) | obrázek v obsahu kapitoly uložený jako soubor (R58); dříve data URL | — |
 | rozepsaná verze | local draft | neuložená verze editoru kapitoly nebo kvízu v prohlížeči (IndexedDB, R57); není to koncept (`draft` na serveru) | **N13**: „koncept“ = stav entity na serveru, „rozepsaná verze“ = jen v prohlížeči; v kódu `localDraft`, nikdy jen `draft` |
 | import z Moodlu | Moodle import | převod zálohy / exportu z Moodlu (ZIP) na kapitolu; po v1 i do existující kapitoly („Nahradit“ / „Přidat na konec“, `mode` `replace` / `append`, R93) | `OperationKind` `chapter-import-moodle` |
-| historie verzí | version history (`listChapterVersions`) | posledních 20 uložení kapitoly (nejdéle 180 dní) s náhledem a obnovou; obnova = nové uložení staré verze (R92); jen vlastník a správce | „verze“ = celé číslo `version` (F18), ne rozepsaná verze |
+| historie verzí | version history (`listChapterVersions`) | posledních 20 uložení kapitoly (nejdéle 180 dní) a nejvýš 10 pojmenovaných verzí, s náhledem a obnovou; obnova = nové uložení staré verze (R92); jen vlastník a správce | „verze“ = celé číslo `version` (F18), ne rozepsaná verze |
 
 ## Kvíz
 

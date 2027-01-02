@@ -1,0 +1,28 @@
+import type { ChapterContent, MainArea } from '@mish/content';
+import { compareChapters, summarize, type DiffSummary } from '@mish/content/compare';
+import type { SubchapterModel } from '../chapter';
+
+/**
+ * How much work the word counts of a save may take. The comparison is synchronous and holds the whole API while it
+ * runs, so a tenth of the library's default: ordinary saves are counted exactly, the largest rewrites roughly
+ * (`wordsApproximate`).
+ */
+const SAVE_BUDGET = 20_000_000;
+
+interface State {
+  readonly name: string;
+  readonly content: ChapterContent;
+  readonly subchapterModels: readonly SubchapterModel[];
+  readonly mainAreas?: readonly MainArea[] | undefined;
+}
+
+const side = ({ name, content, subchapterModels, mainAreas = [] }: State) => ({
+  name,
+  content,
+  mainAreas,
+  subchapterModels: Object.fromEntries(subchapterModels.map((s) => [s.headingBlockId, s.modelId])),
+});
+
+/** CH-079: what a save changes, to be stored with the state it makes. */
+export const saveChanges = (before: State, after: State): DiffSummary =>
+  summarize(compareChapters(side(before), side(after)), SAVE_BUDGET);

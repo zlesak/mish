@@ -119,6 +119,10 @@ describe('subchapters and summary', () => {
     });
   });
 
+  it('a caller with a smaller budget gets rough word counts of the blocks beyond it', () => {
+    expect(summarize(diff, 0)).toMatchObject({ changes: 3, wordsApproximate: true });
+  });
+
   it('a removed subchapter comes back with its model and area, the introduction keeps its own', () => {
     const taken = takeOlder(diff, newer, { kind: 'subchapter', id: 'h1' });
     expect(taken.subchapterModels).toEqual({ h1: 'm1', h3: 'm3' });
