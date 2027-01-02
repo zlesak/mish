@@ -68,7 +68,8 @@
       "description": "popis",
       "questions": "otázka",
       "question": "otázka {n, number}"
-    }
+    },
+    "placeGone": "Otázka {n}: vybraná podkapitola s vysvětlením ve spjaté kapitole není."
   },
   "blocked": {
     "titleSave": "Kvíz nejde uložit",
@@ -426,5 +427,18 @@
   "handedIn": {
     "title": "{count, plural, one {Studenti už odevzdali # pokus} few {Studenti už odevzdali # pokusy} other {Studenti už odevzdali # pokusů}}",
     "text": "Změníte-li znění, možnosti, správnou odpověď nebo vyžadování diakritiky, přehled výsledků ukáže dřívější a nové znění zvlášť. Odevzdané pokusy zůstanou, jak jsou, a znovu se nehodnotí."
+  },
+  "place": {
+    "label": "Vysvětlení v textu",
+    "none": "Bez odkazu",
+    "hint": "Kdo odpoví špatně, dostane u výsledku odkaz na tuto podkapitolu.",
+    "noChapter": "Vysvětlení v textu lze vybrat, když je kvíz spojený s kapitolou.",
+    "noSubchapters": "Spjatá kapitola nemá podkapitoly, není na co odkázat.",
+    "failed": "Podkapitoly spjaté kapitoly se nepodařilo načíst.",
+    "goneOption": "Podkapitola, která v kapitole není",
+    "gone": "Vybraná podkapitola ve spjaté kapitole není. Studenti odkaz na ni nedostanou.",
+    "loading": "Načítám podkapitoly…",
+    "chosenLoading": "Vybraná podkapitola (načítá se…)",
+    "chosenFailed": "Vybraná podkapitola (nepodařilo se načíst)"
   }
 }

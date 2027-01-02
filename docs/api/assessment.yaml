@@ -1497,6 +1497,26 @@ components:
             Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus
             běžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a
             id oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.
+        textPlace:
+          type: object
+          description: |
+            „Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající
+            smí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.
+          required: [chapterId, subchapterId, subchapterName]
+          properties:
+            chapterId:
+              type: string
+              pattern: '^[A-Za-z0-9_-]{1,64}$'
+              example: '665f1c2e9b1d8a0012345678'
+            subchapterId:
+              type: string
+              pattern: '^[A-Za-z0-9_-]{1,64}$'
+              example: 'Kd9f-mozek'
+            subchapterName:
+              type: string
+              minLength: 1
+              description: Současný název podkapitoly, prostý text.
+              example: Mozkový kmen
         correctAnswer:
           x-mish-answer-key-reveal: R47
           description: |
