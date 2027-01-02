@@ -1,12 +1,7 @@
 src/migrations/run-migrations.ts: acquireLock: complexity 25
 src/modules/analytics/export/xapi.ts: createXapiMapper > map: complexity 31
-src/modules/analytics/me.ts: myLearningSummary: complexity 21
-src/modules/analytics/me.ts: myLearningSummary: lines 102
 src/modules/assessment/attempts.service.ts: AttemptsService > closeAttempt > withTransaction(): complexity 21
-src/modules/assessment/item-analysis.ts: analyseQuestions: complexity 31
-src/modules/assessment/item-analysis.ts: compact: complexity 26
-src/modules/assessment/results.service.ts: ResultsService > list: complexity 30
-src/modules/chapters/chapter-listing.ts: ChapterListing > list: complexity 30
+src/modules/assessment/item-analysis.ts: compact: complexity 22
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > serializeInline: complexity 26
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > walk: complexity 25
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks: lines 243
@@ -22,15 +17,11 @@ src/modules/chapters/import/zip.ts: ZipArchive > open: complexity 43
 src/modules/chapters/import/zip.ts: ZipArchive > open: lines 114
 src/modules/docs/docs.store.ts: DocsStore > constructor: complexity 22
 src/modules/models/model-processor.ts: ModelProcessor > process: lines 142
-src/modules/models/models.controller.ts: ModelsController > download: complexity 22
-src/modules/models/models.service.ts: ModelsService > list: complexity 21
-src/modules/models/models.service.ts: ModelsService > update > withTransaction(): complexity 22
+src/modules/models/models.service.ts: ModelsService > update > transact(): complexity 23
 src/modules/models/processing/convert/glb-precheck.ts: planGlb > .map(): complexity 27
 src/modules/models/processing/convert/glb-precheck.ts: planGlb: complexity 45
 src/modules/models/processing/convert/glb-precheck.ts: planGlb: lines 170
 src/modules/models/processing/convert/session.ts: createSession: lines 105
-src/modules/models/uploads.service.ts: UploadsService > inspect: complexity 28
-src/modules/models/uploads.service.ts: UploadsService > inspect: lines 114
 src/shared/receive-single-file.ts: receiveSingleFile: lines 104
 src/shared/strip-metadata.ts: exifOrientation: complexity 27
 src/shared/strip-metadata.ts: stripJpeg: complexity 34
