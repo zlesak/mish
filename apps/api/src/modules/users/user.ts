@@ -103,6 +103,9 @@ export const peopleQuerySchema = z.object({
 });
 export type PeopleQuery = z.output<typeof peopleQuerySchema>;
 
+/** searchPeople: more words of one query than this add nothing (a name has fewer), so they are left out. */
+export const PEOPLE_WORDS_MAX = 5;
+
 /**
  * A display name from token claims as plain, untrusted text: control and format characters (bidi overrides, zero
  * width) removed, whitespace collapsed, at most MAX_NAME_LENGTH characters. Markup is kept as literal text; it is never

@@ -28,7 +28,8 @@ import * as zod from 'zod';
 
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
- * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
  * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
  * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel

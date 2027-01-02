@@ -1,5 +1,5 @@
 import { keepPreviousData } from '@tanstack/react-query';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListCourses, useListGroups, type Group } from '@mish/api-client/courses';
 import { useListModels } from '@mish/api-client/models';
@@ -55,6 +55,20 @@ function Section({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const retry = useRetryFocus(!list.isError && list.rows !== undefined, list.isError, headingRef);
+  const sectionRef = useRef<HTMLElement>(null);
+  /** "Show more" was pressed with this many rows shown: the keyboard goes to the first new one, never to <body>. */
+  const pressedRef = useRef<{ shown: number; button: HTMLElement }>(undefined);
+  useLayoutEffect(() => {
+    if (!pressedRef.current) return;
+    const { shown, button } = pressedRef.current;
+    const arrived = (list.rows?.length ?? 0) > shown;
+    if (!arrived && !list.isError && list.isFetching) return;
+    pressedRef.current = undefined;
+    // The reader has moved on meanwhile: the keyboard stays where they are.
+    if (document.activeElement !== button && document.activeElement !== document.body) return;
+    const first = arrived ? sectionRef.current?.querySelectorAll<HTMLElement>('li a')[shown] : undefined;
+    (first ?? headingRef.current)?.focus();
+  });
   let body: ReactNode;
   if (list.isError)
     body = (
@@ -94,7 +108,14 @@ function Section({
         </EntityList>
         {list.total <= list.rows.length ? null : size < MAX ? (
           <p className={styles.text}>
-            <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={onMore}>
+            <button
+              type="button"
+              className={`${actions.button} ${actions.secondary}`}
+              onClick={(event) => {
+                pressedRef.current = { shown: list.rows?.length ?? 0, button: event.currentTarget };
+                onMore();
+              }}
+            >
               {t('more', { section: title })}
             </button>
           </p>
@@ -108,7 +129,7 @@ function Section({
       </>
     );
   return (
-    <section className={styles.section} aria-labelledby={headingId}>
+    <section ref={sectionRef} className={styles.section} aria-labelledby={headingId}>
       <h2 id={headingId} ref={headingRef} tabIndex={-1}>
         {title}
       </h2>

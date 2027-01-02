@@ -33,7 +33,7 @@ const api = fakeApi({
     failSearch ? problem(500) : json(page(url.searchParams.get('page') === '0' ? [row, namesake] : [], 2)),
   '/api/users/people/alice-sub': () => (personGone ? problem(404, 'NOT_FOUND') : json(alice)),
   '/api/users/people/gone': () => problem(404, 'NOT_FOUND'),
-  '/api/chapters': () => json(page(chapters, chapterTotal)),
+  '/api/chapters': (url) => json(page(chapters.slice(0, Number(url.searchParams.get('size'))), chapterTotal)),
   '/api/models': () => (failModels ? problem(500) : json(page([]))),
   '/api/quizzes': () => json(page([])),
   '/api/courses': () =>
@@ -185,6 +185,20 @@ describe('a person’s page', () => {
     const note = i18n.t('people:cappedMember', { shown: 1, total: 101 });
     expect(await within(region('member')).findByText(note)).toBeTruthy();
     expect(within(region('groups')).queryByText(note)).toBeNull();
+  });
+
+  it('"show more" puts the keyboard on the first new row, also when its button goes', async () => {
+    chapters = Array.from({ length: 21 }, (_, i) => chapter(`c${i}`, `Kapitola ${i}`));
+    chapterTotal = 21;
+    show('/people/alice-sub');
+    const more = await screen.findByRole('button', {
+      name: i18n.t('people:more', { section: i18n.t('people:section.chapters') }),
+    });
+    more.focus();
+    fireEvent.click(more);
+    const first = await screen.findByRole('link', { name: 'Kapitola 20' });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    expect(more.isConnected).toBe(false);
   });
 
   it('asks for more rows when there are more', async () => {

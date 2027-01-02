@@ -8,6 +8,7 @@ import {
   USERS_COLLECTION,
   type KnownUserDocument,
   type ListQuery,
+  PEOPLE_WORDS_MAX,
   type PeopleQuery,
   type SeenUser,
   type StudentQuery,
@@ -137,12 +138,17 @@ export class UsersService {
   }
 
   /**
-   * searchPeople (#1061, admin): known users of any role, `q` as a literal substring of the normalized name or login,
-   * sorted by name. A person the directory no longer knows (never signed in, or erased) is not found.
+   * searchPeople (#1061, admin): known users of any role; every word of `q` is a literal substring of the normalized
+   * name or login, in any order (surname first is usual in Czech), sorted by name. A person the directory no longer knows (never signed in, or erased) is not found.
    */
   async people(query: PeopleQuery): Promise<{ total: number; page: number; elements: KnownUserDocument[] }> {
-    const q = literalRegex(nameKey(query.q));
-    const where: Filter<KnownUserDocument> = { $or: [{ nameKey: { $regex: q } }, { loginKey: { $regex: q } }] };
+    const words = [...new Set(nameKey(query.q).split(/\s+/u))].filter((word) => word !== '');
+    const where: Filter<KnownUserDocument> = {
+      $and: words.slice(0, PEOPLE_WORDS_MAX).map((word) => {
+        const q = literalRegex(word);
+        return { $or: [{ nameKey: { $regex: q } }, { loginKey: { $regex: q } }] };
+      }),
+    };
     const [elements, total] = await Promise.all([
       this.collection
         .find(where)

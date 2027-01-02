@@ -227,6 +227,19 @@ describe('a person for the admin (#1061, AUTH-028, AUD-013)', () => {
     expect((await people('?q=.*.*')).body.elements).toEqual([]);
   });
 
+  it('every word must be in the name or the login, in any order; words past the fifth are left out', async () => {
+    await signIn(alice);
+    await signIn(bart);
+    const found = async (q: string) =>
+      (await people(`?q=${encodeURIComponent(q)}`)).body.elements.map((u: { id: string }) => u.id);
+    expect(await found('novakova alice')).toEqual(['alice']);
+    expect(await found('  nova   a ')).toEqual(['alice']);
+    expect(await found('student alice')).toEqual([]);
+    expect(await found('ali .*')).toEqual([]);
+    expect(await found('a l i c e zzz')).toEqual(['alice']);
+    expect((await people('?q=%20a%20')).status).toBe(400);
+  });
+
   it('400 naming q or size: q missing or shorter than 3 characters, size above 50', async () => {
     for (const [query, parameter] of [
       ['', 'q'],
