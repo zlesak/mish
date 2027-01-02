@@ -2,9 +2,9 @@
 // chapters and group through the API as alice (lib/courses.ts) and deletes them afterwards; the personas then use the
 // real UI in one page, one after another. Texts by "<namespace>:<key>" of the cs catalogs (lib/texts.ts).
 import { randomUUID } from 'node:crypto';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
+import { axeOn } from '../lib/axe';
 import { apiAs } from '../lib/api';
 import {
   cleanUpCourseScenario,
@@ -114,7 +114,7 @@ async function open(page: Page, path: string) {
   await settle(page);
 }
 async function axeClean(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 }
 const mainNav = (page: Page) => page.getByRole('navigation', { name: t('shell:nav.label') });
@@ -447,12 +447,9 @@ Then('se kurz uloží a fokus zůstane na Uložit změny', async ({ page, course
   await expect(save).toBeFocused();
 });
 
-// Playwright's Firefox build crashes the page while axe-core runs (skupiny.steps.ts, prehled.steps.ts); this suite runs
-// on chromium, and Firefox would still run the rest.
 Then(
   'na výpisu kurzů, stránce kurzu a v editoru kurzu, i s oznámením po uložení, není vážný problém přístupnosti',
-  async ({ page, context, courses, browserName }) => {
-    if (browserName === 'firefox') return;
+  async ({ page, context, courses }) => {
     const { course } = data(courses);
     await switchTo(context, 'alice');
     await open(page, '/courses?scope=all');

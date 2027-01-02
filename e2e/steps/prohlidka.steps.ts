@@ -1,9 +1,9 @@
 // Steps of features/prohlidka.feature (#456): the guided tour in the real UI. Texts by "<namespace>:<key>" of the cs
 // catalogs (lib/texts.ts); waits on what the page shows, never on fixed sleeps. The tour writes no data, so the
 // scenarios need no seed of their own (the teacher's last step points at her chapters: the seeded chapter is hers).
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
+import { axeOn } from '../lib/axe';
 import { settle } from '../lib/routes';
 import { accountItem, openAccountMenu } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
@@ -80,15 +80,8 @@ async function expectStep(page: Page, dialog: Locator, step: TourStepCheck, curr
   else await expect(page.locator('[data-tour-active]'), id).toHaveCount(0);
 }
 
-/**
- * Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on these screens: the bug
- * prehled.steps.ts, skupiny.steps.ts and acceptance-v11.md record (FIX-firefox-crash in M3). Full CI of #473 crashed it
- * on /dashboard and, after that page was skipped, on the next pages of the walks too. Firefox skips axe in the tour;
- * Chromium and WebKit check every step, and Firefox still walks every step and checks the rest.
- */
 async function expectNoAxeViolations(page: Page, what: string) {
-  if (page.context().browser()?.browserType().name() === 'firefox') return;
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).withTags(AXE_TAGS).analyze();
   expect(
     violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
     what,
