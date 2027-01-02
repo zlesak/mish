@@ -170,6 +170,21 @@
       }
     },
     {
+      "id": "htext",
+      "type": "header",
+      "data": {
+        "text": "Vysvětlení v textu",
+        "level": 2
+      }
+    },
+    {
+      "id": "ptext",
+      "type": "paragraph",
+      "data": {
+        "text": "Je-li kvíz spojený s kapitolou, můžete u každé otázky v poli <b>Vysvětlení v textu</b> vybrat její podkapitolu. Kdo na otázku neodpoví správně, dostane u výsledku odkaz <i>Vysvětlení v textu</i> s jejím názvem, i když správné odpovědi nezveřejňujete. Volba je nepovinná a jde doplnit kdykoli, i pro už odevzdané pokusy. Přejmenování nebo přesun podkapitoly odkazu nevadí. Když vybraná podkapitola v kapitole přestane být (někdo ji smaže nebo kvíz spojíte s jinou kapitolou), editor to napíše u otázky i v <b>Kontrole</b>; publikovat jde dál, studenti jen odkaz na podkapitolu nedostanou. Bez kapitoly nebo bez podkapitol volba není."
+      }
+    },
+    {
       "id": "i10",
       "type": "image",
       "data": {

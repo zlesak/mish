@@ -195,7 +195,14 @@ export function ResultItem({
         </p>
       ) : null}
 
-      {item.outcome !== 'correct' && chapter ? (
+      {/* QZ-094: the server sends `textPlace` only where it leads somewhere; without it the chapter as a whole. */}
+      {item.textPlace ? (
+        <p className={styles.text}>
+          <Link to={chapterHref(item.textPlace.chapterId, item.textPlace.subchapterId)}>
+            {t('result.textPlace', { name: item.textPlace.subchapterName })}
+          </Link>
+        </p>
+      ) : item.outcome !== 'correct' && chapter ? (
         <p className={styles.text}>
           <Link to={chapterHref(chapter.id)}>{t('result.openChapter', { name: chapter.name })}</Link>
         </p>

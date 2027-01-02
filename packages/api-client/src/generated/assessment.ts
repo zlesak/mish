@@ -440,6 +440,22 @@ export type CorrectAnswer =
   | TextureClickCorrectAnswer;
 
 /**
+ * „Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající
+ * smí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.
+ */
+export type QuizResultItemTextPlace = {
+  /** @pattern ^[A-Za-z0-9_-]{1,64}$ */
+  chapterId: string;
+  /** @pattern ^[A-Za-z0-9_-]{1,64}$ */
+  subchapterId: string;
+  /**
+   * Současný název podkapitoly, prostý text.
+   * @minLength 1
+   */
+  subchapterName: string;
+};
+
+/**
  * Výsledek jedné otázky; páruje se podle `questionId`, nikdy podle znění (R45).
  */
 export interface QuizResultItem {
@@ -468,6 +484,11 @@ export interface QuizResultItem {
    * @minLength 1
    */
   answerAreaName?: string;
+  /**
+   * „Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající
+   * smí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.
+   */
+  textPlace?: QuizResultItemTextPlace;
   /**
    * Správná odpověď ze snímku klíče v pokusu v pojmech studenta (`CorrectAnswer`), **jen** když (pokus je
    * uzavřený – výsledek vždy je) a (kvíz má `showCorrectAnswers` zapnuté v okamžiku čtení, u smazaného kvízu
@@ -1749,6 +1770,13 @@ export interface QuestionBase {
    * @maximum 100
    */
   points: number;
+  /**
+   * „Vysvětlení v textu“ (QZ-094): podkapitola spjaté kapitoly, která otázku vysvětluje (id jejího nadpisu
+   * 1. úrovně). Nepovinné; server existenci neověřuje. Jen v `QuestionWithKey` (editor a zápis): `getQuiz` ani
+   * pokus ji neposílají; u nevyřešené otázky výsledku ji nahrazuje `textPlace`.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  subchapterId?: string;
 }
 
 /**

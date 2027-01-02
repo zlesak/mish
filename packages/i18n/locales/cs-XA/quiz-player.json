@@ -250,7 +250,8 @@
     "choices": "⟦Móóžňóšťíí⟧",
     "onlyDiacritics": "⟦ÓÓď ůžňááváňéé óďpóóvěďíí šě lííší jěěň ďíáákříťííkóůů. Ďíáákříťííká šěě póčííťá.⟧",
     "openChapter": "⟦ÓÓťěvřííť kápííťólůů {name}⟧",
-    "spelling": "⟦ŮŮžňáňóó, jěň ďííákřííťíkáá šě lííší. Špřáávňý přáávópííš: {spelling}⟧"
+    "spelling": "⟦ŮŮžňáňóó, jěň ďííákřííťíkáá šě lííší. Špřáávňý přáávópííš: {spelling}⟧",
+    "textPlace": "⟦Výýšvěťlěěňí v ťěěxťů: {name}⟧"
   },
   "trial": {
     "title": "⟦Žkóóůškáá kvížůů⟧",

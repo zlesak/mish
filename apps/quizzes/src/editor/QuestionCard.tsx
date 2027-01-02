@@ -9,9 +9,11 @@ import type { DraftQuestion } from './draft';
 import { Field, NUMBER_INPUT_MAX, TextArea } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ChoiceBody, MatchingBody, OpenBody, OrderingBody } from './QuestionBodies';
+import { TextPlaceField } from './TextPlaceField';
 import { TextureBody } from './TextureBody';
 import type { Control } from './useEditorFocus';
 import type { LoadedModel } from './useModels';
+import type { Subchapters } from './useSubchapters';
 import styles from './Editor.module.css';
 
 export interface QuestionCardProps {
@@ -26,6 +28,7 @@ export interface QuestionCardProps {
   /** Findings of the question that no single field shows. */
   cardFindings: readonly EditorFinding[];
   model: LoadedModel | undefined;
+  places: Subchapters;
   pickedName: string | undefined;
   sceneOpen: boolean;
   announce: (message: string) => void;
@@ -151,6 +154,7 @@ export function QuestionCard(props: QuestionCardProps) {
           </Field>
         </div>
         {body}
+        <TextPlaceField question={q} pointer={pointer} places={props.places} onChange={props.onChange} />
         {cardFindings.length > 0 ? (
           <ul className={styles.errors}>
             {cardFindings.map((f) => (

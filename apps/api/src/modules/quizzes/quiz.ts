@@ -192,7 +192,13 @@ export function questionWithoutKey(q: Question): Record<string, unknown> {
 
 /** `QuestionWithKey` of quiz.yaml (owner and admin): author order and the key with its `type`. */
 export function questionWithKey(q: Question): Record<string, unknown> {
-  const base = { questionId: q.questionId, type: q.type, questionText: q.questionText, points: q.points };
+  const base = {
+    questionId: q.questionId,
+    type: q.type,
+    questionText: q.questionText,
+    points: q.points,
+    ...(q.subchapterId === undefined ? {} : { subchapterId: q.subchapterId }),
+  };
   switch (q.type) {
     case 'SINGLE_CHOICE':
       return { ...base, options: copyItems(q.options), key: { type: q.type, correctItemId: q.key.correctItemId } };
@@ -260,6 +266,7 @@ const base = {
   questionId: z.string().nullable().optional(),
   questionText: z.string(),
   points: z.number(),
+  subchapterId: idSchema.optional(),
 };
 /**
  * correctMatches: a plain object of strings, passed on as it is. z.record would silently drop an own `__proto__` key

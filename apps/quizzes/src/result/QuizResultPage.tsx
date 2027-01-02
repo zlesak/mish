@@ -131,6 +131,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
       Page={Page}
       title={t('result.heading', { name: result.name ?? '' })}
       resultKey={resultId}
+      stepInAddress
       result={result}
       // Sent only for somebody else's result; in the bar, so it stands at every step.
       note={

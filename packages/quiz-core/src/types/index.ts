@@ -23,6 +23,8 @@ interface QuestionBase {
   readonly questionId: string;
   readonly questionText: string;
   readonly points: number;
+  /** QZ-094: the subchapter of the quiz's chapter that explains it (its level-1 heading block id); absent = none. */
+  readonly subchapterId?: string;
 }
 
 export interface SingleChoiceQuestion extends QuestionBase {

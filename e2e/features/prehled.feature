@@ -2,7 +2,7 @@
 # Přehled po přihlášení (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065; PV-8: #233, NAV-010, CH-039). Stránka /dashboard je líná stránka shellu, úvodní
 # stránka / zůstává veřejná. Každý blok má vlastní dotaz, skeleton, prázdný stav a chybu (chyby bloků pokrývají testy
 # komponent s falešným API). Data obou rolí vytvoří worker přes API (lib/dashboard.ts) a po testu je smaže; učitelka alice
-# student s daty je carol (správkyně bez role učitele vidí přehled studenta; bart má od ostatních specifikací příliš mnoho běžících pokusů), erik je student, který ještě nic nečetl ani nevyplnil. Běží proti compose
+# správkyně s vlastními daty je carol (bez role učitele; má rozečtené a rozepsané jako student), erik je student, který ještě nic nečetl ani nevyplnil. Běží proti compose
 # stacku v Chromiu; přístupnost kontroluje axe.
 @dashboard @stack
 Požadavek: Přehled po přihlášení
@@ -13,10 +13,10 @@ Požadavek: Přehled po přihlášení
     Pak je na přehledu
     A v hlavní navigaci je odkaz na přehled označený jako aktuální stránka
 
-  Scénář: Student s rozečtenou kapitolou a rozepsaným kvízem má obojí na přehledu a naváže tam, kde skončil
-    Pokud student "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
+  Scénář: Správkyně má na přehledu své úkoly a pod nimi, co sama rozečetla a rozepsala, a naváže tam, kde skončila
+    Pokud správkyně "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
     Když uživatel "carol" otevře přehled
-    Pak vidí čtyři bloky přehledu studenta a žádný blok učitele
+    Pak vidí blok „Správa“, rozečtené a rozepsané a žádné výsledky ani bloky učitele
     A v bloku „Pokračovat ve čtení“ je jeho kapitola s postupem 2 z 3
     A v bloku „Pokračovat ve čtení“ není jeho dočtená kapitola
     A v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz
@@ -51,10 +51,14 @@ Požadavek: Přehled po přihlášení
     A stránka přehledu nemá závažné porušení přístupnosti
 
   Scénář: Na telefonu je první blok studenta v prvním zobrazení
-    Pokud student "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
+    Když má okno telefonu 390 × 844
+    A uživatel "erik" otevře přehled
+    Pak blok "Pokračovat ve čtení" začíná v prvním zobrazení
+
+  Scénář: Na telefonu jsou úkoly správkyně v prvním zobrazení
     Když má okno telefonu 390 × 844
     A uživatel "carol" otevře přehled
-    Pak blok "Pokračovat ve čtení" začíná v prvním zobrazení
+    Pak blok "Správa" začíná v prvním zobrazení
 
   Scénář: Na telefonu je první blok učitelky v prvním zobrazení
     Pokud učitelka "alice" má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka "dana" má vlastní koncept

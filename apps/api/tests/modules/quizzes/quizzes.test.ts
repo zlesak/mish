@@ -2190,3 +2190,30 @@ describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {
     expect((await withAnswers(q.id)).body.state).toBe('draft');
   });
 });
+
+describe('QZ-094: the subchapter that explains a question', () => {
+  it('is stored with the question, said only with the key, and taken as it is now', async () => {
+    const quiz = await createQuiz({
+      chapterId: 'ch-1',
+      questions: [{ ...single(), subchapterId: 'sub-1' }, open()],
+    });
+    expect(quiz.questions.map((q) => q['subchapterId'])).toEqual(['sub-1', undefined]);
+    const plain = await get(`/api/quizzes/${quiz.id}`, alice);
+    expect(plain.status).toBe(200);
+    expect(JSON.stringify(plain.body)).not.toContain('sub-1');
+    const api = app.get(QuizzesPublicApi);
+    const first = quiz.questions[0]!.questionId;
+    expect(await api.textPlaces(quiz.id)).toEqual({ chapterId: 'ch-1', subchapters: new Map([[first, 'sub-1']]) });
+  });
+
+  it('an id of a wrong shape is refused; without a chapter or a choice there is no place', async () => {
+    const res = await create({ questions: [{ ...single(), subchapterId: 'not an id' }] });
+    expect(res.status).toBe(400);
+    const api = app.get(QuizzesPublicApi);
+    const loose = await createQuiz({ questions: [{ ...single(), subchapterId: 'sub-1' }] });
+    expect(await api.textPlaces(loose.id)).toBeNull();
+    const without = await createQuiz({ chapterId: 'ch-1', questions: [single()] });
+    expect(await api.textPlaces(without.id)).toBeNull();
+    expect(await api.textPlaces('missing')).toBeNull();
+  });
+});
