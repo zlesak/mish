@@ -66,6 +66,14 @@ describe('rounding of numbers about people (AN-072)', () => {
     expect(enough.courses.rows).toEqual([{ courseId: 'A', name: 'A', students: 10, attempts: 20, averagePercent: 45 }]);
   });
 
+  it.each([
+    [47, 45],
+    [48, 50],
+  ])('rounds an average success of %s per cent to %s', (percent, shown) => {
+    const { courses } = summary({ courses: [course('A', 'c1')], results: results('c1', 10, 1, 1, percent) });
+    expect(courses.rows[0]!.averagePercent).toBe(shown);
+  });
+
   it('orders and cuts the read chapters by the rounded number and the name', () => {
     const readers = [
       { chapterId: 'z', name: 'Z', students: 14 },

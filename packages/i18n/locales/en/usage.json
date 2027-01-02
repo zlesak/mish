@@ -1,7 +1,7 @@
 {
   "title": "Summary of use",
   "period": "Anonymous counts from {from} to {to}. Counted {at}.",
-  "limit": "Numbers of people and attempts are rounded to tens, and success to 5 %, so that nobody can be recognised.",
+  "limit": "Numbers of people and attempts are rounded to tens, and success to 5 %, so that small groups cannot be read from them exactly.",
   "download": "Download CSV",
   "loading": "Counting the summary",
   "fileName": "summary-of-use",
@@ -31,7 +31,7 @@
     "title": "Most read chapters",
     "name": "Chapter",
     "students": "Students",
-    "hint": "How many students opened the chapter, from the learning records, without students who objected. At most 10 chapters.",
+    "hint": "How many students opened the chapter, from the learning records, without students who objected. At most 10 chapters. Counts are in tens, so the order of close chapters is only approximate.",
     "empty": "According to the records, no chapter was opened by at least {min} students in the period.",
     "off": "Learning records are not collected now."
   },

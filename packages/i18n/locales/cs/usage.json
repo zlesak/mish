@@ -1,7 +1,7 @@
 {
   "title": "Souhrn užívání",
   "period": "Anonymní počty za období {from} až {to}. Spočítáno {at}.",
-  "limit": "Počty lidí a pokusů jsou zaokrouhlené na desítky a úspěšnost na 5 %, aby nikoho nešlo poznat.",
+  "limit": "Počty lidí a pokusů jsou zaokrouhlené na desítky a úspěšnost na 5 %, aby z nich nešlo přesně vyčíst malé skupiny.",
   "download": "Stáhnout CSV",
   "loading": "Počítám souhrn",
   "fileName": "souhrn-uzivani",
@@ -31,7 +31,7 @@
     "title": "Nejčtenější kapitoly",
     "name": "Kapitola",
     "students": "Studenti",
-    "hint": "Kolik studentů si kapitolu otevřelo, podle záznamů o učení a bez studentů s námitkou. Nejvýš 10 kapitol.",
+    "hint": "Kolik studentů si kapitolu otevřelo, podle záznamů o učení a bez studentů s námitkou. Nejvýš 10 kapitol. Počty jsou na desítky, pořadí blízkých kapitol je proto jen přibližné.",
     "empty": "Žádnou kapitolu si v období podle záznamů neotevřelo aspoň {min} studentů.",
     "off": "Záznamy o učení se teď nesbírají."
   },
