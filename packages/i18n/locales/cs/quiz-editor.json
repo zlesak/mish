@@ -436,6 +436,9 @@
     "noSubchapters": "Spjatá kapitola nemá podkapitoly, není na co odkázat.",
     "failed": "Podkapitoly spjaté kapitoly se nepodařilo načíst.",
     "goneOption": "Podkapitola, která v kapitole není",
-    "gone": "Vybraná podkapitola ve spjaté kapitole není. Studenti odkaz na ni nedostanou."
+    "gone": "Vybraná podkapitola ve spjaté kapitole není. Studenti odkaz na ni nedostanou.",
+    "loading": "Načítám podkapitoly…",
+    "chosenLoading": "Vybraná podkapitola (načítá se…)",
+    "chosenFailed": "Vybraná podkapitola (nepodařilo se načíst)"
   }
 }

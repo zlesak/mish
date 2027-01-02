@@ -257,11 +257,12 @@ export const fakeAreaNames = {
   getAreaNames: async (modelId: string, textureId: string) => areaNamesByTexture.get(`${modelId}/${textureId}`) ?? null,
 } as unknown as ModelAreaNames;
 
-/** Chapters for the real `quizzes` module: ch-1 readable by everyone, ch-hidden by nobody. */
+/** Chapters for the real `quizzes` module: ch-1 readable by everyone, ch-carol by carol alone, ch-hidden by nobody. */
 export const fakeChaptersApi = {
   iterateChaptersForIndex: async function* () {},
   getChapterForIndex: async () => null,
-  filterReadable: async (_p: Principal, ids: readonly string[]) => [...new Set(ids)].filter((id) => id === 'ch-1'),
+  filterReadable: async (p: Principal, ids: readonly string[]) =>
+    [...new Set(ids)].filter((id) => id === 'ch-1' || (id === 'ch-carol' && p.sub === 'carol')),
   readableQuickChapters: async () => [],
   getChapterNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (id === 'ch-1' || id === 'ch-hidden' ? [[id, 'Mozek'] as const] : []))),
@@ -389,6 +390,8 @@ export async function startHarness(
   mongoUrl: string,
   { captureLogger, createTestIssuer, testConfig, testDatabase }: TestKit,
   mode: 'fake' | 'real' = 'fake',
+  /** The real `chapters` module over chapters a test stores, in place of the fake chapters and outlines. */
+  chapters: 'fake' | 'real' = 'fake',
 ): Promise<Harness> {
   const t = await testDatabase(mongoUrl, { maxPoolSize: 60 });
   await runMigrations({ url: t.url });
@@ -414,14 +417,14 @@ export async function startHarness(
     .useValue(fakeModelsApi)
     .overrideProvider(ModelAreaNames)
     .useValue(fakeAreaNames)
-    .overrideProvider(ChaptersPublicApi)
-    .useValue(fakeChaptersApi)
-    .overrideProvider(ChapterOutlineSource)
-    .useValue(fakeOutlines)
     .overrideProvider(UsersPublicApi)
     .useValue(fakeUsers)
     .overrideProvider(ASSESSMENT_CLOCK)
     .useValue(clock.now);
+  if (chapters === 'fake') {
+    builder.overrideProvider(ChaptersPublicApi).useValue(fakeChaptersApi);
+    builder.overrideProvider(ChapterOutlineSource).useValue(fakeOutlines);
+  }
   if (mode === 'fake') builder.overrideProvider(QuizzesForAssessment).useValue(quizzes);
   const ref = await builder.compile();
   const app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));

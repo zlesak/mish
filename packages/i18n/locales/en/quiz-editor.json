@@ -436,6 +436,9 @@
     "noSubchapters": "The joined chapter has no subchapters, there is nothing to link to.",
     "failed": "The subchapters of the joined chapter could not be loaded.",
     "goneOption": "A subchapter the chapter does not have",
-    "gone": "The chosen subchapter is not in the joined chapter. Students get no link to it."
+    "gone": "The chosen subchapter is not in the joined chapter. Students get no link to it.",
+    "loading": "Loading subchapters…",
+    "chosenLoading": "The chosen subchapter (loading…)",
+    "chosenFailed": "The chosen subchapter (could not be loaded)"
   }
 }

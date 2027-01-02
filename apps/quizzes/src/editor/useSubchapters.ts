@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { getChapter, getGetChapterQueryKey } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 
 /** QZ-094: what a question can point at in the quiz's chapter, as the chapter is now. */
 export type Subchapters =
-  { status: 'noChapter' | 'loading' | 'failed' } | { status: 'ready'; list: readonly { id: string; title: string }[] };
+  | { status: 'noChapter' | 'loading' }
+  | { status: 'failed'; retry: UseQueryResult['refetch'] }
+  | { status: 'ready'; list: readonly { id: string; title: string }[] };
 
 export function useSubchapters(chapterId: string | null): Subchapters {
   const query = useQuery({
@@ -19,12 +21,13 @@ export function useSubchapters(chapterId: string | null): Subchapters {
         import('@mish/content'),
       ]);
       const content = (chapter.content ?? { blocks: [] }) as ChapterContent;
-      return buildOutline(content).subchapters.map((s) => ({ id: s.id, title: s.title }));
+      // A subchapter without a name never gives a link (the result would have nothing to call it), so it is not one.
+      return buildOutline(content).subchapters.flatMap((s) => (s.title ? [{ id: s.id, title: s.title }] : []));
     },
   });
   if (chapterId === null) return { status: 'noChapter' };
   if (query.data) return { status: 'ready', list: query.data };
-  return { status: query.isError ? 'failed' : 'loading' };
+  return query.isError ? { status: 'failed', retry: () => query.refetch() } : { status: 'loading' };
 }
 
 /** A chosen subchapter the chapter, as read, does not have (any more). Not judged while it is not read. */

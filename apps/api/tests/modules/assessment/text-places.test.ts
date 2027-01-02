@@ -93,6 +93,19 @@ describe('ASM-096: the place in the text on a result', () => {
     }
   });
 
+  it('asks whether the one who reads may read the chapter, not the one who answered', async () => {
+    chapterOutlines.set('ch-carol', [PLACE]);
+    h.quizzes.put('tp-5', { quiz: quizWithPlaces('ch-carol') });
+    const submitted = await handIn('tp-5');
+    expect(places(submitted).filter(Boolean)).toEqual([]);
+    const read = await h
+      .http()
+      .get(`/api/results/${submitted.id}`)
+      .set(await h.auth('carol', ['admin']));
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(read.body.items[1].textPlace).toMatchObject({ subchapterId: PLACE.id });
+  });
+
   it('shows the same on a trial', async () => {
     h.quizzes.put('tp-4', { quiz: quizWithPlaces() });
     const as = await h.auth('alice', ['teacher']);
