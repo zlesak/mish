@@ -3946,7 +3946,7 @@ export const GetChapterVersionResponse = zod
         .max(getChapterVersionResponseTwoMainModelIdMax)
         .regex(getChapterVersionResponseTwoMainModelIdRegExp)
         .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
         ),
       subchapterModels: zod.array(
         zod
@@ -3961,7 +3961,7 @@ export const GetChapterVersionResponse = zod
               .max(getChapterVersionResponseTwoSubchapterModelsItemModelIdMax)
               .regex(getChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp)
               .describe(
-                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
               ),
           })
           .describe(
