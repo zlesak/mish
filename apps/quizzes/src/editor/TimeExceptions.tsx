@@ -11,6 +11,7 @@ import {
   useListQuizTimeExceptions,
   type TimeAllowance,
   type TimeException,
+  type TimeExceptionInput,
 } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -114,6 +115,8 @@ function Picker({ kind, onPick, onClose }: { kind: Kind; onPick: (chosen: Chosen
       closeLabel={t('picker.close')}
       searchLabel={texts.search}
       items={items}
+      // The dialog remembers the pick through a new search: one no longer shown cannot be confirmed.
+      canSelect={(id) => items.some((item) => item.id === id)}
       onSelect={(id) => {
         const chosen = items.find((item) => item.id === id);
         if (chosen) onPick(chosen);
@@ -152,13 +155,28 @@ function useRefusalText(): (failed: unknown) => string {
   };
 }
 
+/** A failed add: what to say, and what to send again where that can help. */
+interface Failure {
+  text: string;
+  again?: { input: TimeExceptionInput; name: string } | undefined;
+}
+
 /** Whom and how much; the choice in the picker saves it, so nothing chosen waits to be lost. */
-function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<void> }) {
+function AddForm({
+  quizId,
+  onSaved,
+  failure,
+  onFailure,
+}: {
+  quizId: string;
+  onSaved: () => Promise<void>;
+  failure: Failure | undefined;
+  onFailure: (failure: Failure | undefined) => void;
+}) {
   const { t } = useTranslation('quiz-time');
   const [kind, setKind] = useState<Kind>('user');
   const [allowance, setAllowance] = useState<TimeAllowance>('x1.5');
   const [picking, setPicking] = useState(false);
-  const [error, setError] = useState('');
   const adding = useAction();
   const texts = useKindTexts(kind);
   const allowanceLabel = useAllowanceLabel();
@@ -170,18 +188,28 @@ function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<v
     requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
   };
 
-  const add = ({ id }: Chosen) => {
-    setError('');
-    const target = kind === 'user' ? { type: kind, userId: id } : { type: kind, groupId: id };
+  const send = (input: TimeExceptionInput, name: string) => {
+    onFailure(undefined);
     void adding.run(async () => {
       try {
-        await setQuizTimeException(quizId, { target, allowance });
+        await setQuizTimeException(quizId, input);
         showToast({ tone: 'success', title: t('add.done') });
       } catch (failed) {
-        setError(refusalText(failed));
+        // A refusal of the choice would come again; anything else may pass on the next press.
+        const refused = isApiError(failed) && !!failed.errors?.length;
+        onFailure({ text: refusalText(failed), again: refused ? undefined : { input, name } });
       }
       await onSaved();
     });
+  };
+
+  const add = ({ id, label }: Chosen) =>
+    send({ target: kind === 'user' ? { type: kind, userId: id } : { type: kind, groupId: id }, allowance }, label);
+
+  const sendAgain = ({ input, name }: NonNullable<Failure['again']>) => {
+    // The pressed button goes with the error: the keyboard waits on the one that stays.
+    document.getElementById(ADD_ID)?.focus();
+    send(input, name);
   };
 
   return (
@@ -197,7 +225,7 @@ function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<v
           value={kind}
           onChange={(key) => {
             setKind(key === 'group' ? 'group' : 'user');
-            setError('');
+            onFailure(undefined);
           }}
         />
         <Select
@@ -219,10 +247,17 @@ function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<v
           {texts.choose}
         </Button>
       </div>
-      {error ? (
+      {failure ? (
         <p role="alert" className={styles.exceptionError}>
-          {error}
+          {failure.text}
         </p>
+      ) : null}
+      {failure?.again ? (
+        <div className={styles.exceptionActions}>
+          <Button variant="secondary" onPress={() => sendAgain(failure.again!)}>
+            {t('add.again', { name: failure.again.name, allowance: allowanceLabel(failure.again.input.allowance) })}
+          </Button>
+        </div>
       ) : null}
       {picking ? <Picker kind={kind} onPick={add} onClose={close} /> : null}
     </>
@@ -243,6 +278,7 @@ export default function TimeExceptions({ quizId, limit }: { quizId: string; limi
   const list = useListQuizTimeExceptions(quizId, { query: { refetchOnMount: 'always' } });
   const removing = useAction<string>();
   const [error, setError] = useState('');
+  const [addFailure, setAddFailure] = useState<Failure>();
   const entries = list.data?.elements;
   const markRemoved = useListFocus(entries, { idOf, buttonId: removeId, fallbackId: ADD_ID, failed: list.isError });
   const reload = () => queryClient.invalidateQueries({ queryKey: getListQuizTimeExceptionsQueryKey(quizId) });
@@ -256,6 +292,7 @@ export default function TimeExceptions({ quizId, limit }: { quizId: string; limi
         // Removed already, also by a press whose answer was lost: the list says it.
         if (!isApiError(failed) || failed.status !== 404) return setError(problemText(failed));
       }
+      setAddFailure(undefined);
       markRemoved({ id, at });
       showToast({ tone: 'success', title: t('remove.done') });
       await reload();
@@ -263,7 +300,7 @@ export default function TimeExceptions({ quizId, limit }: { quizId: string; limi
 
   return (
     <>
-      <p className={styles.hint}>{limit > 0 ? t('intro') : t('waiting')}</p>
+      {limit > 0 || entries?.length ? <p className={styles.hint}>{limit > 0 ? t('intro') : t('waiting')}</p> : null}
       {list.isPending ? (
         <Skeleton label={t('loading')} rows={2} />
       ) : !entries ? (
@@ -307,7 +344,7 @@ export default function TimeExceptions({ quizId, limit }: { quizId: string; limi
           {error}
         </p>
       ) : null}
-      {limit > 0 ? <AddForm quizId={quizId} onSaved={reload} /> : null}
+      {limit > 0 ? <AddForm quizId={quizId} onSaved={reload} failure={addFailure} onFailure={setAddFailure} /> : null}
     </>
   );
 }

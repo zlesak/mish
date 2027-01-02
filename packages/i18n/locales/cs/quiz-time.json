@@ -33,7 +33,8 @@
     },
     "studentGone": "Tomuto člověku čas navíc přidat nejde: hledání studentů ho nenabízí.",
     "groupGone": "Tato skupina už neexistuje nebo k ní nemáte přístup.",
-    "full": "U kvízu je už nejvyšší počet výjimek (500). Nejdřív některou odeberte."
+    "full": "U kvízu je už nejvyšší počet výjimek (500). Nejdřív některou odeberte.",
+    "again": "Zkusit znovu přidat: {name}, {allowance}"
   },
   "remove": {
     "button": "Odebrat",

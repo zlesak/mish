@@ -33,7 +33,8 @@
     },
     "studentGone": "Extra time cannot be given to this person: the student search does not offer them.",
     "groupGone": "This group no longer exists or you have no access to it.",
-    "full": "The quiz already has the most exceptions it can (500). Remove one first."
+    "full": "The quiz already has the most exceptions it can (500). Remove one first.",
+    "again": "Try adding again: {name}, {allowance}"
   },
   "remove": {
     "button": "Remove",

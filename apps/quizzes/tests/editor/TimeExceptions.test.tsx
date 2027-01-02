@@ -16,6 +16,10 @@ const entries = [
 ];
 let stored = entries;
 let refusal: object | null = null;
+/** The bodies of the PUTs, and how many of the next ones fail on the server's side. */
+let sent: unknown[] = [];
+let failing = 0;
+let down = false;
 const calls: string[] = [];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -29,7 +33,11 @@ beforeAll(async () => {
     const { pathname } = new URL(String(input), 'https://app');
     calls.push(`${init?.method ?? 'GET'} ${pathname}`);
     const query = new URL(String(input), 'https://app').searchParams;
-    if (pathname.endsWith('/students')) return json([{ id: 'cyril-sub', name: 'Cyril Malý', login: query.get('q') }]);
+    if (pathname.endsWith('/students'))
+      return json(query.get('q') === 'Cyril' ? [{ id: 'cyril-sub', name: 'Cyril Malý', login: 'cyril' }] : []);
+    if ((init?.method ?? 'GET') === 'GET' && down) return json({ type: 'about:blank', title: 'x', status: 503 }, 503);
+    if (init?.method === 'PUT') sent.push(JSON.parse(String(init.body)));
+    if (init?.method === 'PUT' && failing-- > 0) return json({ type: 'about:blank', title: 'x', status: 503 }, 503);
     if (init?.method === 'PUT') return refusal ? json(refusal, 422) : json({ elements: stored });
     if (init?.method === 'DELETE') {
       stored = stored.filter((e) => !pathname.endsWith(`/${e.id}`));
@@ -41,6 +49,9 @@ beforeAll(async () => {
 beforeEach(() => {
   stored = entries;
   refusal = null;
+  sent = [];
+  failing = 0;
+  down = false;
   calls.length = 0;
 });
 afterEach(cleanup);
@@ -49,6 +60,10 @@ const render_ = (limit: number) =>
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={testQueryClient()}>
+        {/* The editor's field of the limit, where the keyboard goes when the section leaves. */}
+        <div data-field="/timeLimit">
+          <input aria-label="limit" />
+        </div>
         <MoreTime quizId="q1" limit={limit} />
       </QueryClientProvider>
     </I18nextProvider>,
@@ -142,5 +157,63 @@ describe('extra time in the editor', () => {
     const { container } = render_(0);
     await waitFor(() => expect(calls).toHaveLength(1));
     await waitFor(() => expect(container.textContent).toBe(''));
+  });
+
+  it('a picked person whom a new search no longer shows cannot be confirmed', async () => {
+    await show();
+    await screen.findByText(/Bart Student/);
+    fireEvent.click(screen.getByRole('button', { name: t('add.user.choose') }));
+    const search = await screen.findByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'Cyril' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Cyril Malý/ }));
+    const confirm = screen.getByRole('button', { name: t('picker.pick') }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(false);
+    fireEvent.change(search, { target: { value: 'Dana' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Cyril Malý/ })).toBeNull());
+    expect(confirm.disabled).toBe(true);
+  });
+
+  it('without a limit: removing the last entry moves the keyboard to the field of the limit', async () => {
+    stored = entries.slice(0, 1);
+    await show(0);
+    const remove = await screen.findByRole('button', {
+      name: t('remove.label', { target: t('target.user', { name: 'Bart Student' }) }),
+    });
+    remove.focus();
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole('button', { name: opener(0) })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'limit' })));
+  });
+
+  it('without a limit: a list that cannot be read is said, with a retry', async () => {
+    down = true;
+    render_(0);
+    const retry = await screen.findByRole('button', { name: t('retry') });
+    expect(screen.getByText(t('error'))).toBeTruthy();
+    expect(screen.queryByText(t('waiting'))).toBeNull();
+    down = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText(/Bart Student/)).toBeTruthy();
+    expect(screen.getByText(t('waiting'))).toBeTruthy();
+  });
+
+  it('a failed add keeps the pick: pressing again sends the same person and value, with no new search', async () => {
+    failing = 1;
+    await choose();
+    const name = t('add.again', { name: 'Cyril Malý', allowance: t('allowance.x150') });
+    fireEvent.click(await screen.findByRole('button', { name }));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[1]).toEqual({ target: { type: 'user', userId: 'cyril-sub' }, allowance: 'x1.5' });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('a later successful removal takes the error of a failed add away', async () => {
+    failing = 1;
+    await choose();
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: t('remove.label', { target: t('target.groupGone') }) }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });

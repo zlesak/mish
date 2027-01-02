@@ -1,11 +1,12 @@
 // "Název a nastavení" of the editor with what stands under it for a stored quiz.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useListQuizTimeExceptions, type QuizWithAnswers } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { BasicsPanel } from './BasicsPanel';
+import { focusField } from './fields';
 import type { useQuizCheck } from './useQuizCheck';
 import type { useQuizDraft } from './useQuizDraft';
 import styles from './Editor.module.css';
@@ -48,16 +49,22 @@ export function BasicsSection({
 /** "Čas navíc" as a heading that opens. `limit`: the stored quiz's minutes, 0 = none. */
 export function MoreTime({ quizId, limit }: { quizId: string; limit: number }) {
   const { t } = useTranslation('quiz-editor');
-  const [open, setOpen] = useState(false);
+  const [pressed, setPressed] = useState<boolean>();
   // Without a limit nothing is offered; entries set before are still said, as a new limit brings them back.
   const kept = useListQuizTimeExceptions(quizId, { query: { enabled: limit === 0, refetchOnMount: 'always' } });
-  if (limit === 0 && !kept.data?.elements.length) return null;
+  const entries = kept.data?.elements;
+  // A read that failed is said, open, by the list itself; the count outlasts a retry, which makes the query pending.
+  const failed = limit === 0 && kept.errorUpdateCount > 0;
+  const open = pressed ?? failed;
+  const shown = limit > 0 || !!entries?.length || (!entries && failed);
+  useLeftFocus(shown);
+  if (!shown) return null;
 
   return (
     <div className={styles.panel}>
       <h2 className={styles.panelTitle}>
-        <Button variant="secondary" aria-expanded={open} onPress={() => setOpen(!open)}>
-          {limit > 0 ? t('moreTime.open') : t('moreTime.kept')}
+        <Button variant="secondary" aria-expanded={open} onPress={() => setPressed(!open)}>
+          {limit === 0 && entries ? t('moreTime.kept') : t('moreTime.open')}
         </Button>
       </h2>
       {open ? (
@@ -67,4 +74,13 @@ export function MoreTime({ quizId, limit }: { quizId: string; limit: number }) {
       ) : null}
     </div>
   );
+}
+
+/** The last kept entry removed takes the section with it: the keyboard goes to the limit, which is what is left. */
+function useLeftFocus(shown: boolean) {
+  const wasRef = useRef(false);
+  useEffect(() => {
+    if (!shown && wasRef.current && document.activeElement === document.body) focusField(document, ['/timeLimit']);
+    wasRef.current = shown;
+  }, [shown]);
 }
