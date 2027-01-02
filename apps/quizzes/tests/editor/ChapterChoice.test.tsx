@@ -57,7 +57,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       ? listChapters(url, CHAPTERS.slice(0, total))
       : json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, listStatus);
   }
-  return chapterSummary(url);
+  // The caller's own chapters say so (`myRight`), as the server's summary does; `cizi` is somebody else's.
+  if (url.pathname === '/api/chapters/cizi/summary') return json({ id: 'cizi', name: 'Cizí kapitola', myRight: null });
+  const summary = chapterSummary(url);
+  return summary.ok ? json({ ...((await summary.json()) as object), myRight: 'owner' }) : summary;
 });
 
 let i18n: I18n;
@@ -166,8 +169,17 @@ describe('#719 the chapter of a quiz', () => {
     const { dialog } = await open();
     await option(dialog, 'Kapitola 001');
     await option(dialog, 'Kapitola 051');
-    expect(dialog.getByRole('status').textContent).toBe(t('chapterPicker.count', { count: 51 }));
+    await waitFor(() => expect(dialog.getByRole('status').textContent).toBe(t('chapterPicker.count', { count: 51 })));
     expect(dialog.queryByText(part(50, 51))).toBeNull();
+  });
+
+  it.each([51, 60])('a joined foreign chapter is not counted into the %i the caller may join', async (all) => {
+    total = all;
+    chapterId = 'cizi';
+    chapterName = 'Cizí kapitola';
+    const { dialog } = await open();
+    await option(dialog, 'Cizí kapitola');
+    expect(await dialog.findByText(part(50, all))).toBeTruthy();
   });
 });
 

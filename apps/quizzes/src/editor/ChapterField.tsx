@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
-import { keepPreviousData } from '@tanstack/react-query';
+import { keepPreviousData, useQueries } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
-import { useListChapters } from '@mish/api-client/chapters';
+import { getGetChapterSummaryQueryOptions, useListChapters } from '@mish/api-client/chapters';
 import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
 import { ModelThumb } from '@mish/remote-kit/model-thumb';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
@@ -122,6 +122,12 @@ function Picker({
         c && !listed.some((l) => l.id === c.id) ? [{ id: c.id, label: c.name }] : [],
       );
   const items = search ? listed : [{ id: NO_CHAPTER, label: t('basics.chapterNone') }, ...added, ...listed];
+  // The part shown is of the chapters the caller may join: a foreign one added on top is not among their `total`.
+  const more = (found.data?.total ?? 0) > listed.length;
+  const rights = useQueries({
+    queries: added.map((c) => getGetChapterSummaryQueryOptions(c.id, { query: { enabled: more && !isAdmin } })),
+  });
+  const ofTotal = listed.length + added.filter((_, i) => isAdmin || rights[i]?.data?.myRight != null).length;
   // The name of a picked chapter that a later search no longer lists.
   const [names] = useState(() => new Map<string, string>());
   for (const item of items) names.set(item.id, item.label);
@@ -149,7 +155,7 @@ function Picker({
       // With "Bez kapitoly" in the list there is no empty state to show the failure, so the note does.
       // Why other chapters are not here; the admin is offered all of them.
       {...(isAdmin ? null : { hint: t('chapterPicker.onlyOwn') })}
-      note={found.isError && !search ? t('chapterPicker.error') : partialNote('chapters', found.data, count)}
+      note={found.isError && !search ? t('chapterPicker.error') : partialNote('chapters', found.data, ofTotal)}
       empty={
         found.isError
           ? { title: t('chapterPicker.error') }

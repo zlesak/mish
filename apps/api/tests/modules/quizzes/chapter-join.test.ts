@@ -93,6 +93,12 @@ const carol = () => auth('carol', ['admin']);
 const carolTeaching = () => auth('carol', ['admin', 'teacher']);
 type Who = () => Promise<Record<string, string>>;
 
+const QUESTION = {
+  type: 'OPEN_TEXT',
+  questionText: 'Jak?',
+  points: 1,
+  key: { type: 'OPEN_TEXT', acceptableAnswers: ['tak'], exactMatch: false },
+};
 const input = (chapterId: string | null, name = 'Kvíz') => ({
   name,
   description: 'Popis',
@@ -170,5 +176,30 @@ describe('joining a quiz to a chapter (QZ-091)', () => {
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
     expect((await update(id, 2, FOREIGN)).status).toBe(200);
     expect((await create(FOREIGN, carolTeaching)).status).toBe(201);
+  });
+
+  it('an administrator without the teacher role joins any chapter to a quiz they update', async () => {
+    const id = await created(null);
+    const res = await update(id, 1, FOREIGN, carol);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(await stored(id)).toMatchObject({ chapterId: FOREIGN });
+  });
+
+  it('publishing and unpublishing still work once the right to the joined chapter ended', async () => {
+    const res = await http()
+      .post('/api/quizzes')
+      .set(await alice())
+      .send({ ...input(SHARED), questions: [QUESTION] });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    await chapters().updateOne({ _id: SHARED }, { $set: { collaborators: [] } });
+    const act = async (action: string, version: number) =>
+      http()
+        .post(`/api/quizzes/${res.body.id}/${action}`)
+        .set(await alice())
+        .send({ version });
+    const published = await act('publish', 1);
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    expect((await act('unpublish', 2)).status).toBe(200);
+    expect(await stored(res.body.id as string)).toMatchObject({ chapterId: SHARED });
   });
 });
