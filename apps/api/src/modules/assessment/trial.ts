@@ -60,9 +60,16 @@ function playable(quiz: QuizForAttempt): { snapshot: AttemptSnapshot; leftOut: n
 /** ASM-091: the owner and an admin (`reveal`) are always scored, anyone else only where the quiz shows its answers. */
 const isScored = (quiz: QuizForAttempt, reveal: boolean) => reveal || quiz.quiz.showCorrectAnswers;
 
+/** QZ-080, QZ-043: a published quiz that a real start would refuse now (`QUIZ_NEEDS_REPAIR`, R43). */
+const cannotStart = (quiz: QuizForAttempt) =>
+  quiz.state === 'published' && (quiz.issues.length > 0 || !snapshotForAttempt(quiz.quiz, quiz.models).ok);
+
 export function startTrial(quiz: QuizForAttempt, rng: Rng, reveal: boolean) {
+  const broken = cannotStart(quiz);
+  // Anyone without the key is answered as by a real start; the owner may go on and is told (`startable`).
+  if (broken && !reveal) return err<AppError>({ code: 'QUIZ_NEEDS_REPAIR' });
   const { snapshot, leftOut } = playable(quiz);
-  return {
+  return ok({
     quizId: quiz.quizId,
     quizVersion: quiz.version,
     quizName: quiz.name,
@@ -71,9 +78,10 @@ export function startTrial(quiz: QuizForAttempt, rng: Rng, reveal: boolean) {
     timeLimit: quiz.quiz.timeLimit,
     passPercent: passPercentOf(quiz.quiz.passPercent),
     scored: isScored(quiz, reveal),
+    startable: !broken,
     questions: toStudentQuestions(snapshot, createAttemptPlan(snapshot, rng)).map(contractQuestion),
     leftOut,
-  };
+  });
 }
 
 /** The plan the page was shown, if it still fits the questions; `null` = the quiz or a model changed (ASM-092). */
@@ -105,6 +113,7 @@ function shownPlan(snapshot: AttemptSnapshot, shown: TrialScore['presentation'])
  * the refusal comes before anything of the answers is looked at.
  */
 export function scoreTrial(quiz: QuizForAttempt, body: TrialScore, reveal: boolean) {
+  if (!reveal && cannotStart(quiz)) return err<AppError>({ code: 'QUIZ_NEEDS_REPAIR' });
   if (!isScored(quiz, reveal)) return err<AppError>({ code: 'NOT_PERMITTED' });
   const { snapshot } = playable(quiz);
   const plan = body.quizVersion === quiz.version ? shownPlan(snapshot, body.presentation) : null;

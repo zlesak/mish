@@ -11,6 +11,7 @@ import { fakeApi, json, problem, questions, result, type FakeCall } from '../pla
 import { playerClock } from '../../src/player/countdown';
 import { memoryStore, queueBackend } from '../../src/player/localQueue';
 import { Submission } from '../../src/player/submission';
+import { LOW_QUERY } from '../../src/player/AttemptColumns';
 
 const viewer = vi.hoisted(() => ({ select: null as null | (() => void) }));
 vi.mock('@mish/3d-viewer', () => ({
@@ -50,6 +51,7 @@ const trial = (over: Record<string, unknown> = {}) => ({
   timeLimit: 0,
   passPercent: 60,
   scored: true,
+  startable: true,
   questions,
   leftOut: [],
   ...over,
@@ -166,7 +168,7 @@ describe('a trial of a quiz', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Tibia' }));
     await handIn();
     await screen.findByRole('button', { name: t('trial.again') });
-    expect(screen.getByText(t('trial.unscored'))).toBeTruthy();
+    await waitFor(() => expect(focused()).toBe(t('trial.unscored')));
     expect(screen.getByText(t('trial.mark'))).toBeTruthy();
     expect(screen.queryByRole('heading', { name: t('result.score') })).toBeNull();
     expect(fake.callsTo('POST', '/api/attempts/trials/score')).toHaveLength(0);
@@ -188,11 +190,68 @@ describe('a trial of a quiz', () => {
     expect(screen.queryByText(t('player.submit.confirm'))).toBeNull();
   });
 
+  const focused = () => document.activeElement?.textContent;
+
+  it('a 403 while the trial is still scored is not taken for one without an evaluation', async () => {
+    const fake = api({ 'POST /api/attempts/trials/score': () => problem(403, 'NOT_PERMITTED') });
+    render(remote(i18n, PATH));
+    await handIn();
+    await waitFor(() => expect(fake.callsTo('POST', '/api/attempts/trials')).toHaveLength(2));
+    // The player shows the refused hand-in.
+    expect(await screen.findByText(t('player.submit.failedTitle'))).toBeTruthy();
+    expect(screen.queryByText(t('trial.unscored'))).toBeNull();
+  });
+
+  it('a quiz deleted during the trial: says so and leads back to the quizzes', async () => {
+    api({ 'POST /api/attempts/trials/score': () => problem(404, 'NOT_FOUND') });
+    render(remote(i18n, PATH));
+    await handIn();
+    await waitFor(() => expect(focused()).toBe(t('trial.gone')));
+    expect(screen.getByRole('link', { name: t('common.toList') }).getAttribute('href')).toBe('/quizzes');
+    expect(screen.queryByRole('link', { name: t('common.backToQuiz') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('trial.again') })).toBeNull();
+  });
+
+  it('a quiz students cannot start: says so in the player and with the result', async () => {
+    const said = () => screen.findByText(i18n.t('quizzes:detail.teacher.repair.textPublished'));
+    api({ 'POST /api/attempts/trials': () => json(trial({ startable: false })) });
+    render(remote(i18n, PATH));
+    expect(await said()).toBeTruthy();
+    await handIn();
+    await screen.findByRole('heading', { name: t('result.score') });
+    expect(await said()).toBeTruthy();
+  });
+
+  it('it stopped being startable for another teacher: the words of a real start', async () => {
+    api({ 'POST /api/attempts/trials/score': () => problem(422, 'QUIZ_NEEDS_REPAIR') });
+    render(remote(i18n, PATH));
+    await handIn();
+    await waitFor(() => expect(focused()).toBe(i18n.t('errors:QUIZ_NEEDS_REPAIR')));
+  });
+
+  // The bar of a phone has no room under the name: the mark takes the place of the state of saving.
+  it.each([
+    ['a phone', (query: string) => query.includes('40rem') && query !== LOW_QUERY],
+    ['a low window', () => true],
+  ])('the mark on %s stands outside the hidden name', async (_, matches) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: matches(query),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    api();
+    render(remote(i18n, PATH));
+    await screen.findByRole('radio', { name: 'Tibia' });
+    expect(screen.getAllByText(t('trial.mark'))).toHaveLength(1);
+    expect(screen.getByText(t('trial.mark')).closest('[data-attempt]')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('a quiz changed meanwhile: says so and starts anew', async () => {
     const fake = api({ 'POST /api/attempts/trials/score': () => problem(409, 'VERSION_CONFLICT') });
     render(remote(i18n, PATH));
     await handIn();
-    expect(await screen.findByText(t('trial.changed'))).toBeTruthy();
+    await waitFor(() => expect(focused()).toBe(t('trial.changed')));
     fireEvent.click(screen.getByRole('button', { name: t('trial.again') }));
     await screen.findByRole('radio', { name: 'Tibia' });
     expect(fake.callsTo('POST', '/api/attempts/trials')).toHaveLength(2);

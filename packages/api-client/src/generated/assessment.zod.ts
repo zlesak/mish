@@ -793,7 +793,9 @@ export const GetQuizAttemptStateResponse = zod
  * žádný pokus, výsledek, úlohu ani událost (ASM-090). Akce `quiz.try-own` (vlastník a správce jakýkoli svůj
  * stav), `quiz.try-others` (jiný učitel jen publikovaný kvíz, který smí spustit; správce jakýkoli); student
  * `403`. Otázky, které teď položit nejde (nedokončené, model nebo oblast chybí), vynechá a jejich čísla uvede
- * v `leftOut` (QZ-081). Pro limit brány platí totéž co pro pokusy.
+ * v `leftOut` (QZ-081). Publikovaný kvíz, který studenti nespustí (R43), zkusí jen vlastník a správce
+ * (`startable: false`); jiný učitel dostane `422 QUIZ_NEEDS_REPAIR` jako při startu pokusu, i u vyhodnocení.
+ * Pro limit brány platí totéž co pro pokusy.
  * @summary Zkouška kvízu (nic se neukládá)
  */
 export const startQuizTrialBodyQuizIdMax = 64;
@@ -892,6 +894,9 @@ export const StartQuizTrialResponse = zod
       .describe('Limit v minutách, `0` bez limitu; hlídá ho jen prohlížeč.'),
     passPercent: zod.int().min(1).max(startQuizTrialResponsePassPercentMax),
     scored: zod.boolean().describe('Zda zkouška skončí vyhodnocením (ASM-091).'),
+    startable: zod
+      .boolean()
+      .describe('`false` = publikovaný kvíz teď studenti nespustí (R43); zkouší ho jen vlastník a správce (QZ-080).\n'),
     questions: zod
       .array(
         zod

@@ -2,7 +2,7 @@
 // scored. The student's player and result, over an attempt that is held in the page and nowhere else.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { ApiError, isApiError } from '@mish/api-client';
 import { startQuizTrial, type Attempt, type QuizTrial, type QuizTrialResult } from '@mish/api-client/assessment';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
@@ -15,7 +15,8 @@ import { AttemptView } from '../player/AttemptView';
 import { useProblemText } from '../player/problem';
 import type { AttemptSource } from '../player/source';
 import { ResultScreen } from '../result/ResultScreen';
-import { createTrial } from './trialSource';
+import { NotStartable } from './NotStartable';
+import { createTrial, type TrialEnd } from './trialSource';
 import styles from '../player/Player.module.css';
 
 type Phase =
@@ -24,8 +25,7 @@ type Phase =
   | { kind: 'empty'; trial: QuizTrial }
   | { kind: 'playing'; trial: QuizTrial; attempt: Attempt; source: AttemptSource }
   | { kind: 'result'; trial: QuizTrial; result: QuizTrialResult }
-  | { kind: 'changed' }
-  | { kind: 'unscored'; trial: QuizTrial };
+  | { kind: TrialEnd; trial: QuizTrial };
 
 export function TrialPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { quizId = '' } = useParams();
@@ -56,6 +56,7 @@ function Trial({
           mark: <TrialMark />,
           notice: (
             <>
+              {trial.startable ? null : <NotStartable />}
               {trial.scored ? null : <Unscored />}
               {trial.leftOut.length > 0 ? <LeftOut numbers={trial.leftOut} /> : null}
             </>
@@ -63,8 +64,7 @@ function Trial({
         };
         const { attempt, source } = createTrial(trial, said, {
           onScored: (result) => (scoredRef.current = result),
-          onChanged: () => setPhase({ kind: 'changed' }),
-          onUnscored: () => setPhase({ kind: 'unscored', trial }),
+          onEnded: (kind) => setPhase({ kind, trial }),
         });
         setPhase({ kind: 'playing', trial, attempt, source });
       },
@@ -77,9 +77,9 @@ function Trial({
     };
   }, [quizId]);
 
-  // The result takes the place of the button that was pressed: the keyboard goes to its first heading.
+  // What comes at the hand-in takes the place of the button that was pressed: the keyboard goes to its first heading.
   useEffect(() => {
-    if (phase.kind === 'result') document.getElementById('quiz-step')?.focus();
+    if (phase.kind !== 'playing') document.getElementById('quiz-step')?.focus();
   }, [phase]);
 
   const back = (
@@ -128,24 +128,37 @@ function Trial({
     case 'empty':
     case 'changed':
     case 'unscored':
+    case 'gone':
+    case 'broken': {
+      const said = {
+        empty: t('trial.empty'),
+        changed: t('trial.changed'),
+        unscored: t('trial.unscored'),
+        gone: t('trial.gone'),
+        // The words a real start answers with.
+        broken: problemText(new ApiError({ type: 'about:blank', title: '', status: 422, code: 'QUIZ_NEEDS_REPAIR' })),
+      };
       return (
         <Page title={phase.kind === 'changed' ? title : phase.trial.quizName}>
           <section className={styles.card} data-tone="warning">
             <TrialMark />
-            <p className={styles.text} role="status">
-              {phase.kind === 'empty'
-                ? t('trial.empty')
-                : phase.kind === 'changed'
-                  ? t('trial.changed')
-                  : t('trial.unscored')}
-            </p>
+            <h2 id="quiz-step" tabIndex={-1} className={styles.prompt}>
+              {said[phase.kind]}
+            </h2>
             <div className={styles.actionsRow}>
-              {back}
-              {phase.kind === 'empty' ? null : again}
+              {phase.kind === 'gone' ? (
+                <Link className={linkButtonClass('primary')} to="/quizzes">
+                  {t('common.toList')}
+                </Link>
+              ) : (
+                back
+              )}
+              {phase.kind === 'empty' || phase.kind === 'gone' ? null : again}
             </div>
           </section>
         </Page>
       );
+    }
     case 'playing':
       return (
         <AttemptView
@@ -170,6 +183,7 @@ function Trial({
           note={<TrialMark />}
           notes={
             <>
+              {trial.startable ? null : <NotStartable />}
               {trial.leftOut.length > 0 ? <LeftOut numbers={trial.leftOut} /> : null}
               {!result.studentsSeeAnswers ? <p className={styles.hint}>{t('trial.hiddenFromStudents')}</p> : null}
             </>

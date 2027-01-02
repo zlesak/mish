@@ -732,6 +732,8 @@ export function AttemptView({
         {saveText(t, saver.status(current.questionId))}
       </p>
     ) : null;
+  // A trial has nothing to say about saving: in the small bar and in the foot its mark takes that place.
+  const status = trial ? trial.mark : saveState;
   const disabled = sending || !!ending;
 
   return (
@@ -748,8 +750,8 @@ export function AttemptView({
                   total={total}
                   countdown={countdown}
                   lowWindow={lowWindow}
-                  mark={trial?.mark}
-                  saveState={smallBar && !lowWindow ? saveState : null}
+                  mark={smallBar || lowWindow ? null : trial?.mark}
+                  saveState={smallBar && !lowWindow ? status : null}
                 >
                   <StepNumbers questions={questions} step={step} isDone={counts} rowRef={numbersRef} onGo={goTo} />
                 </AttemptBar>
@@ -762,7 +764,7 @@ export function AttemptView({
                   total={total}
                   lowWindow={lowWindow}
                   countdown={countdown}
-                  saveState={saveState}
+                  saveState={status}
                   onGo={goTo}
                   sending={sending}
                   ended={!!ending}

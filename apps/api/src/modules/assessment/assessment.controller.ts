@@ -76,7 +76,7 @@ export class TrialsController {
     @Body(new ZodBody(trialStartSchema)) _body: { quizId: string },
     @CurrentPrincipal() principal: Principal,
   ) {
-    return startTrial(resource.entity as QuizForAttempt, cryptoRng, this.readsKey(principal, resource));
+    return unwrap(startTrial(resource.entity as QuizForAttempt, cryptoRng, this.readsKey(principal, resource)));
   }
 
   @Post('score')

@@ -1,7 +1,7 @@
 // A trial of a quiz (QZ-080…, ASM-090…): the quiz as a student gets it, scored, and nothing kept of it.
 import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import {
   AREA,
   correctAnswers,
@@ -269,6 +269,43 @@ describe('ASM-092: a quiz changed during the trial', () => {
   });
 });
 
+describe('QZ-080: a published quiz that students cannot start (QZ-043)', () => {
+  const broken = { issues: [{ pointer: '/questions/5', code: 'MODEL_NOT_PUBLISHED' }] };
+  const realStart = async (who: Who) =>
+    h
+      .http()
+      .post('/api/attempts')
+      .set(await who())
+      .send({ quizId: 'quiz-1' });
+
+  it('the owner and an admin try it all the same and are told', async () => {
+    h.quizzes.put('quiz-1', broken as never);
+    for (const who of [owner, admin]) {
+      const res = await start(who);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.startable).toBe(false);
+      expect((await score(res.body as Trial, [], who)).status).toBe(200);
+    }
+  });
+
+  it('another teacher is answered as by a real start', async () => {
+    const t = (await start(colleague)).body as Trial;
+    h.quizzes.put('quiz-1', broken as never);
+    const real = await realStart(colleague);
+    expect(real.body.code).toBe('QUIZ_NEEDS_REPAIR');
+    for (const res of [await start(colleague), await score(t, [], colleague)]) {
+      expect(res.status, JSON.stringify(res.body)).toBe(real.status);
+      expect(res.body.code).toBe('QUIZ_NEEDS_REPAIR');
+    }
+  });
+
+  it('a draft and a quiz in order say nothing about starting', async () => {
+    expect((await start()).body.startable).toBe(true);
+    h.quizzes.put('quiz-1', { ...broken, state: 'draft' } as never);
+    expect((await start()).body.startable).toBe(true);
+  });
+});
+
 describe('the largest trial', () => {
   /** 100 open questions, each answered with the longest text of two-byte letters. */
   const large = async (who: Who) => {
@@ -290,8 +327,17 @@ describe('the largest trial', () => {
     expect(res.body.items).toHaveLength(100);
   });
 
-  it('is refused to a student as any other score', async () => {
-    expect((await large(student)).status).toBe(403);
+  it('is not even parsed for a caller without a role of the operation', async () => {
+    const parse = vi.spyOn(JSON, 'parse');
+    const parsedLarge = () => parse.mock.calls.some(([text]) => typeof text === 'string' && text.length > 100 * 1024);
+    try {
+      expect((await large(student)).status).toBe(403);
+      expect(parsedLarge()).toBe(false);
+      await large(owner);
+      expect(parsedLarge()).toBe(true);
+    } finally {
+      parse.mockRestore();
+    }
   });
 });
 

@@ -122,7 +122,9 @@ paths:
         žádný pokus, výsledek, úlohu ani událost (ASM-090). Akce `quiz.try-own` (vlastník a správce jakýkoli svůj
         stav), `quiz.try-others` (jiný učitel jen publikovaný kvíz, který smí spustit; správce jakýkoli); student
         `403`. Otázky, které teď položit nejde (nedokončené, model nebo oblast chybí), vynechá a jejich čísla uvede
-        v `leftOut` (QZ-081). Pro limit brány platí totéž co pro pokusy.
+        v `leftOut` (QZ-081). Publikovaný kvíz, který studenti nespustí (R43), zkusí jen vlastník a správce
+        (`startable: false`); jiný učitel dostane `422 QUIZ_NEEDS_REPAIR` jako při startu pokusu, i u vyhodnocení.
+        Pro limit brány platí totéž co pro pokusy.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.try-own, quiz.try-others]
       requestBody:
@@ -146,6 +148,8 @@ paths:
           $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
   /attempts/trials/score:
     post:
       tags: [trials]
@@ -749,7 +753,7 @@ components:
       type: object
       description: Zkouška kvízu (ASM-090); nikde se neukládá.
       required:
-        [quizId, quizVersion, quizName, chapterId, chapterName, timeLimit, passPercent, scored, questions, leftOut]
+        [quizId, quizVersion, quizName, chapterId, chapterName, timeLimit, passPercent, scored, startable, questions, leftOut]
       properties:
         quizId:
           $ref: './common.yaml#/components/schemas/Id'
@@ -774,6 +778,10 @@ components:
         scored:
           type: boolean
           description: Zda zkouška skončí vyhodnocením (ASM-091).
+        startable:
+          type: boolean
+          description: |
+            `false` = publikovaný kvíz teď studenti nespustí (R43); zkouší ho jen vlastník a správce (QZ-080).
         questions:
           type: array
           maxItems: 100

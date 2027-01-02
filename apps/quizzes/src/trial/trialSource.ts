@@ -13,13 +13,21 @@ import {
 } from '@mish/api-client/assessment';
 import type { AttemptSource } from '../player/source';
 
+/** Why a trial ends at the hand-in without a score. */
+export type TrialEnd =
+  /** The quiz does not show its answers to this teacher (ASM-091). */
+  | 'unscored'
+  /** The quiz is not the one the trial was started from (ASM-092). */
+  | 'changed'
+  /** It was deleted meanwhile. */
+  | 'gone'
+  /** Students cannot start it any more, and neither can this teacher try it (QZ-080). */
+  | 'broken';
+
 export interface TrialEvents {
-  /** Handed in where the trial is not scored (ASM-091). */
-  onUnscored: () => void;
+  onEnded: (why: TrialEnd) => void;
   /** The score came. */
   onScored: (result: QuizTrialResult) => void;
-  /** The quiz is not the one the trial was started from (ASM-092). */
-  onChanged: () => void;
 }
 
 export function createTrial(
@@ -67,12 +75,11 @@ export function createTrial(
     submit: async ({ answers }) => {
       // The player takes a 409 for an attempt closed elsewhere and retries what may pass; this is neither, and the
       // page has already taken the player away.
-      const end = (code: 'NOT_PERMITTED' | 'VERSION_CONFLICT') =>
-        new ApiError({ type: 'about:blank', title: '', status: 410, code });
-      if (!trial.scored) {
-        events.onUnscored();
-        throw end('NOT_PERMITTED');
-      }
+      const end = (why: TrialEnd) => {
+        events.onEnded(why);
+        return new ApiError({ type: 'about:blank', title: '', status: 410, code: 'NOT_FOUND' });
+      };
+      if (!trial.scored) throw end('unscored');
       const final = new Map<string, unknown>([...saved.values()].map((a) => [a.questionId, a.answer]));
       for (const a of answers) final.set(a.questionId, a.answer);
       let result: QuizTrialResult;
@@ -91,17 +98,16 @@ export function createTrial(
           >[0]['answers'],
         });
       } catch (error) {
+        if (!isApiError(error)) throw error;
         // ASM-091: the quiz may have stopped showing its answers meanwhile; a new start says whether that is why.
-        if (isApiError(error) && error.status === 403) {
+        if (error.status === 403) {
           // eslint-disable-next-line mish/no-dropped-rejection -- the refusal of the score is shown instead
           const now = await startQuizTrial({ quizId: trial.quizId }).catch(() => undefined);
-          if (now?.scored !== false) throw error;
-          events.onUnscored();
-          throw end('NOT_PERMITTED');
+          throw now?.scored === false ? end('unscored') : error;
         }
-        if (!isApiError(error) || error.status !== 409) throw error;
-        events.onChanged();
-        throw end('VERSION_CONFLICT');
+        if (error.status === 404) throw end('gone');
+        if (error.status === 409) throw end('changed');
+        throw error.code === 'QUIZ_NEEDS_REPAIR' ? end('broken') : error;
       }
       events.onScored(result);
       return {
