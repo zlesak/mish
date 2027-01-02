@@ -8,7 +8,7 @@ import { book, BOOK_TITLE } from '../fixtures/moodle/archives';
 import { apiAs } from '../lib/api';
 import { chooseAllSignedIn, editorBox, openEditor, pickModel, rowLabel, typeSubchapters } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
-import { AREAS, uploadModel } from '../lib/models';
+import { AREAS, pickFiles, uploadModel } from '../lib/models';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
@@ -235,7 +235,7 @@ When('učitelka {string} importuje knihu z Moodle s nahraným modelem', async ({
     await select.getByRole('button', { name: t.editor.picker.confirm }).click();
     await expect(select).toBeHidden();
     // The archive is built here (fixtures/moodle): no Moodle export and no user content is in the repository.
-    await dialog.locator('input[type="file"]').setInputFiles(book());
+    await pickFiles(dialog.locator('input[type="file"]'), book());
     await dialog.getByRole('button', { name: t.import.start, exact: true }).click();
     const summary = page.getByRole('dialog', { name: t.import.done.titleWarnings });
     await expect(summary).toBeVisible({ timeout: 60_000 });
