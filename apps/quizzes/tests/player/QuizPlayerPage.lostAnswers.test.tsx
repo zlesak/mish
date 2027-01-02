@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { AnswerSave, AttemptSubmit } from '@mish/api-client/assessment';
-import { queueBackend } from '../../src/player/localQueue';
+import { memoryStore, queueBackend } from '../../src/player/localQueue';
 import { leftPages, Submission } from '../../src/player/submission';
 import { START_STATE } from '../../src/routes';
 import { fakeAuth, tokensFor } from '../auth';
@@ -160,6 +160,51 @@ describe('left inside the application with an answer that was not sent, and open
     fireEvent.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
     expect(await screen.findByText(named())).toBeTruthy();
     expect(leftPages.size).toBe(0);
+  });
+
+  describe.each([
+    ['without storage', () => null],
+    ['with storage', () => memoryStore()],
+  ])('%s: left before the reading that finds it closed has come', (_which, storage) => {
+    /** Leaves while the attempt is read, lets the reading end, and comes back. */
+    async function leftAgain(running: boolean) {
+      const store = storage();
+      vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+      let back = false;
+      const held: (() => void)[] = [];
+      const summary = { attemptId: 'a1', answeredCount: 0, questionCount: 6, ...timing(900) };
+      await left({
+        'GET /api/attempts': () =>
+          json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running: back && running ? summary : null }),
+        'GET /api/attempts/a1': () => new Promise((resolve) => held.push(() => resolve(closed()))),
+      });
+      if (store) {
+        // Only the record holds it: the browser was closed meanwhile.
+        await vi.waitFor(() => expect(store.records.size).toBe(1));
+        leftPages.get('a1')!.retire();
+        leftPages.clear();
+      }
+      back = true;
+      await act(async () => void (await goTo(PATH)));
+      if (running) fireEvent.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+      await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
+      await act(async () => void (await goTo('/quizzes/quiz9')));
+      back = false;
+      const release = async () => act(async () => held.splice(0).forEach((answer) => answer()));
+      await release();
+      await act(async () => void (await goTo(PATH)));
+      // Nothing to read when the earlier visit has used it up.
+      await vi.waitFor(() => expect(held.length).toBeGreaterThan(0)).catch(() => undefined);
+      await release();
+    }
+
+    it.each([
+      ['on the question whether to continue', true],
+      ['while the page loads', false],
+    ])('%s: the next visit names the answer', async (_when, running) => {
+      await leftAgain(running);
+      expect(await screen.findByText(named())).toBeTruthy();
+    });
   });
 
   it('another quiz asks nothing about it and says nothing', async () => {
