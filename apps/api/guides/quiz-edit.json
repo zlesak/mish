@@ -46,7 +46,7 @@
         "width": 1200,
         "height": 478,
         "alt": "Detail kvízu pro učitele s tlačítky Výsledky studentů, Upravit kvíz, Zrušit publikování a Smazat kvíz",
-        "caption": "Detail kvízu pro autora",
+        "caption": "Detail kvízu pro vlastníka",
         "withBorder": true
       }
     },

@@ -37,7 +37,7 @@
     "state": {
       "label": "State"
     },
-    "author": "Uploaded by",
+    "owner": "Owner",
     "usage": {
       "label": "Usage",
       "any": "All models",
@@ -56,7 +56,8 @@
       "search": "Searching “{text}”",
       "draft": "Drafts only",
       "published": "Published only",
-      "author": "Uploaded by: {name}",
+      "owner": "Owner: {name}",
+      "ownerUnnamed": "Owner: name not available",
       "used": "Used",
       "unused": "Unused",
       "from": "Updated from {date}",
@@ -72,7 +73,8 @@
     "error": "The models could not be loaded",
     "meta": {
       "textures": "Textures:",
-      "author": "Uploaded by:",
+      "owner": "Owner:",
+      "unknownOwner": "unknown user",
       "updated": "Updated:"
     },
     "empty": {
@@ -102,7 +104,8 @@
     "error": "The model could not be loaded",
     "breadcrumb": "Breadcrumbs",
     "summary": "{textures, plural, one {# texture} other {# textures}} · {areas, plural, one {# named area} other {# named areas}}",
-    "author": "uploaded by {name}",
+    "owner": "owner: {name}",
+    "creator": "created by {name}",
     "updated": "updated {date}",
     "processing": "The model is being processed",
     "processingText": "We are processing the model files (areas and textures). It can be published once processing ends.",
@@ -222,7 +225,8 @@
     "title": "Edit model",
     "titleOf": "Edit model {name}",
     "notOwner": {
-      "title": "{author} uploaded this model",
+      "title": "{owner} owns this model",
+      "unnamed": "Somebody else owns this model",
       "text": "Only its owner or an administrator can edit it."
     },
     "backToDetail": "Back to the model"

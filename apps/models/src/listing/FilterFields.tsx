@@ -7,7 +7,7 @@ import type { ModelFilters } from './filters';
 export interface FilterFieldsProps {
   values: ModelFilters;
   teacher: boolean;
-  authors: readonly FilterOption[];
+  owners: readonly FilterOption[];
   onChange: (patch: Partial<ModelFilters>) => void;
 }
 
@@ -24,13 +24,13 @@ function DayField(props: {
 }
 
 /**
- * Fields of the "Filtry" panel (board Filtry, #91, #253): every change applies at once; Stav and Autor take several
- * values. Teachers: Stav, Autor, Použití, Upraveno od–do; a student only Autor (compact). Its own chunk (React.lazy in
+ * Fields of the "Filtry" panel (board Filtry, #91, #253): every change applies at once; Stav and Vlastník take several
+ * values. Teachers: Stav, Vlastník, Použití, Upraveno od–do; a student only Vlastník (compact). Its own chunk (React.lazy in
  * ModelList): `date-field` is downloaded on the first open of the panel, never with the listing.
  */
-export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
+export default function FilterFields({ values, teacher, owners, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('models');
-  const authorTexts = useFilterComboTexts(t('filters.author'));
+  const ownerTexts = useFilterComboTexts(t('filters.owner'));
   const stateTexts = useFilterComboTexts(t('filters.state.label'));
   return (
     <>
@@ -46,10 +46,10 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
         />
       ) : null}
       <FilterComboBox
-        {...authorTexts}
-        values={values.author}
-        onChange={(author) => onChange({ author })}
-        options={authors}
+        {...ownerTexts}
+        values={values.owner}
+        onChange={(owner) => onChange({ owner })}
+        options={owners}
       />
       {teacher ? (
         <>

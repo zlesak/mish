@@ -56,7 +56,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -116,6 +117,12 @@ export const QuickChapterMyRight = {
  * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
  */
 export type QuickChapter = EntityBase & {
+  /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
    * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =

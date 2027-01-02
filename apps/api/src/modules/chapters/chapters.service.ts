@@ -437,10 +437,13 @@ export class ChaptersService {
         }
       }
       const changed = list.length !== was.length || kept !== null;
-      const after = await store.set(session, before, {
-        ownerId: body.ownerId,
-        ...(changed ? { collaborators: list } : {}),
-      });
+      const after = await store.set(
+        session,
+        before,
+        { ownerId: body.ownerId, ...(changed ? { collaborators: list } : {}) },
+        [],
+        true,
+      );
       // CRS-029, S1: the inherited grants from courses follow the new owner and collaborators (CRS-035), in this
       // transaction.
       await reconcileChapter(this.mongo.db(), after, session);

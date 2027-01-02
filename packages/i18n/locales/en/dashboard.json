@@ -48,6 +48,8 @@
     "chapter": "Chapter: {name}",
     "quiz": "Quiz: {name}",
     "updated": "Changed {when}",
+    "owner": "Owner: {name}",
+    "unknownOwner": "unknown user",
     "readChapter": "Read",
     "openQuiz": "Open"
   },

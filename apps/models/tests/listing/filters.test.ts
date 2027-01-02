@@ -27,10 +27,10 @@ describe('models listing filters (#91)', () => {
   });
 
   it('Moje = owner is me; Moje koncepty = my drafts (#57)', () => {
-    expect(listParams(values('scope=mine'), teacher)).toMatchObject({ ownerId: 'alice-sub' });
+    expect(listParams(values('scope=mine'), teacher)).toMatchObject({ ownerId: ['alice-sub'] });
     expect(listParams(values('scope=mine'), teacher).state).toBeUndefined();
     expect(listParams(values('scope=mine-drafts&state=published'), teacher)).toMatchObject({
-      ownerId: 'alice-sub',
+      ownerId: ['alice-sub'],
       state: 'draft',
     });
   });
@@ -40,21 +40,21 @@ describe('models listing filters (#91)', () => {
     expect(params).toEqual({ page: 0, size: 20, sortBy: 'name', sortDir: 'asc', searchText: 'femur' });
   });
 
-  it('Použití → inUse, Autor → creatorId, search trimmed, newest first', () => {
-    expect(listParams(values('usage=unused&author=dana-sub&q=%20femur%20&sort=updated'), teacher)).toEqual({
+  it('Použití → inUse, Vlastník → ownerId, search trimmed, newest first', () => {
+    expect(listParams(values('usage=unused&owner=dana-sub&q=%20femur%20&sort=updated'), teacher)).toEqual({
       page: 0,
       size: 20,
       sortBy: 'updated',
       sortDir: 'desc',
       searchText: 'femur',
-      creatorId: ['dana-sub'],
+      ownerId: ['dana-sub'],
       inUse: false,
     });
   });
 
-  it('SRC-021 (#253): several authors are a repeated creatorId; Stav with both ticks is no filter', () => {
-    expect(listParams(values('author=a&author=d&state=published'), teacher)).toMatchObject({
-      creatorId: ['a', 'd'],
+  it('SRC-021 (#253): several authors are a repeated ownerId; Stav with both ticks is no filter', () => {
+    expect(listParams(values('owner=a&owner=d&state=published'), teacher)).toMatchObject({
+      ownerId: ['a', 'd'],
       state: 'published',
     });
     expect(listParams(values('state=published&state=draft'), teacher)).not.toHaveProperty('state');

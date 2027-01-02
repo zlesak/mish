@@ -400,7 +400,7 @@ export class ModelsService {
     const result = await transact(this.mongo, async (session) => {
       const after = await this.models().findOneAndUpdate(
         { _id: doc._id, version },
-        { $set: { ownerId, updated: new Date(), ...lastSave(version + 1) }, $inc: { version: 1 } },
+        { $set: { ownerId, ...lastSave(version + 1) }, $inc: { version: 1 } },
         { session, returnDocument: 'after' },
       );
       if (after === null) {

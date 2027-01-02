@@ -67,7 +67,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -112,6 +113,12 @@ export const PublicationState = {
  * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
  */
 export type QuickChapter = EntityBase & {
+  /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
    * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
@@ -1241,6 +1248,7 @@ export type ListChaptersParams = {
   /**
    * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
    * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   * Podle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   sortBy?: ListChaptersSortBy;
   /** Směr řazení. */
@@ -1257,10 +1265,13 @@ export type ListChaptersParams = {
   searchText?: QueryText;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
-   * SRC-021, zlesak/mish#253).
+   * SRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   creatorId?: SubFilter;
-  /** Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). */
+  /**
+   * Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). Jen učitel a správce, student
+   * dostane `403 ROLE_REQUIRED`.
+   */
   creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
@@ -1282,10 +1293,10 @@ export type ListChaptersParams = {
    */
   state?: PublicationState;
   /**
-   * Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,
-   * @maxLength 255
+   * Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+   * opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
    */
-  ownerId?: string;
+  ownerId?: SubFilter;
   /**
    * Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
    * v dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem
@@ -1473,7 +1484,7 @@ export const getListChaptersUrl = (params?: ListChaptersParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ['creatorId', 'modelId'];
+    const explodeParameters = ['creatorId', 'ownerId', 'modelId'];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

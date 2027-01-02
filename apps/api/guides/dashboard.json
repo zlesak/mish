@@ -64,7 +64,7 @@
             "items": []
           },
           {
-            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
+            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy; správce u nich čte i jméno vlastníka). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
             "meta": {},
             "items": []
           }

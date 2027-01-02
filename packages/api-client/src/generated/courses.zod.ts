@@ -73,7 +73,7 @@ export const ListCoursesQueryParams = zod.object({
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listCoursesQuerySortByDefault)
     .describe(
-      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\nPodle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listCoursesQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
@@ -125,6 +125,8 @@ export const listCoursesResponseTwoElementsItemOneIdMax = 64;
 
 export const listCoursesResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const listCoursesResponseTwoElementsItemTwoOwnerNamesMax = 50;
+
 export const listCoursesResponseTwoElementsItemTwoChapterIdsItemMax = 64;
 
 export const listCoursesResponseTwoElementsItemTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -169,7 +171,9 @@ export const ListCoursesResponse = zod
             creatorName: zod
               .string()
               .nullish()
-              .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+              .describe(
+                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+              ),
             created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
             updated: zod.iso
               .datetime({ offset: true })
@@ -194,6 +198,13 @@ export const ListCoursesResponse = zod
                 .min(1)
                 .describe(
                   'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
+                ),
+              ownerNames: zod
+                .array(zod.string().nullable())
+                .max(listCoursesResponseTwoElementsItemTwoOwnerNamesMax)
+                .optional()
+                .describe(
+                  'Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.\nJen pro učitele a správce; studentovi pole chybí.\n',
                 ),
               state: zod
                 .enum(['draft', 'published'])
@@ -356,6 +367,8 @@ export const createCourseResponseOneIdMax = 64;
 
 export const createCourseResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const createCourseResponseTwoOwnerNamesMax = 50;
+
 export const createCourseResponseTwoChapterIdsItemMax = 64;
 
 export const createCourseResponseTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -388,7 +401,12 @@ export const CreateCourseResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -411,6 +429,13 @@ export const CreateCourseResponse = zod
         .min(1)
         .describe(
           'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
+        ),
+      ownerNames: zod
+        .array(zod.string().nullable())
+        .max(createCourseResponseTwoOwnerNamesMax)
+        .optional()
+        .describe(
+          'Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.\nJen pro učitele a správce; studentovi pole chybí.\n',
         ),
       state: zod
         .enum(['draft', 'published'])
@@ -521,6 +546,8 @@ export const getCourseResponseOneIdMax = 64;
 
 export const getCourseResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const getCourseResponseTwoOwnerNamesMax = 50;
+
 export const getCourseResponseTwoChapterIdsItemMax = 64;
 
 export const getCourseResponseTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -553,7 +580,12 @@ export const GetCourseResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -576,6 +608,13 @@ export const GetCourseResponse = zod
         .min(1)
         .describe(
           'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
+        ),
+      ownerNames: zod
+        .array(zod.string().nullable())
+        .max(getCourseResponseTwoOwnerNamesMax)
+        .optional()
+        .describe(
+          'Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.\nJen pro učitele a správce; studentovi pole chybí.\n',
         ),
       state: zod
         .enum(['draft', 'published'])
@@ -758,6 +797,8 @@ export const updateCourseResponseOneIdMax = 64;
 
 export const updateCourseResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
+export const updateCourseResponseTwoOwnerNamesMax = 50;
+
 export const updateCourseResponseTwoChapterIdsItemMax = 64;
 
 export const updateCourseResponseTwoChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -790,7 +831,12 @@ export const UpdateCourseResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -813,6 +859,13 @@ export const UpdateCourseResponse = zod
         .min(1)
         .describe(
           'Vlastníci kurzu (`sub` učitelů), podle nich se rozhoduje o oprávnění (D6, #113, obdoba\n`ownerId` u kapitoly); `creatorId` je historický autor. Kurz může mít více vlastníků.\n',
+        ),
+      ownerNames: zod
+        .array(zod.string().nullable())
+        .max(updateCourseResponseTwoOwnerNamesMax)
+        .optional()
+        .describe(
+          'Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.\nJen pro učitele a správce; studentovi pole chybí.\n',
         ),
       state: zod
         .enum(['draft', 'published'])
@@ -1701,7 +1754,9 @@ export const ListGroupsResponse = zod
             creatorName: zod
               .string()
               .nullish()
-              .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+              .describe(
+                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+              ),
             created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
             updated: zod.iso
               .datetime({ offset: true })
@@ -1866,7 +1921,12 @@ export const CreateGroupResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -2005,7 +2065,12 @@ export const GetGroupResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -2170,7 +2235,12 @@ export const UpdateGroupResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -2358,7 +2428,12 @@ export const ChangeGroupOwnerResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -2516,7 +2591,12 @@ export const AddGroupMembersResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })

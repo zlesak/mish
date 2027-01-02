@@ -18,7 +18,7 @@ export function listConditions(query: ListQuery): Filter<QuizDocument>[] {
   if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
   const creator = normalizeSearchText(query.creatorName ?? '');
   if (creator !== '') and.push({ creatorNameKey: { $regex: literalRegex(creator) } });
-  if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
+  if (query.ownerId !== undefined) and.push({ ownerId: { $in: query.ownerId } });
   if (query.state !== undefined) and.push({ state: query.state });
   if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
   // The same `modelIds` as the model's usage (R27): the models of the quiz's texture questions.

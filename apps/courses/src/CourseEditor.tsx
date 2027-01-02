@@ -861,11 +861,11 @@ function ChapterPicker({
   );
   const chosen = new Set(taken.map((c) => c.chapterId));
   const candidates = (found.data?.elements ?? []).filter((c) => c.id && !chosen.has(c.id));
-  // "Sdílí {vlastník}": the owner's name is the author's when she still owns it (the list carries no owner's name).
+  // "Sdílí {vlastník}"
   const sharedBy = (c: (typeof candidates)[number]) =>
     c.myRight === 'share' || c.myRight === 'edit'
-      ? c.creatorName && c.creatorId === c.ownerId
-        ? t('picker.sharedBy', { name: c.creatorName })
+      ? c.ownerName
+        ? t('picker.sharedBy', { name: c.ownerName })
         : t('picker.shared')
       : null;
   const describe = (c: (typeof candidates)[number]) =>

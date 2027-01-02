@@ -23,8 +23,8 @@ export const filterSchema = {
   scope: { kind: 'enum', values: scopes, defaultValue: 'all' },
   /** Stav: teachers only (a student sees published models only, D7); both ticked = no filter (#253). */
   state: { kind: 'values' },
-  /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
-  author: { kind: 'values' },
+  /** Vlastník: the current owners' `sub` (ownerId), several at once (#253, SRC-021); chosen, it says whose instead of "Moje". */
+  owner: { kind: 'values' },
   /** Použití: teachers only (model.read-usage). */
   usage: { kind: 'enum', values: ['', 'used', 'unused'], defaultValue: '' },
   from: { kind: 'day' },
@@ -37,14 +37,14 @@ export const filterSchema = {
 export type ModelFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
-export const panelKeys = ['state', 'author', 'usage', 'from', 'to'] as const;
+export const panelKeys = ['state', 'owner', 'usage', 'from', 'to'] as const;
 /** A student's panel (#253, compact): Autor only; Stav, Použití and Upraveno od–do are the teachers' concern. */
-export const studentPanelKeys = ['author'] as const;
+export const studentPanelKeys = ['owner'] as const;
 
 /**
  * The `listModels` query for the URL state. A student's request never carries the teacher-only filters (scope,
  * state, usage, dates): the server would ignore `inUse` for them anyway, and a draft filter would only show an empty
- * list. Several authors are a repeated parameter, an OR (SRC-021).
+ * list. Several owners are a repeated parameter, an OR (SRC-021).
  */
 export function listParams(
   values: ModelFilters,
@@ -57,12 +57,12 @@ export function listParams(
   // #409 (as chapters, #391): never more than the API accepts; the listing tells the user when the text was shortened.
   const search = shortenQuery(values.q, MAX_SEARCH_TEXT).text;
   if (search) params.searchText = search;
-  if (values.author.length > 0) params.creatorId = [...values.author];
+  if (values.owner.length > 0) params.ownerId = [...values.owner];
   if (viewer.isTeacher) {
     const range = toUtcDayRange(values.from, values.to, timeZone);
     if (range.from) params.updatedFrom = range.from;
     if (range.to) params.updatedTo = range.to;
-    if (values.scope !== 'all' && viewer.userId) params.ownerId = viewer.userId;
+    if (values.scope !== 'all' && viewer.userId && values.owner.length === 0) params.ownerId = [viewer.userId];
     const state = values.scope === 'mine-drafts' ? 'draft' : stateOf(values.state);
     if (state) params.state = state;
     if (values.usage) params.inUse = values.usage === 'used';

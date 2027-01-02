@@ -75,6 +75,8 @@
     },
     "chapters": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
     "own": "⟦Vláášťňíťěě⟧",
+    "owner": "⟦Vláášťňík:⟧",
+    "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
     "edit": "⟦ŮŮpřávííť⟧",
     "editLabel": "⟦ŮŮpřávííť kůřž {name}⟧",
     "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
@@ -92,6 +94,8 @@
     "backToList": "⟦Žpěěť ňá kůůřžý⟧",
     "edit": "⟦ŮŮpřávííť kůřž⟧",
     "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
+    "owner": "⟦Vláášťňík: {name}⟧",
+    "creator": "⟦Žáálóžííl(á): {name}⟧",
     "progress": "⟦Přěěčťěňóó {read} ž {total}⟧",
     "empty": {
       "title": "⟦Kůůřž žáťíím ňěmáá kápííťólýý⟧",

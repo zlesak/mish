@@ -58,11 +58,14 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     query: { placeholderData: keepPreviousData },
   });
   const total = query.data?.total ?? 0;
-  // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
-  const authors = useSeenAuthors(query.data, (model) => [model.creatorId, model.creatorName ?? model.creatorId]);
+  // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
+  const owners = useSeenAuthors(query.data, (model) => [
+    model.ownerId,
+    model.ownerName === null ? t('list.meta.unknownOwner') : model.ownerName,
+  ]);
   const scopeLabel = useScopeLabel();
 
-  const chips = useChips({ values, teacher, authors, scopeLabel, update, setScope });
+  const chips = useChips({ values, teacher, owners, scopeLabel, update, setScope });
 
   // Only filters this viewer can set count: a student's link with teacher-only parameters is just the listing.
   const filtered = filters.activeCount(teacher ? ['q', 'scope', ...panelKeys] : ['q', ...studentPanelKeys]) > 0;
@@ -107,7 +110,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               <FilterFields
                 values={values}
                 teacher={teacher}
-                authors={[...authors].map(([id, label]) => ({ id, label }))}
+                owners={[...owners].map(([id, label]) => ({ id, label }))}
                 onChange={(patch) => update(patch)}
               />
             </LazySection>
@@ -180,7 +183,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       >
         <EntityList busy={query.isFetching} data-tour="models-list">
           {query.data?.elements?.map((model) => (
-            <ModelRow key={model.id} model={model} basePath={basePath} teacher={teacher} />
+            <ModelRow
+              key={model.id}
+              model={model}
+              basePath={basePath}
+              teacher={teacher}
+              staff={teacher || viewer.isAdmin}
+            />
           ))}
         </EntityList>
       </ListingBody>
@@ -201,13 +210,13 @@ function useScopeLabel() {
 interface ChipSources {
   values: ModelFilters;
   teacher: boolean;
-  authors: ReadonlyMap<string, string>;
+  owners: ReadonlyMap<string, string>;
   scopeLabel: (scope: Scope) => string;
   update: (patch: Partial<ModelFilters>) => void;
   setScope: (scope: string) => void;
 }
 
-function useChips({ values, teacher, authors, scopeLabel, update, setScope }: ChipSources) {
+function useChips({ values, teacher, owners, scopeLabel, update, setScope }: ChipSources) {
   const { t } = useTranslation('models');
   const format = useFormat();
   const day = (value: string) => format.date(`${value}T12:00:00Z`);
@@ -220,7 +229,13 @@ function useChips({ values, teacher, authors, scopeLabel, update, setScope }: Ch
         id: 'state',
         label: (id) => (id === 'draft' ? t('filters.chip.draft') : t('filters.chip.published')),
       },
-      { id: 'author', label: (id) => t('filters.chip.author', { name: authors.get(id) ?? id }) },
+      {
+        id: 'owner',
+        label: (id) => {
+          const name = owners.get(id);
+          return name === undefined ? t('filters.chip.ownerUnnamed') : t('filters.chip.owner', { name });
+        },
+      },
       teacher &&
         values.usage && {
           id: 'usage',
@@ -234,12 +249,27 @@ function useChips({ values, teacher, authors, scopeLabel, update, setScope }: Ch
   );
 }
 
-function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: string; teacher: boolean }) {
+function ModelRow({
+  model,
+  basePath,
+  teacher,
+  staff,
+}: {
+  model: QuickModel;
+  basePath: string;
+  teacher: boolean;
+  staff: boolean;
+}) {
   const { t } = useTranslation('models');
   const format = useFormat();
   const textures = (model.mainTexture ? 1 : 0) + (model.otherTextures?.length ?? 0);
   const name = model.name ?? t('common.unnamed');
   const id = model.id ?? '';
+  // Left out (unlike null): the names could not be read, so none is shown.
+  const owner =
+    model.ownerName === undefined
+      ? null
+      : (model.ownerName ?? (staff && model.ownerId ? t('list.meta.unknownOwner') : null));
   return (
     <EntityRow
       picture={model.pictureId ? <ModelPicture modelId={id} pictureId={model.pictureId} /> : undefined}
@@ -255,7 +285,7 @@ function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: s
       ]}
       meta={[
         { label: t('list.meta.textures'), value: format.number(textures) },
-        model.creatorName ? { label: t('list.meta.author'), value: model.creatorName } : null,
+        owner ? { label: t('list.meta.owner'), value: owner } : null,
         model.updated ? { label: t('list.meta.updated'), value: format.date(model.updated) } : null,
       ]}
     />

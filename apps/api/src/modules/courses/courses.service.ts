@@ -405,6 +405,13 @@ export class CoursesService {
     // changed in between) is never written on them.
     if (input.version !== current.version) return err(await this.whyNot(current._id));
     const layoutChanged = ownersChanged || !sameOrder(chapterIds.value, current.chapterIds);
+    // A handover alone is not a change of the course: `updated` stays (the version moves).
+    const handover =
+      ownersChanged &&
+      fields.value.name === current.name &&
+      fields.value.description === current.description &&
+      (input.state ?? current.state) === current.state &&
+      sameOrder(chapterIds.value, current.chapterIds);
     const updated = await transact(this.mongo, async (session) => {
       await this.reserveOwners(session, added, current._id);
       const written = await this.collection.findOneAndUpdate(
@@ -415,7 +422,7 @@ export class CoursesService {
             state: input.state ?? current.state,
             ownerIds,
             chapterIds: chapterIds.value,
-            updated: new Date(),
+            ...(handover ? {} : { updated: new Date() }),
             ...lastSave(input.version + 1),
           },
           $inc: { version: 1, revision: layoutChanged ? 1 : 0 },
