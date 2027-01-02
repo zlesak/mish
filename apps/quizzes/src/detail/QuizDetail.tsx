@@ -161,7 +161,7 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
             <h2 id="quiz-about">{t('detail.about')}</h2>
             {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
             <Facts quiz={quiz} attempts={attempts} />
-            <DueNote quiz={quiz} />
+            <DueNote quiz={quiz} running={!!attempts.data?.running} />
             {/* Right after the description, so that a phone shows it without scrolling past the parameters.
                 quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
             {waiting ? (

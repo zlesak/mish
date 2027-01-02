@@ -282,6 +282,7 @@
     "before": "Due by {date}.",
     "beforeClosing": "Due by {date}. After that you cannot start a new attempt.",
     "after": "It was due by {date}. You can still take the quiz; the submission will be marked late.",
-    "afterClosing": "It was due by {date}. No new attempt can be started; one already started can be finished."
+    "afterClosing": "The quiz closed on {date}.",
+    "afterClosingRunning": "It was due by {date}. No new attempt can be started; one already started can be finished."
   }
 }

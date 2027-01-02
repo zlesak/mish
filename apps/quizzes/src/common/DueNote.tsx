@@ -9,9 +9,12 @@ export const closedByDate = (quiz: Pick<QuickQuiz, 'pastDue' | 'closeAfterDue'>)
 export function DueNote({
   quiz,
   className,
+  running = false,
 }: {
   quiz: Pick<QuickQuiz, 'dueAt' | 'pastDue' | 'closeAfterDue'>;
   className?: string | undefined;
+  /** The reader has an attempt in progress, which a closed quiz still lets them finish. */
+  running?: boolean;
 }) {
   const { t } = useTranslation('quizzes');
   const format = useFormat();
@@ -19,7 +22,9 @@ export function DueNote({
   const date = format.dateTime(quiz.dueAt);
   const text = quiz.pastDue
     ? quiz.closeAfterDue
-      ? t('due.afterClosing', { date })
+      ? running
+        ? t('due.afterClosingRunning', { date })
+        : t('due.afterClosing', { date })
       : t('due.after', { date })
     : quiz.closeAfterDue
       ? t('due.beforeClosing', { date })

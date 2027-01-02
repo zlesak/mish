@@ -431,6 +431,9 @@ describe('the date of a quiz (#1058, QZ-093)', () => {
     };
     render(remote(i18n, '/quizzes/q1'));
     expect(await screen.findByRole('link', { name: t('detail.start.resume') })).toBeTruthy();
+    // Only who has such an attempt reads that it can be finished.
+    expect(screen.getByText(note('afterClosingRunning'))).toBeTruthy();
+    expect(screen.queryByText(note('afterClosing'))).toBeNull();
     attempts = { quizId: 'q1', attemptsUsed: 1, maxAttempts: 3, running: null };
   });
 });

@@ -35,7 +35,8 @@
     "all": "⟦Žóóbřážííť všěčhňýý kvížýý ({count})⟧",
     "more": "⟦Měěží {count,plural,one{# ňěějňóvěějším kvíížěm} few{# ňěějňóvěějšímíí kvížýý} other{# ňěějňóvěějšímíí kvížýý}} ňěěmáťěě ňíč k výýplňěňíí. Ďálšíí kvížýý ňájďěěťě věě výpííšů.⟧",
     "due": "⟦ťěěřmíň {date}⟧",
-    "pastDue": "⟦ťěěřmíň ůůplýňůůl {date}⟧"
+    "pastDue": "⟦ťěěřmíň ůůplýňůůl {date}⟧",
+    "closes": "⟦žáávířáá šě {date}⟧"
   },
   "results": {
     "title": "⟦Póóšlěďňíí výšlěěďký⟧",

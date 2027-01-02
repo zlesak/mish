@@ -182,7 +182,9 @@
       "resume": "Continue the quiz",
       "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another.",
       "due": "due {date}",
-      "pastDue": "was due {date}"
+      "pastDue": "was due {date}",
+      "closes": "closes {date}",
+      "closed": "closed {date}"
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {

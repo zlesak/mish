@@ -135,7 +135,9 @@ function QuizItem({ quiz }: { quiz: QuickQuiz }) {
     quiz.dueAt
       ? quiz.pastDue
         ? t('todo.pastDue', { date: format.dateTime(quiz.dueAt) })
-        : t('todo.due', { date: format.dateTime(quiz.dueAt) })
+        : quiz.closeAfterDue
+          ? t('todo.closes', { date: format.dateTime(quiz.dueAt) })
+          : t('todo.due', { date: format.dateTime(quiz.dueAt) })
       : null,
   ]
     .filter(Boolean)

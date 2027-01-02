@@ -182,7 +182,9 @@
       "resume": "Pokračovat v kvízu",
       "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný.",
       "due": "termín {date}",
-      "pastDue": "termín uplynul {date}"
+      "pastDue": "termín uplynul {date}",
+      "closes": "zavírá se {date}",
+      "closed": "uzavřen {date}"
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {

@@ -14,6 +14,7 @@ import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useGetQuizResult } from '@mish/api-client/assessment';
 import { useGetQuizSummary } from '@mish/api-client/quizzes';
+import { closedByDate } from '../common/DueNote';
 import { useProblemText } from '../player/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
@@ -42,8 +43,8 @@ function useVisitAnswer<Q extends { data: unknown; error: unknown; isError: bool
 
 /**
  * "Zkusit znovu" (ASM-069): only a student at their own result, and only while the API says that a new attempt can be
- * started: the quiz is there for them and published, none is running and one is left (ASM-049). Both are asked again
- * whenever the result is opened; until both have answered, nothing is offered.
+ * started: the quiz is there for them and published, no date has closed it (QZ-093), none is running and one is left
+ * (ASM-049). Both are asked again whenever the result is opened; until both have answered, nothing is offered.
  */
 function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
   const options = { query: { enabled: ownByStudent, retry: false, refetchOnMount: 'always' as const } };
@@ -51,7 +52,9 @@ function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
   const mine = useVisitAnswer(quizId, useGetQuizAttemptState({ quizId }, options));
   if (!ownByStudent || !quiz || !mine) return false;
   const max = quiz.maxAttempts ?? null;
-  return quiz.state === 'published' && !mine.running && (max === null || mine.attemptsUsed < max);
+  return (
+    quiz.state === 'published' && !closedByDate(quiz) && !mine.running && (max === null || mine.attemptsUsed < max)
+  );
 }
 
 /** "Moje výsledky", from a page the remote gives no base path to (apps/shell/src/remotes.ts). */

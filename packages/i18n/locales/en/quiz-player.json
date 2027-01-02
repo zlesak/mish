@@ -176,6 +176,10 @@
     "question": {
       "hide": "Hide the question",
       "show": "Show the question"
+    },
+    "closedByDate": {
+      "title": "The quiz is closed",
+      "text": "It was due by {date}. No new attempt can be started."
     }
   },
   "result": {

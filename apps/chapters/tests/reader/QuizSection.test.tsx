@@ -175,6 +175,19 @@ describe('Ověřte si znalosti', () => {
     expect(screen.getByRole('link', { name: 'Pánev' }).closest('li')!.textContent).toContain(due('pastDue'));
   });
 
+  it('#1058: a date that closes the quiz is said to close it', async () => {
+    const dueAt = '2027-01-15T22:59:00.000Z';
+    quizzes = [
+      { ...quiz('q1', 'Kosti stehna'), dueAt, pastDue: false, closeAfterDue: true },
+      { ...quiz('q2', 'Pánev'), dueAt, pastDue: true, closeAfterDue: true },
+    ];
+    render(remote(i18n, '/chapters/c1'));
+    const said = (key: string) => t(`reader.quizzes.${key}`, { date: '' }).trim();
+    const row = async (name: string) => (await screen.findByRole('link', { name })).closest('li')!.textContent;
+    expect(await row('Kosti stehna')).toContain(` · ${said('closes')}`);
+    expect(await row('Pánev')).toContain(` · ${said('closed')}`);
+  });
+
   it('#719: more quizzes than the section holds: it says so and links to all of them', async () => {
     quizzes = Array.from({ length: 20 }, (_, i) => quiz(`q${i + 1}`, `Kvíz ${i + 1}`));
     quizzesTotal = 26;

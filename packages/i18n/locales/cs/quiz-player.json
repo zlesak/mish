@@ -176,6 +176,10 @@
     "question": {
       "hide": "Skrýt otázku",
       "show": "Zobrazit otázku"
+    },
+    "closedByDate": {
+      "title": "Kvíz je uzavřený",
+      "text": "Termín byl {date}. Nový pokus už nejde zahájit."
     }
   },
   "result": {

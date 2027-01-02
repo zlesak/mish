@@ -282,6 +282,7 @@
     "before": "⟦Výýplňťě ďóó {date}.⟧",
     "beforeClosing": "⟦Výýplňťě ďóó {date}. Póó ťěřmííňů ůůž ňóvýý pókůůš ňěžááhájííťě.⟧",
     "after": "⟦Ťěěřmíň býýl {date}. Kvííž můžěěťě výýplňíť íí ťěď, óóďěvžďááňí bůůďě óóžňáčěěňé „póó ťěřmííňů“.⟧",
-    "afterClosing": "⟦Ťěěřmíň býýl {date}. Ňóóvý póókůš ůůž ňějďěě žáháájíť, řóóžpřáčóóváňýý můžěěťě ďóókóňčííť.⟧"
+    "afterClosing": "⟦Kvííž šě ůůžávřěěl {date}.⟧",
+    "afterClosingRunning": "⟦Ťěěřmíň býýl {date}. Ňóóvý póókůš ůůž ňějďěě žáháájíť, řóóžpřáčóóváňýý můžěěťě ďóókóňčííť.⟧"
   }
 }

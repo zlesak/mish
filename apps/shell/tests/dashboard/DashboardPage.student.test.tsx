@@ -201,6 +201,15 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(within(todo).getByRole('listitem').textContent).toContain(t('todo.pastDue', { date: '' }).trim());
   });
 
+  it('#1058: a quiz to do whose date closes it says when it closes', async () => {
+    const dueAt = '2027-01-15T22:59:00.000Z';
+    answers.quizzes = () => json(page([quiz('q1', 'Kosti stehna', { dueAt, pastDue: false, closeAfterDue: true })]));
+    renderDashboard();
+    const todo = block('todo.title');
+    await within(todo).findByRole('link', { name: /Kosti stehna/ });
+    expect(within(todo).getByRole('listitem').textContent).toContain(t('todo.closes', { date: '' }).trim());
+  });
+
   it('"Kvízy k vyplnění": running attempts first with the remaining time, then published quizzes without a result (max 5)', async () => {
     answers.attempts = () => json([attempt('a1', 'q2', 'Svaly kyčle')]);
     answers.quizzes = () =>

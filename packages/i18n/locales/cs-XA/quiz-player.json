@@ -176,6 +176,10 @@
     "question": {
       "hide": "⟦Škřýýť óťáážků⟧",
       "show": "⟦Žóóbřážííť óťáážků⟧"
+    },
+    "closedByDate": {
+      "title": "⟦Kvííž jě ůůžávřěěňý⟧",
+      "text": "⟦Ťěěřmíň býýl {date}. Ňóóvý póókůš ůůž ňějďěě žáháájíť.⟧"
     }
   },
   "result": {
