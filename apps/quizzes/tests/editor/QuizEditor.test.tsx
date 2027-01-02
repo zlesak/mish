@@ -4255,6 +4255,8 @@ describe('QZ-094: "Vysvětlení v textu" of a question', () => {
     await openStored(storedQuiz([{ ...single, subchapterId: 's-old' }]));
     expect(await screen.findByText(t('place.gone'))).toBeTruthy();
     expect(screen.getByText(t('check.placeGone', { n: 1 }))).toBeTruthy();
+    // It stops nothing, so the summary of the check does not count it.
+    expect(screen.getByText(t('check.summary', { errors: 0, warnings: 0 }))).toBeTruthy();
     const select = await choice();
     expect(select.value).toBe('s-old');
     await user().selectOptions(select, '');

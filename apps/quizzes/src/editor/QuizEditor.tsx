@@ -227,7 +227,8 @@ function QuizEditorForm(props: FormProps) {
     if (placeGone(data.places, q.subchapterId))
       items.push({
         id: `place-gone-${q.uid}`,
-        severity: 'warning',
+        // Not 'warning': the summary counts those among what stops publishing.
+        severity: 'info',
         keep: true,
         text: t('check.placeGone', { n: i + 1 }),
         link: { label: t('check.goTo'), onPress: () => focus.showFinding(`/questions/${i}/subchapterId`) },
