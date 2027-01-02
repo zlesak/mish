@@ -258,6 +258,8 @@ describe('CH-078: the public sample chapter', () => {
     expect(Object.keys(res.body.models[0]).sort()).toEqual(
       ['fileId', 'id', 'mainTexture', 'name', 'orientation', 'origin', 'otherTextures'].sort(),
     );
+    expect(res.body.models[0].mainTexture).toEqual({ textureFileId: femur.texture });
+    expect(res.body.models[0].otherTextures[0].areas).toEqual([{ areaId: 'area-1', color: '#ff0000' }]);
     expect(res.body.models[0]).toMatchObject({
       id: femur.id,
       fileId: femur.viewer,
@@ -400,6 +402,16 @@ describe('CH-078: the public sample chapter', () => {
     await end(id);
     await expectNothingPublic(femur, pictureId);
     expect(await t.db.collection(PUBLIC_SAMPLE_COLLECTION).countDocuments()).toBe(0);
+  });
+
+  it('a marked chapter that is not published shows nothing, whatever the mark says', async () => {
+    const pictureId = await image('png-bytes');
+    const id = await published(femur.id, [paragraph, picture(pictureId)]);
+    await mark(id);
+    // Straight in the store: no operation that would also remove the mark.
+    await t.db.collection(CHAPTERS_COLLECTION).updateOne({ _id: id as never }, { $set: { state: 'draft' } });
+    await expectNothingPublic(femur, pictureId);
+    expect(await t.db.collection(PUBLIC_SAMPLE_COLLECTION).countDocuments()).toBe(1);
   });
 
   it('a model or a picture that leaves the chapter, and a model that is not published, are public no more', async () => {

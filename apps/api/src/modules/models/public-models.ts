@@ -19,25 +19,25 @@ export interface PublicModel {
   readonly name: string;
   /** The one model file the viewer loads (the converted GLB, else the original). */
   readonly fileId: string;
-  readonly mainTexture: PublicTexture | null;
+  readonly mainTexture: { readonly textureFileId: string } | null;
   readonly otherTextures: readonly PublicTexture[];
   readonly orientation: ModelOrientation | null;
   readonly origin: ModelOrigin | null;
 }
 
+/** What the viewer and the text's area links read of a texture with areas. */
 export interface PublicTexture {
   readonly id: string;
   readonly name: string | null;
   readonly textureFileId: string;
   readonly csvContent: string | null;
-  readonly areas: readonly { areaId: string; color: string; name: string }[];
+  readonly areas: readonly { areaId: string; color: string }[];
 }
 
 export interface PublicFile {
   readonly stream: Readable;
   readonly bytes: number;
   readonly contentType: string;
-  readonly sha256: string | undefined;
 }
 
 /**
@@ -56,7 +56,7 @@ const texture = (t: StoredTexture): PublicTexture => ({
   name: t.name,
   textureFileId: t.textureFileId,
   csvContent: t.csvContent ?? null,
-  areas: (t.areas ?? []).map((a) => ({ areaId: a.areaId, color: a.color, name: a.name })),
+  areas: (t.areas ?? []).map((a) => ({ areaId: a.areaId, color: a.color })),
 });
 
 /** A whitelist copy: never a spread of the document. */
@@ -67,7 +67,7 @@ function publicModel(doc: ModelDocument): PublicModel | null {
     id: doc._id.toHexString(),
     name: doc.name,
     fileId: doc.viewerFileId ?? doc.files.id,
-    mainTexture: doc.mainTexture === null ? null : texture(doc.mainTexture),
+    mainTexture: doc.mainTexture === null ? null : { textureFileId: doc.mainTexture.textureFileId },
     otherTextures: doc.otherTextures.map(texture),
     orientation: doc.orientation ?? null,
     origin: origin === null ? null : { author: origin.author, source: origin.source, license: origin.license },
@@ -103,13 +103,11 @@ export class PublicModelsImpl extends PublicModels {
     const upload = await this.mongo
       .db()
       .collection(UPLOADS_COLLECTION)
-      .findOne<{ fileType?: string; sha256?: string }>({ _id: info._id });
-    const meta = (info.metadata ?? {}) as { sha256?: string };
+      .findOne<{ fileType?: string }>({ _id: info._id });
     return {
       stream: openDownload(this.mongo.db(), info._id as ObjectId),
       bytes: info.length,
       contentType: CONTENT_TYPES[upload?.fileType ?? ''] ?? 'application/octet-stream',
-      sha256: meta.sha256 ?? upload?.sha256,
     };
   }
 }

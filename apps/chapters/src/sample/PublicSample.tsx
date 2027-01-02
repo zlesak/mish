@@ -2,7 +2,16 @@
 // public reads are asked: no progress, no quizzes, nothing recorded about learning, nothing stored in the browser.
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { useGetPublicSample, useGetPublicSampleStatus, type PublicSample } from '@mish/api-client/chapters';
+import { useQuery } from '@tanstack/react-query';
+import { toApiError } from '@mish/api-client';
+import {
+  getGetPublicSampleQueryKey,
+  getGetPublicSampleStatusQueryKey,
+  getGetPublicSampleStatusUrl,
+  getGetPublicSampleUrl,
+  type PublicSample,
+  type PublicSampleStatus,
+} from '@mish/api-client/chapters';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef } from '@mish/content';
 import type { ImageByIdProps } from '@mish/content/react';
@@ -39,6 +48,16 @@ const renderImage = ({ imageId, className, width, height, alt }: ImageByIdProps)
   />
 );
 
+/**
+ * A plain request without a token, whoever reads: the generated hooks go through the session, which waits for a sign-in
+ * when it has ended.
+ */
+async function read<T>(url: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal, headers: { Accept: 'application/json, application/problem+json' } });
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as T;
+}
+
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
 export default function PublicSamplePage(props: RemoteAppProps) {
@@ -46,8 +65,18 @@ export default function PublicSamplePage(props: RemoteAppProps) {
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
   // Asked first: without a sample this page is the 404 page, and no request ends as an error.
-  const status = useGetPublicSampleStatus({ query: { retry: false, staleTime: 0 } });
-  const sample = useGetPublicSample({ query: { enabled: status.data?.available === true, retry: false } });
+  const status = useQuery({
+    queryKey: getGetPublicSampleStatusQueryKey(),
+    queryFn: ({ signal }) => read<PublicSampleStatus>(getGetPublicSampleStatusUrl(), signal),
+    retry: false,
+    staleTime: 0,
+  });
+  const sample = useQuery({
+    queryKey: getGetPublicSampleQueryKey(),
+    queryFn: ({ signal }) => read<PublicSample>(getGetPublicSampleUrl(), signal),
+    enabled: status.data?.available === true,
+    retry: false,
+  });
   const failed = status.error ?? sample.error;
 
   // Taken back between the two requests: as if there had never been one.

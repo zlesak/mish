@@ -54,6 +54,10 @@ const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
 // "Zrušit publikování" loads when it is asked for: a new chapter never needs it.
+// CH-078: says that the chapter is the public sample (the reader's chunk of the mark).
+const PublicSampleNote = lazyRetry(() =>
+  import('../reader/PublicSampleControl').then((m) => ({ default: m.PublicSampleNote })),
+);
 const UnpublishChapterDialog = lazyRetry(() => import('./UnpublishChapterDialog'));
 const MODELS_ANCHOR = 'modely-podkapitol';
 
@@ -638,6 +642,11 @@ function ChapterEditorForm(props: FormProps) {
     >
       <div className={styles.editor}>
         <DeleteFailure failure={save.failure} />
+        {published && chapter?.id ? (
+          <LazySection name={t('publicSample.part')}>
+            <PublicSampleNote chapterId={chapter.id} />
+          </LazySection>
+        ) : null}
         {reloadFailed ? (
           <div ref={reloadFailedRef} tabIndex={-1}>
             <Notification

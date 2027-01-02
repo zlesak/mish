@@ -353,7 +353,9 @@ zápisu, a klient proto výsledek zápisu ověřuje čtením. `/api/health/ready
 - `/api/health` je jediná veřejná sonda; `/api/health/*` (ready, live) vrací zvenku 404 bez ohledu na
   velikost písmen (`location ~*`); app navíc směruje s rozlišením velikosti (`/api/Health/ready` → 404).
 - `/api/public-sample/**` (veřejná ukázková kapitola, CH-078) je bez přihlášení: limit `zone=sample`, 30 r/s s burstem
-  300 na adresu; odpovědi mají `Cache-Control: no-store`, takže před bránu se pro ně nedává žádná mezipaměť.
+  600 na adresu, a nejvýš 400 souběžných požadavků z adresy (`limit_conn`); `status`, na který se ptá úvodní stránka,
+  má vlastní `zone=sample-status` (30 r/s, burst 300). Platí k tomu i obecný limit `/api/`. Odpovědi mají
+  `Cache-Control: no-store`, takže před bránu se pro ně nedává žádná mezipaměť.
 - `POST /api/rum` (W12) má vlastní limit `zone=rum`: 20 r/s s burstem 100 na adresu (třída za jednou NAT adresou;
   objem hlídá strop událostí v app). Platí i pro `/api/rum/` a jinou velikost písmen; app směruje s rozlišením
   velikosti i koncového lomítka (`/api/ping/` → 404). Do přístupového logu se zapisují jen nepřijaté dávky, bez

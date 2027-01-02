@@ -1505,7 +1505,11 @@ components:
           $ref: './common.yaml#/components/schemas/Id'
         mainTexture:
           oneOf:
-            - $ref: '#/components/schemas/PublicTexture'
+            - type: object
+              required: [textureFileId]
+              properties:
+                textureFileId:
+                  $ref: './common.yaml#/components/schemas/Id'
             - type: 'null'
         otherTextures:
           type: array
@@ -1538,12 +1542,19 @@ components:
         areas:
           type: array
           items:
-            type: object
-            required: [areaId, color, name]
-            properties:
-              areaId: { type: string }
-              color: { type: string }
-              name: { type: string }
+            $ref: '#/components/schemas/PublicTextureArea'
+
+    PublicTextureArea:
+      type: object
+      description: Oblast, na kterou může mířit odkaz v textu; barva ji zvýrazní na modelu.
+      required: [areaId, color]
+      properties:
+        areaId:
+          # Stabilní id oblasti modelu (jako `TextureArea.areaId` v model.yaml), viditelné stejně jako CSV; není to klíč
+          # odpovědi a ukázka žádný kvíz nemá. Výjimka ze jmenné sítě, answerKeyAllowList.js.
+          type: string
+          x-mish-answer-key: false
+        color: { type: string }
 
     PublicSampleMark:
       type: object

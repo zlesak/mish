@@ -2366,8 +2366,6 @@ export const GetPublicSampleResponse = zod
           ),
         mainTexture: zod.union([
           zod.object({
-            id: zod.string(),
-            name: zod.string().nullable(),
             textureFileId: zod
               .string()
               .min(1)
@@ -2376,14 +2374,6 @@ export const GetPublicSampleResponse = zod
               .describe(
                 'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
               ),
-            csvContent: zod.string().nullable(),
-            areas: zod.array(
-              zod.object({
-                areaId: zod.string(),
-                color: zod.string(),
-                name: zod.string(),
-              }),
-            ),
           }),
           zod.null(),
         ]),
@@ -2401,11 +2391,12 @@ export const GetPublicSampleResponse = zod
               ),
             csvContent: zod.string().nullable(),
             areas: zod.array(
-              zod.object({
-                areaId: zod.string(),
-                color: zod.string(),
-                name: zod.string(),
-              }),
+              zod
+                .object({
+                  areaId: zod.string(),
+                  color: zod.string(),
+                })
+                .describe('Oblast, na kterou může mířit odkaz v textu; barva ji zvýrazní na modelu.'),
             ),
           }),
         ),

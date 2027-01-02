@@ -80,6 +80,8 @@ export interface Row {
   readonly probe: Probe;
   /** Values of path parameters other than the object's own id (the first path parameter). */
   readonly pathParams?: (object: TestObject) => Record<string, string>;
+  /** Values of path parameters of a row that loads nothing (kind null). */
+  readonly fixedPathParams?: Readonly<Record<string, string>>;
   /** Query parameters; `object` is the row's object (null for kind null). */
   readonly query?: (object: TestObject | null, fixture: SweepFixture) => Record<string, string>;
   /** The object goes into the query, not the path (getQuizResultsOverview). */
@@ -305,13 +307,13 @@ export const ROWS: Readonly<Record<string, Row>> = {
   downloadPublicSampleImage: {
     kind: null,
     probe: 'read',
-    pathParams: () => ({ imageId: NONEXISTENT_CHILD }),
+    fixedPathParams: { imageId: NONEXISTENT_CHILD },
     adjust: NO_SAMPLE,
   },
   downloadPublicSampleModelFile: {
     kind: null,
     probe: 'read',
-    pathParams: () => ({ modelId: NONEXISTENT_CHILD, fileId: NONEXISTENT_CHILD }),
+    fixedPathParams: { modelId: NONEXISTENT_CHILD, fileId: NONEXISTENT_CHILD },
     adjust: NO_SAMPLE,
   },
   // model.yaml

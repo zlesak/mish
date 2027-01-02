@@ -341,7 +341,8 @@ hodnoty jsou první odhad; **kalibrace k6 (M3-11, 30. 11. 2026) je potvrdila**, 
 | `submit` | `POST /api/attempts` (spuštění pokusu) a `POST /api/attempts/{id}/submit` (odevzdání) | 20/s, burst 300 |
 | `attempt-write` | `PUT /api/attempts/{id}/answers/{questionId}` (průběžné uložení odpovědi, R48) – klíčem je **podpis tokenu bez posledního znaku** (z hlavičky `Authorization`, „Bearer“ v libovolné velikosti písmen jako v app; poslední znak podpisu má volné bity a jde zapsat čtyřmi platnými způsoby), ne adresa, takže třída za jednou NAT adresou se nesčítá; token jen ve sdílené paměti zóny, do logu se nepíše; bez tokenu ve tvaru JWT se nepočítá (app vrátí 401) | 5/s, burst 20 na token; app navíc strop 2000 uložení na pokus (R52, `422 ANSWER_INVALID` / `ATTEMPT_WRITE_LIMIT`) |
 | `rum` | `POST /api/rum` | 20/s, burst 100 |
-| `sample` | `/api/public-sample/**` (veřejná ukázková kapitola, bez přihlášení, CH-078) | 30/s, burst 300 |
+| `sample` | `/api/public-sample/**` kromě `status` (veřejná ukázková kapitola, bez přihlášení, CH-078); k tomu `limit_conn` nejvýš 400 souběžných požadavků z adresy | 30/s, burst 600 |
+| `sample-status` | `GET /api/public-sample/status` (ptá se každá úvodní stránka) | 30/s, burst 300 |
 | `learning` | `POST /api/learning-events` | 20/s, burst 40 |
 | `impact` | `POST /api/models/{id}/impact` | 10/min na token, burst 5 |
 

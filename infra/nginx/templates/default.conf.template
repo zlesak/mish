@@ -56,10 +56,14 @@ limit_req_zone $binary_remote_addr zone=login:10m rate=30r/s;
 # volume (W12). 1 r/s per address would have blinded RUM exactly under classroom load (DEVCR-V4).
 limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 
-# The public sample chapter (GET /api/public-sample/**, CH-078): read without an account, so by address only. A visit
-# is about a dozen requests (status, chapter, pictures, model files); 30 r/s with a burst of 300 leaves a class behind
-# one NAT address room to open it at once and stops one address from pulling the files in a loop.
+# The public sample chapter (GET /api/public-sample/**, CH-078): read without an account, so by address only. One
+# visit asks for the chapter and then each picture and model file, about a dozen requests for a chapter with one model.
+# 30 r/s with a burst of 600, and at most 400 requests served at once per address (HTTP/2 counts each request), so that
+# about 30 people behind one NAT address can open it together. The status (asked by every landing page) has a zone of
+# its own and spends nothing of the sample's.
 limit_req_zone $binary_remote_addr zone=sample:10m rate=30r/s;
+limit_req_zone $binary_remote_addr zone=sample-status:10m rate=30r/s;
+limit_conn_zone $binary_remote_addr zone=sample-conn:10m;
 
 # Learning events from the browser (POST /api/learning-events, AN-7, ADR 0008 R79): one batch per student every 30 s
 # at most, plus one when a page is hidden. A class of 300 behind one university NAT address sends ~10 batches a second
@@ -330,11 +334,22 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
-    # The public sample (CH-078), without a token: its own zone per address on top of the API floor. The app answers
+    # The public sample (CH-078), without a token: its own limits per address on top of the API floor. The app answers
     # no-store, so nothing here or in a browser keeps what an administrator takes back.
-    location ~* ^/api/public-sample(/|$) {
+    location ~* ^/api/public-sample/status/?$ {
         limit_req zone=api burst=500 nodelay;
-        limit_req zone=sample burst=300 nodelay;
+        limit_req zone=sample-status burst=300 nodelay;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
+    location ~* ^/api/public-sample(/|$) {
+        limit_req zone=api burst=600 nodelay;
+        limit_req zone=sample burst=600 nodelay;
+        limit_conn sample-conn 400;
+        limit_conn_status 429;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;

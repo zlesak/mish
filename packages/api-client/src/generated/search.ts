@@ -837,11 +837,13 @@ export interface MainArea {
   areaId: string;
 }
 
-export type PublicTextureAreasItem = {
+/**
+ * Oblast, na kterou může mířit odkaz v textu; barva ji zvýrazní na modelu.
+ */
+export interface PublicTextureArea {
   areaId: string;
   color: string;
-  name: string;
-};
+}
 
 export interface PublicTexture {
   id: string;
@@ -850,7 +852,7 @@ export interface PublicTexture {
   textureFileId: Id;
   /** @nullable */
   csvContent: string | null;
-  areas: PublicTextureAreasItem[];
+  areas: PublicTextureArea[];
 }
 
 export type PublicModelOrientationFront =
@@ -875,6 +877,10 @@ export const PublicModelOrientationUp = {
   '+z': '+z',
   '-z': '-z',
 } as const;
+
+export type PublicModelMainTexture = {
+  textureFileId: Id;
+} | null;
 
 /**
  * Anatomická orientace (`ModelOrientation`, MOD-034).
@@ -902,7 +908,7 @@ export interface PublicModel {
   id: Id;
   name: string;
   fileId: Id;
-  mainTexture: PublicTexture | null;
+  mainTexture: PublicModelMainTexture;
   otherTextures: PublicTexture[];
   /**
    * Anatomická orientace (`ModelOrientation`, MOD-034).

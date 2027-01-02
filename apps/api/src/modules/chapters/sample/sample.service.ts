@@ -42,7 +42,6 @@ export interface PublicImage {
   readonly stream: Readable;
   readonly bytes: number;
   readonly contentType: string;
-  readonly sha256: string;
 }
 
 /**
@@ -97,7 +96,6 @@ export class PublicSampleService {
       stream: this.images.openDownload(image._id),
       bytes: image.bytes,
       contentType: image.contentType,
-      sha256: image.sha256,
     };
   }
 

@@ -22,6 +22,21 @@ interface PictureBlock {
   data?: { alt?: string; credit?: { author?: string; license?: string } };
 }
 
+const SampleNotice = () => {
+  const { t } = useTranslation('chapters');
+  return (
+    <Notification tone="info" title={t('publicSample.is.title')} live="off">
+      {t('publicSample.is.text')}
+    </Notification>
+  );
+};
+
+/** In the editor of the sample chapter and in its publish dialog: a stored change is public at once. */
+export function PublicSampleNote({ chapterId }: { chapterId: string }) {
+  const mark = useGetChapterPublicSample(chapterId, { query: { retry: false } });
+  return mark.data?.sample === true ? <SampleNotice /> : null;
+}
+
 export default function PublicSampleControl({ chapter, isAdmin }: { chapter: Chapter; isAdmin: boolean }) {
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
@@ -73,11 +88,7 @@ export default function PublicSampleControl({ chapter, isAdmin }: { chapter: Cha
 
   return (
     <>
-      {sample ? (
-        <Notification tone="info" title={t('publicSample.is.title')} live="off">
-          {t('publicSample.is.text')}
-        </Notification>
-      ) : null}
+      {sample ? <SampleNotice /> : null}
       {isAdmin ? (
         <div>
           <Button variant="quiet" onPress={() => setOpen(sample ? 'remove' : 'set')}>
