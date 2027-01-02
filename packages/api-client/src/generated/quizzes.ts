@@ -53,6 +53,12 @@ export const QuestionType = {
 export type ItemId = string;
 
 /**
+ * Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).
+ * @pattern ^[A-Za-z0-9_-]{0,64}$
+ */
+export type ChosenId = string;
+
+/**
  * Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.
  * @pattern ^[A-Za-z0-9_-]{1,64}$
  */
@@ -64,8 +70,7 @@ export type QuestionId = string;
 export interface QuizItem {
   itemId: ItemId;
   /**
-   * Text položky, prostý text (R42).
-   * @minLength 1
+   * Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).
    * @maxLength 500
    */
   text: string;
@@ -219,8 +224,7 @@ export interface QuestionBase {
   questionId?: QuestionId;
   type: QuestionType;
   /**
-   * Znění otázky, prostý text (QZ-008, R42).
-   * @minLength 1
+   * Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).
    * @maxLength 2000
    */
   questionText: string;
@@ -237,10 +241,7 @@ export interface QuestionBase {
  */
 export type SingleChoiceQuestion = QuestionBase & {
   type: 'SINGLE_CHOICE';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   options: QuizItem[];
 };
 
@@ -249,10 +250,7 @@ export type SingleChoiceQuestion = QuestionBase & {
  */
 export type MultipleChoiceQuestion = QuestionBase & {
   type: 'MULTIPLE_CHOICE';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   options: QuizItem[];
 };
 
@@ -274,15 +272,9 @@ export type OpenTextQuestion = QuestionBase & {
  */
 export type MatchingQuestion = QuestionBase & {
   type: 'MATCHING';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   leftItems: QuizItem[];
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   rightItems: QuizItem[];
 };
 
@@ -292,10 +284,7 @@ export type MatchingQuestion = QuestionBase & {
  */
 export type OrderingQuestion = QuestionBase & {
   type: 'ORDERING';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   items: QuizItem[];
 };
 
@@ -306,8 +295,8 @@ export type OrderingQuestion = QuestionBase & {
  */
 export type TextureClickQuestion = QuestionBase & {
   type: 'TEXTURE_CLICK';
-  modelId: Id;
-  textureId: Id;
+  modelId: ChosenId;
+  textureId: ChosenId;
 };
 
 /**
@@ -351,7 +340,7 @@ export interface ProblemFieldError {
  * Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž
  * model není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),
  * s `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz
- * jde publikovat i spustit.
+ * model a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).
  * @maxItems 200
  */
 export type QuizIssues = readonly ProblemFieldError[];
@@ -377,7 +366,11 @@ export const SingleChoiceQuestionWithKeyType = {
  */
 export interface SingleChoiceAnswerKey {
   type: 'SINGLE_CHOICE';
-  correctItemId: ItemId;
+  /**
+   * `itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).
+   * @pattern ^[A-Za-z0-9_-]{0,64}$
+   */
+  correctItemId: string;
 }
 
 export type SingleChoiceQuestionWithKey = SingleChoiceQuestion & {
@@ -397,10 +390,7 @@ export const MultipleChoiceQuestionWithKeyType = {
  */
 export interface MultipleChoiceAnswerKey {
   type: 'MULTIPLE_CHOICE';
-  /**
-   * @minItems 1
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   correctItemIds: ItemId[];
 }
 
@@ -426,7 +416,6 @@ export interface OpenTextAnswerKey {
    * i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,
    * U+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení
    * nepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.
-   * @minItems 1
    * @maxItems 20
    * @items.minLength 1
    * @items.maxLength 200
@@ -479,10 +468,7 @@ export const OrderingQuestionWithKeyType = {
  */
 export interface OrderingAnswerKey {
   type: 'ORDERING';
-  /**
-   * @minItems 2
-   * @maxItems 20
-   */
+  /** @maxItems 20 */
   correctOrder: ItemId[];
 }
 
@@ -505,7 +491,11 @@ export const TextureClickQuestionWithKeyType = {
  */
 export interface TextureClickAnswerKey {
   type: 'TEXTURE_CLICK';
-  areaId: Id;
+  /**
+   * Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného
+   * písmene ze snímku pokusu (ASM-068).
+   */
+  areaId: ChosenId;
 }
 
 export type TextureClickQuestionWithKey = TextureClickQuestion & {
@@ -558,6 +548,11 @@ export type QuickQuizPage = PageInfo & {
 /**
  * Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`
  * s `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).
+ *
+ * Koncept smí být rozepsaný (QZ-070): prázdný popis, žádná nebo nedokončená otázka (prázdné znění nebo text
+ * položky, méně než dvě položky, žádná správná odpověď, nevybraný model, textura nebo oblast). Název, tvar
+ * a limity platí vždy. `publishQuiz` a uložení publikovaného kvízu nedokončené odmítnou
+ * `422 VALIDATION_FAILED`.
  */
 export interface QuizInput {
   /**
@@ -567,8 +562,7 @@ export interface QuizInput {
    */
   name: string;
   /**
-   * Popis kvízu, povinný (QZ-003, R42).
-   * @minLength 1
+   * Popis kvízu (QZ-003, R42); prázdný jen v konceptu (QZ-070).
    * @maxLength 2000
    */
   description: string;
@@ -599,10 +593,7 @@ export interface QuizInput {
    * @maximum 100
    */
   passPercent?: number;
-  /**
-   * @minItems 1
-   * @maxItems 100
-   */
+  /** @maxItems 100 */
   questions: QuestionWithKey[];
 }
 
@@ -1443,7 +1434,7 @@ export const getCreateQuizUrl = () => {
  * Vyžaduje roli `teacher` (AUTH-012). Nový kvíz je koncept (`draft`); publikuje se `publishQuiz`.
  * Server tělo normalizuje a ověří (`@mish/quiz-core`: QZ pravidla a limity R42, QZ-035). Chyba u otázky
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
- * (QZ-011). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
+ * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
  * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
@@ -1492,7 +1483,7 @@ export type CreateQuizMutationVariables = { data: QuizInput };
  * Vyžaduje roli `teacher` (AUTH-012). Nový kvíz je koncept (`draft`); publikuje se `publishQuiz`.
  * Server tělo normalizuje a ověří (`@mish/quiz-core`: QZ pravidla a limity R42, QZ-035). Chyba u otázky
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
- * (QZ-011). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
+ * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
  * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
@@ -1657,7 +1648,7 @@ export const getUpdateQuizUrl = (quizId: string) => {
 
 /**
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
- * (#80), validace jako u `createQuiz`. Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
+ * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
  * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
@@ -1707,7 +1698,7 @@ export type UpdateQuizMutationVariables = { quizId: string; data: QuizUpdate };
 
 /**
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
- * (#80), validace jako u `createQuiz`. Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
+ * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
  * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.

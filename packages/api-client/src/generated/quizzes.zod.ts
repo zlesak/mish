@@ -365,7 +365,7 @@ export const ListQuizzesResponse = zod
  * Vyžaduje roli `teacher` (AUTH-012). Nový kvíz je koncept (`draft`); publikuje se `publishQuiz`.
  * Server tělo normalizuje a ověří (`@mish/quiz-core`: QZ pravidla a limity R42, QZ-035). Chyba u otázky
  * nese v `errors[].pointer` cestu do těla (`/questions/2/key/correctOrder`) a v `params` číslo otázky od 1
- * (QZ-011). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
+ * (QZ-011). Nový kvíz smí být rozepsaný (QZ-070). Kapitola, model a textura odkazované z těla musí existovat (jinak `422 VALIDATION_FAILED`
  * s `errors[]`), barva oblasti otázky na texturu musí být oblastí textury (jinak `422 AREA_NOT_FOUND`,
  * QZ-024, R43). Odpověď nese id přidělená serverem (`questionId`, `itemId`, QZ-037). Vydá `QuizChanged` a
  * `QuizModelsChanged`.
@@ -407,10 +407,9 @@ export const createQuizBodyQuestionsItemOneOneOnePointsMax = 100;
 export const createQuizBodyQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
-export const createQuizBodyQuestionsItemOneOneTwoOptionsMin = 2;
 export const createQuizBodyQuestionsItemOneOneTwoOptionsMax = 20;
 
-export const createQuizBodyQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const createQuizBodyQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizBodyQuestionsItemTwoOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
@@ -419,7 +418,6 @@ export const createQuizBodyQuestionsItemTwoOneOnePointsMax = 100;
 export const createQuizBodyQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
-export const createQuizBodyQuestionsItemTwoOneTwoOptionsMin = 2;
 export const createQuizBodyQuestionsItemTwoOneTwoOptionsMax = 20;
 
 export const createQuizBodyQuestionsItemTwoTwoKeyCorrectItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -445,13 +443,11 @@ export const createQuizBodyQuestionsItemFourOneOnePointsMax = 100;
 export const createQuizBodyQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
-export const createQuizBodyQuestionsItemFourOneTwoLeftItemsMin = 2;
 export const createQuizBodyQuestionsItemFourOneTwoLeftItemsMax = 20;
 
 export const createQuizBodyQuestionsItemFourOneTwoRightItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFourOneTwoRightItemsItemTextMax = 500;
 
-export const createQuizBodyQuestionsItemFourOneTwoRightItemsMin = 2;
 export const createQuizBodyQuestionsItemFourOneTwoRightItemsMax = 20;
 
 export const createQuizBodyQuestionsItemFourTwoKeyCorrectMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -463,11 +459,9 @@ export const createQuizBodyQuestionsItemFiveOneOnePointsMax = 100;
 export const createQuizBodyQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
-export const createQuizBodyQuestionsItemFiveOneTwoItemsMin = 2;
 export const createQuizBodyQuestionsItemFiveOneTwoItemsMax = 20;
 
 export const createQuizBodyQuestionsItemFiveTwoKeyCorrectOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const createQuizBodyQuestionsItemFiveTwoKeyCorrectOrderMin = 2;
 export const createQuizBodyQuestionsItemFiveTwoKeyCorrectOrderMax = 20;
 
 export const createQuizBodyQuestionsItemSixOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -475,21 +469,18 @@ export const createQuizBodyQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const createQuizBodyQuestionsItemSixOneOnePointsMax = 100;
 
-export const createQuizBodyQuestionsItemSixOneTwoModelIdMax = 64;
-
-export const createQuizBodyQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createQuizBodyQuestionsItemSixOneTwoTextureIdMax = 64;
-
-export const createQuizBodyQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createQuizBodyQuestionsItemSixTwoKeyAreaIdMax = 64;
-
-export const createQuizBodyQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createQuizBodyQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const createQuizBodyQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const createQuizBodyQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizBodyQuestionsMax = 100;
 
 export const CreateQuizBody = zod
   .object({
     name: zod.string().min(1).max(createQuizBodyNameMax).describe('Název kvízu, nesmí být prázdný (QZ-001).'),
-    description: zod.string().min(1).max(createQuizBodyDescriptionMax).describe('Popis kvízu, povinný (QZ-003, R42).'),
+    description: zod
+      .string()
+      .max(createQuizBodyDescriptionMax)
+      .describe('Popis kvízu (QZ-003, R42); prázdný jen v konceptu (QZ-070).'),
     chapterId: zod
       .string()
       .nullish()
@@ -534,9 +525,8 @@ export const CreateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizBodyQuestionsItemOneOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -559,13 +549,11 @@ export const CreateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizBodyQuestionsItemOneOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizBodyQuestionsItemOneOneTwoOptionsMin)
                     .max(createQuizBodyQuestionsItemOneOneTwoOptionsMax),
                 }),
               )
@@ -583,9 +571,7 @@ export const CreateQuizBody = zod
                       correctItemId: zod
                         .string()
                         .regex(createQuizBodyQuestionsItemOneTwoKeyCorrectItemIdRegExp)
-                        .describe(
-                          'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
-                        ),
+                        .describe('`itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).'),
                     })
                     .describe('Správná možnost (QZ-013).'),
                 }),
@@ -609,9 +595,8 @@ export const CreateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizBodyQuestionsItemTwoOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -634,13 +619,11 @@ export const CreateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizBodyQuestionsItemTwoOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizBodyQuestionsItemTwoOneTwoOptionsMin)
                     .max(createQuizBodyQuestionsItemTwoOneTwoOptionsMax),
                 }),
               )
@@ -664,7 +647,6 @@ export const CreateQuizBody = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(1)
                         .max(createQuizBodyQuestionsItemTwoTwoKeyCorrectItemIdsMax),
                     })
                     .describe(
@@ -691,9 +673,8 @@ export const CreateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizBodyQuestionsItemThreeOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -726,7 +707,6 @@ export const CreateQuizBody = zod
                       type: zod.literal('OPEN_TEXT'),
                       acceptableAnswers: zod
                         .array(zod.string().min(1).max(createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersItemMax))
-                        .min(1)
                         .max(createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
                           'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
@@ -759,9 +739,8 @@ export const CreateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizBodyQuestionsItemFourOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -784,13 +763,11 @@ export const CreateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizBodyQuestionsItemFourOneTwoLeftItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizBodyQuestionsItemFourOneTwoLeftItemsMin)
                     .max(createQuizBodyQuestionsItemFourOneTwoLeftItemsMax),
                   rightItems: zod
                     .array(
@@ -804,13 +781,11 @@ export const CreateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizBodyQuestionsItemFourOneTwoRightItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizBodyQuestionsItemFourOneTwoRightItemsMin)
                     .max(createQuizBodyQuestionsItemFourOneTwoRightItemsMax),
                 }),
               )
@@ -861,9 +836,8 @@ export const CreateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizBodyQuestionsItemFiveOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -886,13 +860,11 @@ export const CreateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizBodyQuestionsItemFiveOneTwoItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizBodyQuestionsItemFiveOneTwoItemsMin)
                     .max(createQuizBodyQuestionsItemFiveOneTwoItemsMax),
                 }),
               )
@@ -918,7 +890,6 @@ export const CreateQuizBody = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(createQuizBodyQuestionsItemFiveTwoKeyCorrectOrderMin)
                         .max(createQuizBodyQuestionsItemFiveTwoKeyCorrectOrderMax),
                     })
                     .describe('Správné pořadí jako `itemId` položek, každá právě jednou (QZ-016, R41).'),
@@ -943,9 +914,8 @@ export const CreateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizBodyQuestionsItemSixOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -958,20 +928,12 @@ export const CreateQuizBody = zod
                   type: zod.literal('TEXTURE_CLICK'),
                   modelId: zod
                     .string()
-                    .min(1)
-                    .max(createQuizBodyQuestionsItemSixOneTwoModelIdMax)
                     .regex(createQuizBodyQuestionsItemSixOneTwoModelIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                   textureId: zod
                     .string()
-                    .min(1)
-                    .max(createQuizBodyQuestionsItemSixOneTwoTextureIdMax)
                     .regex(createQuizBodyQuestionsItemSixOneTwoTextureIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                 }),
               )
               .and(
@@ -989,11 +951,9 @@ export const CreateQuizBody = zod
                       type: zod.literal('TEXTURE_CLICK'),
                       areaId: zod
                         .string()
-                        .min(1)
-                        .max(createQuizBodyQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(createQuizBodyQuestionsItemSixTwoKeyAreaIdRegExp)
                         .describe(
-                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          'Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného\npísmene ze snímku pokusu (ASM-068).\n',
                         ),
                     })
                     .describe(
@@ -1009,11 +969,10 @@ export const CreateQuizBody = zod
           ])
           .describe('Otázka kvízu s klíčem odpovědi ve vlastnosti `key`, polymorfní podle `type`.'),
       )
-      .min(1)
       .max(createQuizBodyQuestionsMax),
   })
   .describe(
-    'Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`\ns `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).\n',
+    'Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`\ns `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).\n\nKoncept smí být rozepsaný (QZ-070): prázdný popis, žádná nebo nedokončená otázka (prázdné znění nebo text\npoložky, méně než dvě položky, žádná správná odpověď, nevybraný model, textura nebo oblast). Název, tvar\na limity platí vždy. `publishQuiz` a uložení publikovaného kvízu nedokončené odmítnou\n`422 VALIDATION_FAILED`.\n',
   );
 
 export const createQuizResponseOneOneIdMax = 64;
@@ -1039,10 +998,9 @@ export const createQuizResponseTwoQuestionsItemOneOneOnePointsMax = 100;
 export const createQuizResponseTwoQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
-export const createQuizResponseTwoQuestionsItemOneOneTwoOptionsMin = 2;
 export const createQuizResponseTwoQuestionsItemOneOneTwoOptionsMax = 20;
 
-export const createQuizResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const createQuizResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizResponseTwoQuestionsItemTwoOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
@@ -1051,7 +1009,6 @@ export const createQuizResponseTwoQuestionsItemTwoOneOnePointsMax = 100;
 export const createQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
-export const createQuizResponseTwoQuestionsItemTwoOneTwoOptionsMin = 2;
 export const createQuizResponseTwoQuestionsItemTwoOneTwoOptionsMax = 20;
 
 export const createQuizResponseTwoQuestionsItemTwoTwoKeyCorrectItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1079,7 +1036,6 @@ export const createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemItemIdRegE
 );
 export const createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
-export const createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMin = 2;
 export const createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMax = 20;
 
 export const createQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemItemIdRegExp = new RegExp(
@@ -1087,7 +1043,6 @@ export const createQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemItemIdReg
 );
 export const createQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemTextMax = 500;
 
-export const createQuizResponseTwoQuestionsItemFourOneTwoRightItemsMin = 2;
 export const createQuizResponseTwoQuestionsItemFourOneTwoRightItemsMax = 20;
 
 export const createQuizResponseTwoQuestionsItemFourTwoKeyCorrectMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1099,11 +1054,9 @@ export const createQuizResponseTwoQuestionsItemFiveOneOnePointsMax = 100;
 export const createQuizResponseTwoQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
-export const createQuizResponseTwoQuestionsItemFiveOneTwoItemsMin = 2;
 export const createQuizResponseTwoQuestionsItemFiveOneTwoItemsMax = 20;
 
 export const createQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const createQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMin = 2;
 export const createQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMax = 20;
 
 export const createQuizResponseTwoQuestionsItemSixOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1111,15 +1064,9 @@ export const createQuizResponseTwoQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const createQuizResponseTwoQuestionsItemSixOneOnePointsMax = 100;
 
-export const createQuizResponseTwoQuestionsItemSixOneTwoModelIdMax = 64;
-
-export const createQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createQuizResponseTwoQuestionsItemSixOneTwoTextureIdMax = 64;
-
-export const createQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax = 64;
-
-export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const createQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const createQuizResponseTwoIssuesItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const createQuizResponseTwoIssuesMax = 200;
 
@@ -1245,9 +1192,8 @@ export const CreateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizResponseTwoQuestionsItemOneOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -1270,13 +1216,11 @@ export const CreateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizResponseTwoQuestionsItemOneOneTwoOptionsMin)
                     .max(createQuizResponseTwoQuestionsItemOneOneTwoOptionsMax),
                 }),
               )
@@ -1294,9 +1238,7 @@ export const CreateQuizResponse = zod
                       correctItemId: zod
                         .string()
                         .regex(createQuizResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp)
-                        .describe(
-                          'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
-                        ),
+                        .describe('`itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).'),
                     })
                     .describe('Správná možnost (QZ-013).'),
                 }),
@@ -1320,9 +1262,8 @@ export const CreateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizResponseTwoQuestionsItemTwoOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -1345,13 +1286,11 @@ export const CreateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizResponseTwoQuestionsItemTwoOneTwoOptionsMin)
                     .max(createQuizResponseTwoQuestionsItemTwoOneTwoOptionsMax),
                 }),
               )
@@ -1375,7 +1314,6 @@ export const CreateQuizResponse = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(1)
                         .max(createQuizResponseTwoQuestionsItemTwoTwoKeyCorrectItemIdsMax),
                     })
                     .describe(
@@ -1402,9 +1340,8 @@ export const CreateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizResponseTwoQuestionsItemThreeOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -1442,7 +1379,6 @@ export const CreateQuizResponse = zod
                             .min(1)
                             .max(createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax),
                         )
-                        .min(1)
                         .max(createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
                           'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
@@ -1475,9 +1411,8 @@ export const CreateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizResponseTwoQuestionsItemFourOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -1500,13 +1435,11 @@ export const CreateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMin)
                     .max(createQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMax),
                   rightItems: zod
                     .array(
@@ -1520,13 +1453,11 @@ export const CreateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizResponseTwoQuestionsItemFourOneTwoRightItemsMin)
                     .max(createQuizResponseTwoQuestionsItemFourOneTwoRightItemsMax),
                 }),
               )
@@ -1577,9 +1508,8 @@ export const CreateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizResponseTwoQuestionsItemFiveOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -1602,13 +1532,11 @@ export const CreateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(createQuizResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(createQuizResponseTwoQuestionsItemFiveOneTwoItemsMin)
                     .max(createQuizResponseTwoQuestionsItemFiveOneTwoItemsMax),
                 }),
               )
@@ -1634,7 +1562,6 @@ export const CreateQuizResponse = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(createQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMin)
                         .max(createQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMax),
                     })
                     .describe('Správné pořadí jako `itemId` položek, každá právě jednou (QZ-016, R41).'),
@@ -1659,9 +1586,8 @@ export const CreateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(createQuizResponseTwoQuestionsItemSixOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -1674,20 +1600,12 @@ export const CreateQuizResponse = zod
                   type: zod.literal('TEXTURE_CLICK'),
                   modelId: zod
                     .string()
-                    .min(1)
-                    .max(createQuizResponseTwoQuestionsItemSixOneTwoModelIdMax)
                     .regex(createQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                   textureId: zod
                     .string()
-                    .min(1)
-                    .max(createQuizResponseTwoQuestionsItemSixOneTwoTextureIdMax)
                     .regex(createQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                 }),
               )
               .and(
@@ -1705,11 +1623,9 @@ export const CreateQuizResponse = zod
                       type: zod.literal('TEXTURE_CLICK'),
                       areaId: zod
                         .string()
-                        .min(1)
-                        .max(createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(createQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp)
                         .describe(
-                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          'Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného\npísmene ze snímku pokusu (ASM-068).\n',
                         ),
                     })
                     .describe(
@@ -1755,7 +1671,7 @@ export const CreateQuizResponse = zod
         )
         .max(createQuizResponseTwoIssuesMax)
         .describe(
-          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\njde publikovat i spustit.\n',
+          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\nmodel a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).\n',
         ),
     }),
   )
@@ -1802,7 +1718,6 @@ export const getQuizResponseTwoQuestionsItemOneOnePointsMax = 100;
 export const getQuizResponseTwoQuestionsItemOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemOneTwoOptionsItemTextMax = 500;
 
-export const getQuizResponseTwoQuestionsItemOneTwoOptionsMin = 2;
 export const getQuizResponseTwoQuestionsItemOneTwoOptionsMax = 20;
 
 export const getQuizResponseTwoQuestionsItemTwoOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1813,7 +1728,6 @@ export const getQuizResponseTwoQuestionsItemTwoOnePointsMax = 100;
 export const getQuizResponseTwoQuestionsItemTwoTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemTwoTwoOptionsItemTextMax = 500;
 
-export const getQuizResponseTwoQuestionsItemTwoTwoOptionsMin = 2;
 export const getQuizResponseTwoQuestionsItemTwoTwoOptionsMax = 20;
 
 export const getQuizResponseTwoQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1832,13 +1746,11 @@ export const getQuizResponseTwoQuestionsItemFourOnePointsMax = 100;
 export const getQuizResponseTwoQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFourTwoLeftItemsItemTextMax = 500;
 
-export const getQuizResponseTwoQuestionsItemFourTwoLeftItemsMin = 2;
 export const getQuizResponseTwoQuestionsItemFourTwoLeftItemsMax = 20;
 
 export const getQuizResponseTwoQuestionsItemFourTwoRightItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFourTwoRightItemsItemTextMax = 500;
 
-export const getQuizResponseTwoQuestionsItemFourTwoRightItemsMin = 2;
 export const getQuizResponseTwoQuestionsItemFourTwoRightItemsMax = 20;
 
 export const getQuizResponseTwoQuestionsItemFiveOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1849,7 +1761,6 @@ export const getQuizResponseTwoQuestionsItemFiveOnePointsMax = 100;
 export const getQuizResponseTwoQuestionsItemFiveTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResponseTwoQuestionsItemFiveTwoItemsItemTextMax = 500;
 
-export const getQuizResponseTwoQuestionsItemFiveTwoItemsMin = 2;
 export const getQuizResponseTwoQuestionsItemFiveTwoItemsMax = 20;
 
 export const getQuizResponseTwoQuestionsItemSixOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1857,12 +1768,8 @@ export const getQuizResponseTwoQuestionsItemSixOneQuestionTextMax = 2000;
 
 export const getQuizResponseTwoQuestionsItemSixOnePointsMax = 100;
 
-export const getQuizResponseTwoQuestionsItemSixTwoModelIdMax = 64;
-
-export const getQuizResponseTwoQuestionsItemSixTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getQuizResponseTwoQuestionsItemSixTwoTextureIdMax = 64;
-
-export const getQuizResponseTwoQuestionsItemSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizResponseTwoQuestionsItemSixTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const getQuizResponseTwoQuestionsItemSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const getQuizResponseTwoIssuesItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const getQuizResponseTwoIssuesMax = 200;
 
@@ -1988,9 +1895,8 @@ export const GetQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizResponseTwoQuestionsItemOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2013,13 +1919,11 @@ export const GetQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizResponseTwoQuestionsItemOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizResponseTwoQuestionsItemOneTwoOptionsMin)
                     .max(getQuizResponseTwoQuestionsItemOneTwoOptionsMax),
                 }),
               )
@@ -2043,9 +1947,8 @@ export const GetQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizResponseTwoQuestionsItemTwoOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2068,13 +1971,11 @@ export const GetQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizResponseTwoQuestionsItemTwoTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizResponseTwoQuestionsItemTwoTwoOptionsMin)
                     .max(getQuizResponseTwoQuestionsItemTwoTwoOptionsMax),
                 }),
               )
@@ -2098,9 +1999,8 @@ export const GetQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizResponseTwoQuestionsItemThreeOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2140,9 +2040,8 @@ export const GetQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizResponseTwoQuestionsItemFourOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2165,13 +2064,11 @@ export const GetQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizResponseTwoQuestionsItemFourTwoLeftItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizResponseTwoQuestionsItemFourTwoLeftItemsMin)
                     .max(getQuizResponseTwoQuestionsItemFourTwoLeftItemsMax),
                   rightItems: zod
                     .array(
@@ -2185,13 +2082,11 @@ export const GetQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizResponseTwoQuestionsItemFourTwoRightItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizResponseTwoQuestionsItemFourTwoRightItemsMin)
                     .max(getQuizResponseTwoQuestionsItemFourTwoRightItemsMax),
                 }),
               )
@@ -2217,9 +2112,8 @@ export const GetQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizResponseTwoQuestionsItemFiveOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2242,13 +2136,11 @@ export const GetQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizResponseTwoQuestionsItemFiveTwoItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizResponseTwoQuestionsItemFiveTwoItemsMin)
                     .max(getQuizResponseTwoQuestionsItemFiveTwoItemsMax),
                 }),
               )
@@ -2274,9 +2166,8 @@ export const GetQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizResponseTwoQuestionsItemSixOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2289,20 +2180,12 @@ export const GetQuizResponse = zod
                   type: zod.literal('TEXTURE_CLICK'),
                   modelId: zod
                     .string()
-                    .min(1)
-                    .max(getQuizResponseTwoQuestionsItemSixTwoModelIdMax)
                     .regex(getQuizResponseTwoQuestionsItemSixTwoModelIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                   textureId: zod
                     .string()
-                    .min(1)
-                    .max(getQuizResponseTwoQuestionsItemSixTwoTextureIdMax)
                     .regex(getQuizResponseTwoQuestionsItemSixTwoTextureIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                 }),
               )
               .and(
@@ -2346,7 +2229,7 @@ export const GetQuizResponse = zod
         )
         .max(getQuizResponseTwoIssuesMax)
         .describe(
-          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\njde publikovat i spustit.\n',
+          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\nmodel a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).\n',
         ),
     }),
   )
@@ -2356,7 +2239,7 @@ export const GetQuizResponse = zod
 
 /**
  * Kdo smí: `quiz.edit-own` / `quiz.edit-others` (cizí kvíz jen správce, D1). Oprávnění před validací
- * (#80), validace jako u `createQuiz`. Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
+ * (#80), validace jako u `createQuiz` (koncept smí být rozepsaný, publikovaný ne). Stav se tu nemění (`publishQuiz`, `unpublishQuiz`); publikovaný kvíz
  * zůstane publikovaný a jeho modely a oblasti se ověří jako při publikování (`MODEL_NOT_PUBLISHED`,
  * `AREA_NOT_FOUND`). `itemId` existující položky téže otázky zůstává, jiné id server nahradí novým a klíč
  * přemapuje (QZ-037), `questionId` podle QZ-025 až QZ-027; rozepsané pokusy hodnotí snímek, ne nový kvíz.
@@ -2391,10 +2274,9 @@ export const updateQuizBodyOneQuestionsItemOneOneOnePointsMax = 100;
 export const updateQuizBodyOneQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
-export const updateQuizBodyOneQuestionsItemOneOneTwoOptionsMin = 2;
 export const updateQuizBodyOneQuestionsItemOneOneTwoOptionsMax = 20;
 
-export const updateQuizBodyOneQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateQuizBodyOneQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizBodyOneQuestionsItemTwoOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
@@ -2403,7 +2285,6 @@ export const updateQuizBodyOneQuestionsItemTwoOneOnePointsMax = 100;
 export const updateQuizBodyOneQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
-export const updateQuizBodyOneQuestionsItemTwoOneTwoOptionsMin = 2;
 export const updateQuizBodyOneQuestionsItemTwoOneTwoOptionsMax = 20;
 
 export const updateQuizBodyOneQuestionsItemTwoTwoKeyCorrectItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -2429,13 +2310,11 @@ export const updateQuizBodyOneQuestionsItemFourOneOnePointsMax = 100;
 export const updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
-export const updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsMin = 2;
 export const updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsMax = 20;
 
 export const updateQuizBodyOneQuestionsItemFourOneTwoRightItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFourOneTwoRightItemsItemTextMax = 500;
 
-export const updateQuizBodyOneQuestionsItemFourOneTwoRightItemsMin = 2;
 export const updateQuizBodyOneQuestionsItemFourOneTwoRightItemsMax = 20;
 
 export const updateQuizBodyOneQuestionsItemFourTwoKeyCorrectMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -2447,11 +2326,9 @@ export const updateQuizBodyOneQuestionsItemFiveOneOnePointsMax = 100;
 export const updateQuizBodyOneQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
-export const updateQuizBodyOneQuestionsItemFiveOneTwoItemsMin = 2;
 export const updateQuizBodyOneQuestionsItemFiveOneTwoItemsMax = 20;
 
 export const updateQuizBodyOneQuestionsItemFiveTwoKeyCorrectOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const updateQuizBodyOneQuestionsItemFiveTwoKeyCorrectOrderMin = 2;
 export const updateQuizBodyOneQuestionsItemFiveTwoKeyCorrectOrderMax = 20;
 
 export const updateQuizBodyOneQuestionsItemSixOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -2459,15 +2336,9 @@ export const updateQuizBodyOneQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const updateQuizBodyOneQuestionsItemSixOneOnePointsMax = 100;
 
-export const updateQuizBodyOneQuestionsItemSixOneTwoModelIdMax = 64;
-
-export const updateQuizBodyOneQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateQuizBodyOneQuestionsItemSixOneTwoTextureIdMax = 64;
-
-export const updateQuizBodyOneQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdMax = 64;
-
-export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateQuizBodyOneQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const updateQuizBodyOneQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizBodyOneQuestionsMax = 100;
 
 export const UpdateQuizBody = zod
@@ -2475,9 +2346,8 @@ export const UpdateQuizBody = zod
     name: zod.string().min(1).max(updateQuizBodyOneNameMax).describe('Název kvízu, nesmí být prázdný (QZ-001).'),
     description: zod
       .string()
-      .min(1)
       .max(updateQuizBodyOneDescriptionMax)
-      .describe('Popis kvízu, povinný (QZ-003, R42).'),
+      .describe('Popis kvízu (QZ-003, R42); prázdný jen v konceptu (QZ-070).'),
     chapterId: zod
       .string()
       .nullish()
@@ -2522,9 +2392,8 @@ export const UpdateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizBodyOneQuestionsItemOneOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2547,13 +2416,11 @@ export const UpdateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizBodyOneQuestionsItemOneOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizBodyOneQuestionsItemOneOneTwoOptionsMin)
                     .max(updateQuizBodyOneQuestionsItemOneOneTwoOptionsMax),
                 }),
               )
@@ -2571,9 +2438,7 @@ export const UpdateQuizBody = zod
                       correctItemId: zod
                         .string()
                         .regex(updateQuizBodyOneQuestionsItemOneTwoKeyCorrectItemIdRegExp)
-                        .describe(
-                          'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
-                        ),
+                        .describe('`itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).'),
                     })
                     .describe('Správná možnost (QZ-013).'),
                 }),
@@ -2597,9 +2462,8 @@ export const UpdateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizBodyOneQuestionsItemTwoOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2622,13 +2486,11 @@ export const UpdateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizBodyOneQuestionsItemTwoOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizBodyOneQuestionsItemTwoOneTwoOptionsMin)
                     .max(updateQuizBodyOneQuestionsItemTwoOneTwoOptionsMax),
                 }),
               )
@@ -2652,7 +2514,6 @@ export const UpdateQuizBody = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(1)
                         .max(updateQuizBodyOneQuestionsItemTwoTwoKeyCorrectItemIdsMax),
                     })
                     .describe(
@@ -2679,9 +2540,8 @@ export const UpdateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizBodyOneQuestionsItemThreeOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2716,7 +2576,6 @@ export const UpdateQuizBody = zod
                         .array(
                           zod.string().min(1).max(updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersItemMax),
                         )
-                        .min(1)
                         .max(updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
                           'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
@@ -2749,9 +2608,8 @@ export const UpdateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizBodyOneQuestionsItemFourOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2774,13 +2632,11 @@ export const UpdateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsMin)
                     .max(updateQuizBodyOneQuestionsItemFourOneTwoLeftItemsMax),
                   rightItems: zod
                     .array(
@@ -2794,13 +2650,11 @@ export const UpdateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizBodyOneQuestionsItemFourOneTwoRightItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizBodyOneQuestionsItemFourOneTwoRightItemsMin)
                     .max(updateQuizBodyOneQuestionsItemFourOneTwoRightItemsMax),
                 }),
               )
@@ -2851,9 +2705,8 @@ export const UpdateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizBodyOneQuestionsItemFiveOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2876,13 +2729,11 @@ export const UpdateQuizBody = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizBodyOneQuestionsItemFiveOneTwoItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizBodyOneQuestionsItemFiveOneTwoItemsMin)
                     .max(updateQuizBodyOneQuestionsItemFiveOneTwoItemsMax),
                 }),
               )
@@ -2908,7 +2759,6 @@ export const UpdateQuizBody = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(updateQuizBodyOneQuestionsItemFiveTwoKeyCorrectOrderMin)
                         .max(updateQuizBodyOneQuestionsItemFiveTwoKeyCorrectOrderMax),
                     })
                     .describe('Správné pořadí jako `itemId` položek, každá právě jednou (QZ-016, R41).'),
@@ -2933,9 +2783,8 @@ export const UpdateQuizBody = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizBodyOneQuestionsItemSixOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -2948,20 +2797,12 @@ export const UpdateQuizBody = zod
                   type: zod.literal('TEXTURE_CLICK'),
                   modelId: zod
                     .string()
-                    .min(1)
-                    .max(updateQuizBodyOneQuestionsItemSixOneTwoModelIdMax)
                     .regex(updateQuizBodyOneQuestionsItemSixOneTwoModelIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                   textureId: zod
                     .string()
-                    .min(1)
-                    .max(updateQuizBodyOneQuestionsItemSixOneTwoTextureIdMax)
                     .regex(updateQuizBodyOneQuestionsItemSixOneTwoTextureIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                 }),
               )
               .and(
@@ -2979,11 +2820,9 @@ export const UpdateQuizBody = zod
                       type: zod.literal('TEXTURE_CLICK'),
                       areaId: zod
                         .string()
-                        .min(1)
-                        .max(updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(updateQuizBodyOneQuestionsItemSixTwoKeyAreaIdRegExp)
                         .describe(
-                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          'Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného\npísmene ze snímku pokusu (ASM-068).\n',
                         ),
                     })
                     .describe(
@@ -2999,11 +2838,10 @@ export const UpdateQuizBody = zod
           ])
           .describe('Otázka kvízu s klíčem odpovědi ve vlastnosti `key`, polymorfní podle `type`.'),
       )
-      .min(1)
       .max(updateQuizBodyOneQuestionsMax),
   })
   .describe(
-    'Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`\ns `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).\n',
+    'Data kvízu zapisovaná klientem; limity R42 (QZ-035) kontroluje i server (`422 VALIDATION_FAILED`\ns `pointer` a `params.max`). Tělo nejvýš 1 MiB (`413`).\n\nKoncept smí být rozepsaný (QZ-070): prázdný popis, žádná nebo nedokončená otázka (prázdné znění nebo text\npoložky, méně než dvě položky, žádná správná odpověď, nevybraný model, textura nebo oblast). Název, tvar\na limity platí vždy. `publishQuiz` a uložení publikovaného kvízu nedokončené odmítnou\n`422 VALIDATION_FAILED`.\n',
   )
   .and(
     zod.object({
@@ -3040,10 +2878,9 @@ export const updateQuizResponseTwoQuestionsItemOneOneOnePointsMax = 100;
 export const updateQuizResponseTwoQuestionsItemOneOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
-export const updateQuizResponseTwoQuestionsItemOneOneTwoOptionsMin = 2;
 export const updateQuizResponseTwoQuestionsItemOneOneTwoOptionsMax = 20;
 
-export const updateQuizResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateQuizResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizResponseTwoQuestionsItemTwoOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemTwoOneOneQuestionTextMax = 2000;
 
@@ -3052,7 +2889,6 @@ export const updateQuizResponseTwoQuestionsItemTwoOneOnePointsMax = 100;
 export const updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
-export const updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsMin = 2;
 export const updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsMax = 20;
 
 export const updateQuizResponseTwoQuestionsItemTwoTwoKeyCorrectItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -3080,7 +2916,6 @@ export const updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemItemIdRegE
 );
 export const updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
-export const updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMin = 2;
 export const updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMax = 20;
 
 export const updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemItemIdRegExp = new RegExp(
@@ -3088,7 +2923,6 @@ export const updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemItemIdReg
 );
 export const updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemTextMax = 500;
 
-export const updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsMin = 2;
 export const updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsMax = 20;
 
 export const updateQuizResponseTwoQuestionsItemFourTwoKeyCorrectMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -3100,11 +2934,9 @@ export const updateQuizResponseTwoQuestionsItemFiveOneOnePointsMax = 100;
 export const updateQuizResponseTwoQuestionsItemFiveOneTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
-export const updateQuizResponseTwoQuestionsItemFiveOneTwoItemsMin = 2;
 export const updateQuizResponseTwoQuestionsItemFiveOneTwoItemsMax = 20;
 
 export const updateQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
-export const updateQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMin = 2;
 export const updateQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMax = 20;
 
 export const updateQuizResponseTwoQuestionsItemSixOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -3112,15 +2944,9 @@ export const updateQuizResponseTwoQuestionsItemSixOneOneQuestionTextMax = 2000;
 
 export const updateQuizResponseTwoQuestionsItemSixOneOnePointsMax = 100;
 
-export const updateQuizResponseTwoQuestionsItemSixOneTwoModelIdMax = 64;
-
-export const updateQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdMax = 64;
-
-export const updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax = 64;
-
-export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const updateQuizResponseTwoIssuesItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const updateQuizResponseTwoIssuesMax = 200;
 
@@ -3246,9 +3072,8 @@ export const UpdateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizResponseTwoQuestionsItemOneOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -3271,13 +3096,11 @@ export const UpdateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizResponseTwoQuestionsItemOneOneTwoOptionsMin)
                     .max(updateQuizResponseTwoQuestionsItemOneOneTwoOptionsMax),
                 }),
               )
@@ -3295,9 +3118,7 @@ export const UpdateQuizResponse = zod
                       correctItemId: zod
                         .string()
                         .regex(updateQuizResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp)
-                        .describe(
-                          'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
-                        ),
+                        .describe('`itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).'),
                     })
                     .describe('Správná možnost (QZ-013).'),
                 }),
@@ -3321,9 +3142,8 @@ export const UpdateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizResponseTwoQuestionsItemTwoOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -3346,13 +3166,11 @@ export const UpdateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsMin)
                     .max(updateQuizResponseTwoQuestionsItemTwoOneTwoOptionsMax),
                 }),
               )
@@ -3376,7 +3194,6 @@ export const UpdateQuizResponse = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(1)
                         .max(updateQuizResponseTwoQuestionsItemTwoTwoKeyCorrectItemIdsMax),
                     })
                     .describe(
@@ -3403,9 +3220,8 @@ export const UpdateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizResponseTwoQuestionsItemThreeOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -3443,7 +3259,6 @@ export const UpdateQuizResponse = zod
                             .min(1)
                             .max(updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax),
                         )
-                        .min(1)
                         .max(updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
                           'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
@@ -3476,9 +3291,8 @@ export const UpdateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizResponseTwoQuestionsItemFourOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -3501,13 +3315,11 @@ export const UpdateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMin)
                     .max(updateQuizResponseTwoQuestionsItemFourOneTwoLeftItemsMax),
                   rightItems: zod
                     .array(
@@ -3521,13 +3333,11 @@ export const UpdateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsMin)
                     .max(updateQuizResponseTwoQuestionsItemFourOneTwoRightItemsMax),
                 }),
               )
@@ -3578,9 +3388,8 @@ export const UpdateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizResponseTwoQuestionsItemFiveOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -3603,13 +3412,11 @@ export const UpdateQuizResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(updateQuizResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(updateQuizResponseTwoQuestionsItemFiveOneTwoItemsMin)
                     .max(updateQuizResponseTwoQuestionsItemFiveOneTwoItemsMax),
                 }),
               )
@@ -3635,7 +3442,6 @@ export const UpdateQuizResponse = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(updateQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMin)
                         .max(updateQuizResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMax),
                     })
                     .describe('Správné pořadí jako `itemId` položek, každá právě jednou (QZ-016, R41).'),
@@ -3660,9 +3466,8 @@ export const UpdateQuizResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(updateQuizResponseTwoQuestionsItemSixOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -3675,20 +3480,12 @@ export const UpdateQuizResponse = zod
                   type: zod.literal('TEXTURE_CLICK'),
                   modelId: zod
                     .string()
-                    .min(1)
-                    .max(updateQuizResponseTwoQuestionsItemSixOneTwoModelIdMax)
                     .regex(updateQuizResponseTwoQuestionsItemSixOneTwoModelIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                   textureId: zod
                     .string()
-                    .min(1)
-                    .max(updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdMax)
                     .regex(updateQuizResponseTwoQuestionsItemSixOneTwoTextureIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                 }),
               )
               .and(
@@ -3706,11 +3503,9 @@ export const UpdateQuizResponse = zod
                       type: zod.literal('TEXTURE_CLICK'),
                       areaId: zod
                         .string()
-                        .min(1)
-                        .max(updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(updateQuizResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp)
                         .describe(
-                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          'Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného\npísmene ze snímku pokusu (ASM-068).\n',
                         ),
                     })
                     .describe(
@@ -3756,7 +3551,7 @@ export const UpdateQuizResponse = zod
         )
         .max(updateQuizResponseTwoIssuesMax)
         .describe(
-          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\njde publikovat i spustit.\n',
+          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\nmodel a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).\n',
         ),
     }),
   )
@@ -3969,11 +3764,10 @@ export const getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsItemItemI
 );
 export const getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax = 500;
 
-export const getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsMin = 2;
 export const getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsMax = 20;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp = new RegExp(
-  '^[A-Za-z0-9_-]{1,64}$',
+  '^[A-Za-z0-9_-]{0,64}$',
 );
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneOneQuestionTextMax = 2000;
@@ -3985,7 +3779,6 @@ export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsItemItemI
 );
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax = 500;
 
-export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsMin = 2;
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsMax = 20;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemTwoTwoKeyCorrectItemIdsItemRegExp = new RegExp(
@@ -4017,7 +3810,6 @@ export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsItemIt
 );
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsItemTextMax = 500;
 
-export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsMin = 2;
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsMax = 20;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsItemItemIdRegExp = new RegExp(
@@ -4025,7 +3817,6 @@ export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsItemI
 );
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsItemTextMax = 500;
 
-export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsMin = 2;
 export const getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsMax = 20;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemFourTwoKeyCorrectMatchesRegExpOne = new RegExp(
@@ -4041,13 +3832,11 @@ export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsItemItemId
 );
 export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax = 500;
 
-export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsMin = 2;
 export const getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsMax = 20;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemFiveTwoKeyCorrectOrderItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
 );
-export const getQuizWithAnswersResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMin = 2;
 export const getQuizWithAnswersResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMax = 20;
 
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -4055,15 +3844,9 @@ export const getQuizWithAnswersResponseTwoQuestionsItemSixOneOneQuestionTextMax 
 
 export const getQuizWithAnswersResponseTwoQuestionsItemSixOneOnePointsMax = 100;
 
-export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdMax = 64;
-
-export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdMax = 64;
-
-export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdMax = 64;
-
-export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
+export const getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]{0,64}$');
 export const getQuizWithAnswersResponseTwoIssuesItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const getQuizWithAnswersResponseTwoIssuesMax = 200;
 
@@ -4189,9 +3972,8 @@ export const GetQuizWithAnswersResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemOneOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -4214,13 +3996,11 @@ export const GetQuizWithAnswersResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsMin)
                     .max(getQuizWithAnswersResponseTwoQuestionsItemOneOneTwoOptionsMax),
                 }),
               )
@@ -4238,9 +4018,7 @@ export const GetQuizWithAnswersResponse = zod
                       correctItemId: zod
                         .string()
                         .regex(getQuizWithAnswersResponseTwoQuestionsItemOneTwoKeyCorrectItemIdRegExp)
-                        .describe(
-                          'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
-                        ),
+                        .describe('`itemId` správné možnosti; prázdné = zatím nevybraná (jen v konceptu, QZ-070).'),
                     })
                     .describe('Správná možnost (QZ-013).'),
                 }),
@@ -4264,9 +4042,8 @@ export const GetQuizWithAnswersResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemTwoOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -4289,13 +4066,11 @@ export const GetQuizWithAnswersResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsMin)
                     .max(getQuizWithAnswersResponseTwoQuestionsItemTwoOneTwoOptionsMax),
                 }),
               )
@@ -4319,7 +4094,6 @@ export const GetQuizWithAnswersResponse = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(1)
                         .max(getQuizWithAnswersResponseTwoQuestionsItemTwoTwoKeyCorrectItemIdsMax),
                     })
                     .describe(
@@ -4346,9 +4120,8 @@ export const GetQuizWithAnswersResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemThreeOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -4386,7 +4159,6 @@ export const GetQuizWithAnswersResponse = zod
                             .min(1)
                             .max(getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersItemMax),
                         )
-                        .min(1)
                         .max(getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
                           'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
@@ -4419,9 +4191,8 @@ export const GetQuizWithAnswersResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemFourOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -4444,13 +4215,11 @@ export const GetQuizWithAnswersResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsMin)
                     .max(getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoLeftItemsMax),
                   rightItems: zod
                     .array(
@@ -4464,13 +4233,11 @@ export const GetQuizWithAnswersResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsMin)
                     .max(getQuizWithAnswersResponseTwoQuestionsItemFourOneTwoRightItemsMax),
                 }),
               )
@@ -4521,9 +4288,8 @@ export const GetQuizWithAnswersResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemFiveOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -4546,13 +4312,11 @@ export const GetQuizWithAnswersResponse = zod
                             ),
                           text: zod
                             .string()
-                            .min(1)
                             .max(getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsItemTextMax)
-                            .describe('Text položky, prostý text (R42).'),
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
                         })
                         .describe('Možnost výběru nebo položka řazení či přiřazení.'),
                     )
-                    .min(getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsMin)
                     .max(getQuizWithAnswersResponseTwoQuestionsItemFiveOneTwoItemsMax),
                 }),
               )
@@ -4578,7 +4342,6 @@ export const GetQuizWithAnswersResponse = zod
                               'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
                             ),
                         )
-                        .min(getQuizWithAnswersResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMin)
                         .max(getQuizWithAnswersResponseTwoQuestionsItemFiveTwoKeyCorrectOrderMax),
                     })
                     .describe('Správné pořadí jako `itemId` položek, každá právě jednou (QZ-016, R41).'),
@@ -4603,9 +4366,8 @@ export const GetQuizWithAnswersResponse = zod
                   ),
                 questionText: zod
                   .string()
-                  .min(1)
                   .max(getQuizWithAnswersResponseTwoQuestionsItemSixOneOneQuestionTextMax)
-                  .describe('Znění otázky, prostý text (QZ-008, R42).'),
+                  .describe('Znění otázky, prostý text (QZ-008, R42); prázdné jen v konceptu (QZ-070).'),
                 points: zod
                   .int()
                   .min(1)
@@ -4618,20 +4380,12 @@ export const GetQuizWithAnswersResponse = zod
                   type: zod.literal('TEXTURE_CLICK'),
                   modelId: zod
                     .string()
-                    .min(1)
-                    .max(getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdMax)
                     .regex(getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoModelIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                   textureId: zod
                     .string()
-                    .min(1)
-                    .max(getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdMax)
                     .regex(getQuizWithAnswersResponseTwoQuestionsItemSixOneTwoTextureIdRegExp)
-                    .describe(
-                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-                    ),
+                    .describe('Id modelu, textury nebo oblasti; prázdné = zatím nevybrané (jen v konceptu, QZ-070).'),
                 }),
               )
               .and(
@@ -4649,11 +4403,9 @@ export const GetQuizWithAnswersResponse = zod
                       type: zod.literal('TEXTURE_CLICK'),
                       areaId: zod
                         .string()
-                        .min(1)
-                        .max(getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdMax)
                         .regex(getQuizWithAnswersResponseTwoQuestionsItemSixTwoKeyAreaIdRegExp)
                         .describe(
-                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          'Trvalé id správné oblasti (`TextureArea.areaId`) textury otázky; hodnocení porovná `areaId` vybraného\npísmene ze snímku pokusu (ASM-068).\n',
                         ),
                     })
                     .describe(
@@ -4699,7 +4451,7 @@ export const GetQuizWithAnswersResponse = zod
         )
         .max(getQuizWithAnswersResponseTwoIssuesMax)
         .describe(
-          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\njde publikovat i spustit.\n',
+          'Nálezy kontroly kvízu proti aktuálním modelům (R43, #42 minimum v1, QZ-043): otázka na texturu, jejíž\nmodel není publikovaný (`MODEL_NOT_PUBLISHED`) nebo jejíž oblast už v textuře není (`AREA_NOT_FOUND`),\ns `pointer` do otázky. Publikovaný kvíz s nálezem nejde spustit (`422 QUIZ_NEEDS_REPAIR`). Prázdné = kvíz\nmodel a oblasti nic nebrání. Co v konceptu není vyplněné, tu není (hlásí to `publishQuiz`, QZ-070).\n',
         ),
     }),
   )

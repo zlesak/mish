@@ -34,14 +34,17 @@ export function checkQuizRefs(quiz: Quiz, refs: QuizRefs, mode: 'save' | 'publis
     if (q.type !== 'TEXTURE_CLICK') return;
     const base = `/questions/${i}`;
     const params = { question: i + 1 };
+    // What a draft has not chosen yet is no reference (QZ-070); validateQuiz says that it is missing.
+    if (q.modelId === '') return;
     const model = refs.models.get(q.modelId);
     if (!model) return void out.push({ pointer: `${base}/modelId`, code: 'MODEL_NOT_FOUND', params });
-    if (!Object.hasOwn(model.areas, q.textureId))
+    if (q.textureId !== '' && !Object.hasOwn(model.areas, q.textureId))
       return void out.push({ pointer: `${base}/textureId`, code: 'TEXTURE_NOT_FOUND', params });
     if (mode === 'save') return;
     if (!model.published) out.push({ pointer: `${base}/modelId`, code: 'MODEL_NOT_PUBLISHED', params });
     // QZ-048: the key's area must still exist (by stable id) in the texture's current areas
-    if (!(model.areas[q.textureId] ?? []).some((a) => a.areaId === q.key.areaId))
+    const areas = model.areas[q.textureId] ?? [];
+    if (q.textureId !== '' && q.key.areaId !== '' && !areas.some((a) => a.areaId === q.key.areaId))
       out.push({ pointer: `${base}/key/areaId`, code: 'AREA_NOT_FOUND', params });
   });
   return out;
@@ -57,7 +60,7 @@ export function checkQuizForPublish(quiz: Quiz, refs: QuizRefs): Finding[] {
   return [...out, ...checkQuizRefs(quiz, refs, 'publish')];
 }
 
-/** Model ids of the texture questions, distinct, in question order (QuizModelsChanged, R27/R43). */
+/** Model ids of the texture questions, distinct, in question order (QuizModelsChanged, R27/R43); none not chosen yet. */
 export const quizModelIds = (quiz: Quiz): string[] => [
-  ...new Set(quiz.questions.flatMap((q) => (q.type === 'TEXTURE_CLICK' ? [q.modelId] : []))),
+  ...new Set(quiz.questions.flatMap((q) => (q.type === 'TEXTURE_CLICK' && q.modelId !== '' ? [q.modelId] : []))),
 ];

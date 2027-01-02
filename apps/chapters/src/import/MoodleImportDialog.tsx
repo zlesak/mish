@@ -19,6 +19,7 @@ import { Progress } from '@mish/ui/progress';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
 import { ModelPicker } from '../common/ModelPicker';
+import { useViewer } from '../common/viewer';
 import { notConverted, skippedText, toCheck } from './skippedText';
 import { startImport, type ImportTarget } from './startImport';
 import { useOperation } from './useOperation';
@@ -78,6 +79,7 @@ const UPLOAD_SHARE = 30;
  */
 export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, target }: MoodleImportDialogProps) {
   const { t, i18n } = useTranslation('chapters');
+  const me = useViewer().user?.id;
   const [model, setModel] = useState<{ id: string; name: string } | null>(null);
   const [picking, setPicking] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -541,6 +543,8 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
         </div>
       </Dialog>
       <ModelPicker
+        // An import into a new chapter: it starts as a draft.
+        ownDraftsOf={me}
         target={picking ? { subchapterTitle: null, ...(model ? { selectedId: model.id } : {}) } : null}
         onSelect={(chosen) => {
           setModel(chosen);

@@ -14,7 +14,7 @@ import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
-import { hrefs, JOIN_STATE } from '../routes';
+import { hrefs } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
 import { BlockedNotice } from './BlockedNotice';
 import { blocking, hintsWithAnswer, questionOf, type EditorFinding } from './check';
@@ -116,7 +116,7 @@ function QuizEditorForm(props: FormProps) {
   const published = quiz?.state === 'published';
   const whoId = useId();
   const checkId = useId();
-  const arriveAt = (useLocation().state as Partial<typeof JOIN_STATE> | null)?.field;
+  const arriveAt = (useLocation().state as { field?: string } | null)?.field;
 
   const form = useQuizDraft({ quiz, restored });
   const { draft, refused } = form;
@@ -128,6 +128,9 @@ function QuizEditorForm(props: FormProps) {
   if (!narrow && outlineOpen) setOutlineOpen(false);
   const data = useQuizCheck(quiz, draft);
   const { check } = data;
+  // The list of areas takes the keyboard only once its model has come; until then it is disabled.
+  const arriveWaits =
+    arriveAt?.endsWith('/key/areaId') && [...data.models.values()].some((m) => m.status === 'loading');
   const save = useQuizSave(props, form, data);
   const { busy, dirty, sending, guard, takesLong, localDraft, requestSave, error: saveError } = save;
   const { blocked, conflict, reload, status } = save.state;
@@ -138,7 +141,15 @@ function QuizEditorForm(props: FormProps) {
   const write = conflict?.about === 'write' ? conflict : undefined;
   const savedByValues = { who: 'other', name: '', ...conflict?.by };
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
-    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole, narrow },
+    {
+      form,
+      save,
+      arriveAt: arriveWaits ? undefined : arriveAt,
+      reloaded: reloaded === true,
+      restored: restored !== undefined,
+      whole,
+      narrow,
+    },
   );
 
   // ---- what the form shows ----
@@ -196,7 +207,8 @@ function QuizEditorForm(props: FormProps) {
     todo: blocked ? undefined : todoWord(t, f),
     id: `${f.blocks}-${f.code}-${f.pointer}-${findings.slice(0, index).filter((o) => o.code === f.code && o.pointer === f.pointer).length}`,
     kind: t('check.kind', { code: f.code }),
-    severity: f.blocks === 'save' || published ? 'error' : 'warning',
+    // Only not filled in yet stands in the line of what is left (CH-059), though it stops publishing only (QZ-070).
+    severity: f.blocks === 'save' || published || (!blocked && todoWord(t, f) !== undefined) ? 'error' : 'warning',
     text: sentence(f),
     link: { label: t('check.goTo'), onPress: () => focus.showFinding(f.pointer) },
   }));

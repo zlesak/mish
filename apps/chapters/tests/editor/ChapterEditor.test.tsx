@@ -547,10 +547,10 @@ describe('creating a chapter (#25, #50)', () => {
     await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Stehenní kost');
     await type(threeSubchapters());
     await pickModel(t('editor.models.main'), 'Stehenní kost');
-    // The picker asked the server for published models only (a draft cannot go into a chapter).
-    const listed = sent('GET', '/api/models');
+    // A chapter not published is offered published models and the teacher's own drafts (CH-075), no one else's.
+    const listed = sent('GET', '/api/models').map((c) => c.url.searchParams);
     expect(listed.length).toBeGreaterThan(0);
-    expect(listed.every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
+    expect(listed.every((q) => q.get('state') === 'published' || q.get('ownerId') === 'alice-sub')).toBe(true);
     await pickModel(t('editor.models.row', { number: 2, title: 'Tělo kosti' }), 'Holenní kost');
     expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy();
 
@@ -1031,6 +1031,16 @@ describe('creating a chapter (#25, #50)', () => {
 });
 
 describe('editing a chapter', () => {
+  it.each([
+    ['a draft', 'draft', ['alice-sub']],
+    ['a published chapter', 'published', []],
+  ])('CH-075: the picker of %s asks for the own drafts only when not published', async (_, state, owners) => {
+    await openStored({ state });
+    await pickModel(t('editor.models.main'), 'Holenní kost');
+    const drafts = sent('GET', '/api/models').filter((c) => c.url.searchParams.get('state') === 'draft');
+    expect(drafts.map((c) => c.url.searchParams.get('ownerId'))).toEqual(owners);
+  });
+
   it('says the default-model warning once, with all its subchapters, before publishing', async () => {
     await openStored({ state: 'published', subchapterModels: [] });
     await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
