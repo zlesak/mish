@@ -44,7 +44,7 @@
           "url": "/api/docs/images/quiz-create-list.webp"
         },
         "width": 1200,
-        "height": 440,
+        "height": 424,
         "alt": "Výpis kvízů učitele s tlačítkem Nový kvíz a přepínačem Vše, Moje a Moje koncepty",
         "caption": "Výpis kvízů učitele",
         "withBorder": true
@@ -90,8 +90,8 @@
         "file": {
           "url": "/api/docs/images/quiz-create-basics.webp"
         },
-        "width": 1184,
-        "height": 666,
+        "width": 816,
+        "height": 678,
         "alt": "Část Název a nastavení formuláře Nový kvíz: název Kosti dolní končetiny: opakování, popis, časový limit 15 minut, prázdný nejvyšší počet pokusů, spjatá kapitola a volba Ukázat studentům správné odpovědi",
         "caption": "Název a nastavení kvízu",
         "withBorder": true
@@ -135,8 +135,8 @@
         "file": {
           "url": "/api/docs/images/quiz-create-question.webp"
         },
-        "width": 1152,
-        "height": 361,
+        "width": 816,
+        "height": 370,
         "alt": "Karta Otázka 1 s otázkou na nejdelší kost v těle, dvěma možnostmi a označenou správnou odpovědí Stehenní kost (femur)",
         "caption": "Otázka s jednou správnou odpovědí",
         "withBorder": true
@@ -181,8 +181,8 @@
           "url": "/api/docs/images/quiz-create-check.webp"
         },
         "width": 1152,
-        "height": 256,
-        "alt": "Panel Kontrola prázdného kvízu se zavřeným seznamem a tím, co před publikováním zbývá",
+        "height": 86,
+        "alt": "Lišta u spodního okraje nového kvízu s tím, co před publikováním zbývá (název, popis, otázka 1), a s tlačítky Uložit koncept a Publikovat",
         "caption": "Kontrola ukazuje, co před publikováním zbývá",
         "withBorder": true
       }

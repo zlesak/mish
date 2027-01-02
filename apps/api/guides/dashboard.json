@@ -176,6 +176,34 @@
       }
     },
     {
+      "id": "i-dashboard-admin",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/dashboard-admin.webp"
+        },
+        "width": 1280,
+        "height": 800,
+        "alt": "Přehled správce s blokem Správa (Najít osobu, Odchod učitele, Souhrn užívání, Skupiny) a blokem Vyžaduje pozornost",
+        "caption": "Přehled správce",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "i-dashboard-people",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/dashboard-people.webp"
+        },
+        "width": 1200,
+        "height": 410,
+        "alt": "Stránka Najít osobu s hledaným jménem horák a dvěma nalezenými lidmi, u každého login a role",
+        "caption": "Hledání osoby",
+        "withBorder": true
+      }
+    },
+    {
       "id": "p9",
       "type": "paragraph",
       "data": {
@@ -218,6 +246,20 @@
             "items": []
           }
         ]
+      }
+    },
+    {
+      "id": "i-dashboard-use",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/dashboard-use.webp"
+        },
+        "width": 1280,
+        "height": 800,
+        "alt": "Stránka Souhrn užívání s tlačítkem Stáhnout CSV, tabulkou obsahu a začátkem tabulky po měsících",
+        "caption": "Souhrn užívání",
+        "withBorder": true
       }
     },
     {

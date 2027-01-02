@@ -57,9 +57,9 @@
         "file": {
           "url": "/api/docs/images/quiz-view-chapter.webp"
         },
-        "width": 1168,
-        "height": 113,
-        "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem Stehenní kost: procvičení, počtem otázek, časovým limitem a posledním výsledkem 36 %, 4 z 11 bodů",
+        "width": 1152,
+        "height": 145,
+        "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem Stehenní kost: procvičení, počtem otázek, časovým limitem a posledním výsledkem 82 %, 9 z 11 bodů",
         "caption": "Kvíz pod textem kapitoly",
         "withBorder": true
       }
@@ -91,7 +91,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Detail kvízu s údaji o kvízu, tlačítkem Spustit kvíz a posledním výsledkem 4 z 11 bodů, 36 %",
+        "alt": "Detail kvízu s údaji o kvízu, tlačítkem Spustit kvíz a posledním výsledkem 9 z 11 bodů, 82 %",
         "caption": "Detail kvízu před spuštěním",
         "withBorder": true
       }
@@ -199,7 +199,7 @@
         },
         "width": 1280,
         "height": 740,
-        "alt": "Otázka 6 z 6 Označte na modelu hlavici stehenní kosti: celá stehenní kost ve výchozím pohledu s hlavicí v barvě a ostatními oblastmi ztlumenými, pod scénou vybrané písmeno v řadě písmen A až T a stav Uloženo",
+        "alt": "Otázka 6 z 6 Označte na modelu hlavici stehenní kosti: celá stehenní kost ve výchozím pohledu s hlavicí v barvě a ostatními oblastmi ztlumenými, vedle scény vybrané písmeno v řadě písmen A až T a stav Uloženo",
         "caption": "Otázka na model: klik do scény nebo volba písmena",
         "withBorder": true
       }
@@ -382,7 +382,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Výsledek kvízu se skóre 81 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zpět na kvíz a Zkusit znovu",
+        "alt": "Výsledek kvízu se skóre 82 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zpět na kvíz a Zkusit znovu",
         "caption": "Výsledek s rozpisem po otázkách",
         "withBorder": true
       }

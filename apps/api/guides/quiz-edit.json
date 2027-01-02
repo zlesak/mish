@@ -44,7 +44,7 @@
           "url": "/api/docs/images/quiz-edit-detail.webp"
         },
         "width": 1200,
-        "height": 478,
+        "height": 450,
         "alt": "Detail kvízu pro učitele s tlačítky Výsledky studentů, Upravit kvíz, Zrušit publikování a Smazat kvíz",
         "caption": "Detail kvízu pro vlastníka",
         "withBorder": true
@@ -57,8 +57,8 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-editor.webp"
         },
-        "width": 1280,
-        "height": 1500,
+        "width": 1200,
+        "height": 846,
         "alt": "Editor kvízu s nadpisem Upravit kvíz, osnovou vlevo a kartou zvolené otázky",
         "caption": "Editor kvízu",
         "withBorder": true
@@ -206,8 +206,8 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-matching.webp"
         },
-        "width": 1152,
-        "height": 441,
+        "width": 816,
+        "height": 530,
         "alt": "Karta otázky na přiřazování se třemi dvojicemi položek vlevo a vpravo",
         "caption": "Přiřazování: dvojice",
         "withBorder": true
@@ -220,8 +220,8 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-ordering.webp"
         },
-        "width": 1152,
-        "height": 545,
+        "width": 816,
+        "height": 634,
         "alt": "Karta otázky na seřazování s pěti položkami a tlačítky Nahoru a Dolů",
         "caption": "Seřazování: položky ve správném pořadí",
         "withBorder": true
@@ -234,8 +234,8 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-texture.webp"
         },
-        "width": 1152,
-        "height": 900,
+        "width": 816,
+        "height": 800,
         "alt": "Karta otázky Označení na modelu s modelem Stehenní kost (femur) a texturou Výběžky a plochy: vlevo seznam oblastí s hledáním a vybranou caput femoris, vedle něj 3D scéna se stehenní kostí a zvýrazněnou hlavicí",
         "caption": "Označení na modelu: model, textura a správná oblast",
         "withBorder": true

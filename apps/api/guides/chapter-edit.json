@@ -126,8 +126,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-image.webp"
         },
-        "width": 560,
-        "height": 446,
+        "width": 558,
+        "height": 492,
         "alt": "Dialog Vložit obrázek s polem Soubor obrázku, Popis pro odečítač a Popisek pod obrázkem",
         "caption": "Vložení obrázku",
         "withBorder": true
@@ -183,7 +183,7 @@
           "url": "/api/docs/images/chapter-edit-link.webp"
         },
         "width": 560,
-        "height": 546,
+        "height": 550,
         "alt": "Dialog Odkaz se záložkou V aplikaci, výběrem cíle Kapitola a seznamem kapitol o stehenní kosti",
         "caption": "Odkaz na kapitolu v aplikaci",
         "withBorder": true
@@ -228,7 +228,7 @@
           "url": "/api/docs/images/chapter-edit-publish.webp"
         },
         "width": 560,
-        "height": 628,
+        "height": 616,
         "alt": "Dialog Publikovat kapitolu s částí Komu kapitolu zpřístupnit, zvolenou možností Jen vybraným skupinám a studentům a tlačítky Přidat skupinu a Přidat studenta",
         "caption": "Komu kapitolu zpřístupnit",
         "withBorder": true
@@ -299,7 +299,7 @@
           "url": "/api/docs/images/chapter-edit-history.webp"
         },
         "width": 560,
-        "height": 238,
+        "height": 254,
         "alt": "Dialog Historie verzí se seznamem dřívějších verzí kapitoly, datem, autorkou uložení a tlačítkem Zobrazit",
         "caption": "Historie verzí kapitoly",
         "withBorder": true
@@ -336,7 +336,7 @@
           "url": "/api/docs/images/chapter-edit-restore.webp"
         },
         "width": 560,
-        "height": 614,
+        "height": 598,
         "alt": "Náhled verze 1 kapitoly v dialogu Historie verzí s tlačítky Zpět na seznam verzí a Obnovit tuto verzi",
         "caption": "Náhled a obnovení verze",
         "withBorder": true
@@ -392,7 +392,7 @@
           "url": "/api/docs/images/chapter-edit-import.webp"
         },
         "width": 560,
-        "height": 552,
+        "height": 544,
         "alt": "Dialog Import z Moodle do kapitoly s popisem obou možností, místem pro soubor ZIP a tlačítky Přidat na konec a Nahradit obsah",
         "caption": "Import do existující kapitoly",
         "withBorder": true
@@ -403,6 +403,20 @@
       "type": "paragraph",
       "data": {
         "text": "<b>Veřejná ukázka</b> (jen správce): u publikované kapitoly na stránce čtení zvolte <b>Nastavit jako veřejnou ukázku</b>. Dialog vypíše, co si pak kdokoli přečte bez přihlášení (text, obrázky, modely a jejich soubory, uvedené autory), upozorní na chybějící autory a licence a chce potvrdit, že práva zveřejnění dovolují. Ukázka je nejvýš jedna. Pozdější úpravy kapitoly a jejích modelů jsou veřejné hned; vyučující to u kapitoly čtou. Zveřejnění ukončí <b>Zrušit veřejnou ukázku</b>, zrušení publikování nebo smazání kapitoly."
+      }
+    },
+    {
+      "id": "i-chapter-edit-sample",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-edit-sample.webp"
+        },
+        "width": 560,
+        "height": 598,
+        "alt": "Dialog zveřejnění kapitoly Stehenní kost: proximální konec bez přihlášení: seznam toho, co si kdokoli přečte, upozornění na chybějícího autora nebo licenci, potvrzení práv a tlačítka Zrušit a Zveřejnit",
+        "caption": "Zveřejnění veřejné ukázky",
+        "withBorder": true
       }
     }
   ]

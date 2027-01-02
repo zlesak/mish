@@ -76,6 +76,12 @@ What the dataset holds (`scripts/seed/docs-data.ts`):
    Don't run the e2e suite on the docs stack before capturing: its warm-up adds "(e2e)" chapters, models and quizzes
    that would show in the teachers' lists. If it ran, start again from a fresh stack.
 
+   **Only the docs stack.** The capture does not check what `--base` points at. On a stack with other data the
+   pictures show that data (lists, the administrator's overview, people search, usage summary), and the run writes
+   there too: it starts and submits quiz attempts as Tereza, records reading and generates a new join code for the
+   docs group. Run it only on the fresh stack of step 1, never on one somebody works on. Look at every new picture
+   before you commit it: the repository is public.
+
    The script converts each picture to WebP with `cwebp`. It prints `N shots taken, F failed, S skipped`; a failed shot
    leaves `FAILED-<guide>-<shot>.png` (what the page showed) in the output directory, skips the rest of its guide and
    makes the run exit 1.

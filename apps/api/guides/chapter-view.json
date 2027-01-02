@@ -52,8 +52,8 @@
         "file": {
           "url": "/api/docs/images/chapter-view-progress.webp"
         },
-        "width": 960,
-        "height": 206,
+        "width": 948,
+        "height": 202,
         "alt": "Pruh tří podkapitol kapitoly Stehenní kost: tělo s první podkapitolou Tvar těla kosti, pozicí 1 z 3 a textem Přečteno 1 z 3",
         "caption": "Postup čtení kapitoly",
         "withBorder": true
@@ -115,6 +115,20 @@
       "type": "paragraph",
       "data": {
         "text": "Odkaz na stránku mimo MISH se nejdřív zeptá a ukáže celou adresu. <b>Otevřít v novém okně</b> stránku otevře, <b>Zůstat v MISH</b> vás vrátí ke čtení."
+      }
+    },
+    {
+      "id": "i-chapter-view-link",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-view-link.webp"
+        },
+        "width": 560,
+        "height": 354,
+        "alt": "Dialog Otevřít stránku mimo MISH? s celou adresou stránky a tlačítky Zůstat v MISH a Otevřít v novém okně",
+        "caption": "Otázka před odkazem mimo MISH",
+        "withBorder": true
       }
     },
     {
