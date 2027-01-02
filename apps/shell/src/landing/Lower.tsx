@@ -205,7 +205,7 @@ export function Lower() {
             {user ? t('overview') : t('start')}
           </a>
           {sample ? (
-            <p>
+            <p className={styles.sample}>
               {t('sample.text')} <a href={SAMPLE_PATH}>{t('sample.link')}</a>
             </p>
           ) : null}

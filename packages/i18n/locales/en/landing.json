@@ -102,7 +102,7 @@
   "forWhom": {
     "title": "Who MISH is for",
     "who": "For students and teachers of the University of Hradec Králové and Charles University. You sign in with your university account.",
-    "without": "Without an account you can try the sample on this page. For questions, turn to the operator named on the {contact}.",
+    "without": "Without an account you can try the 3D model and a short quiz on this page. For questions, turn to the operator named on the {contact}.",
     "teachers": "Do you teach and want to create content? Ask an administrator to add you to the group of teachers in the university sign-in system, then sign in again.",
     "contact": "Contact"
   },
