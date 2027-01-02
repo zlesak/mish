@@ -46,7 +46,7 @@
           "url": "/api/docs/images/chapter-delete-dialog.webp"
         },
         "width": 560,
-        "height": 304,
+        "height": 460,
         "alt": "Dialog Smazat kapitolu „Stehenní kost: proximální konec“? se seznamem, co se smaže a co zůstane, navázaným kvízem a tlačítky Ponechat a Smazat kapitolu",
         "caption": "Potvrzení smazání",
         "withBorder": true

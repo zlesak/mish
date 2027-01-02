@@ -81,8 +81,8 @@ const goToQuestion = (n) => ({ click: { role: 'button', name: `^Otázka ${n}, ` 
 const card = (n) => `section[aria-labelledby$="-title"]:has(h3:text-matches("^Otázka ${n}[^0-9]"))`;
 const editQuiz = [
   ...openQuiz,
-  { click: { role: 'link', name: '^Upravit$' } },
-  { waitForText: '^Základní údaje$' },
+  { click: { role: 'link', name: '^Upravit kvíz$' } },
+  { waitForText: '^Název a nastavení$' },
   { wait: 800 },
 ];
 const ACCESS = 'section[aria-labelledby]:has(h2:text-is("Zpřístupnění"))';
@@ -103,10 +103,16 @@ const publishToChosen = [
   { waitForText: '^Komu kapitolu zpřístupnit$' },
   { click: { role: 'button', name: 'Komu$' } },
   { click: { role: 'option', name: '^Jen vybraným' } },
-  { waitForText: 'Zatím nikdo není vybraný' },
+  { waitForText: 'Po publikování kapitolu uvidí' },
 ];
-/** The overview offers the guided tour to every new browser; the pictures decline it ("Teď ne"). */
-const dashboard = [{ goto: '/dashboard' }, { click: { role: 'button', name: '^Teď ne$' } }, { wait: 300 }];
+/** A new browser first shows the notice about learning data and, once it is hidden, offers the guided tour; the
+ * pictures hide the one ("Skrýt") and decline the other ("Teď ne"). */
+const dashboard = [
+  { goto: '/dashboard' },
+  { click: { role: 'button', name: '^Skrýt$' } },
+  { click: { role: 'button', name: '^Teď ne$' } },
+  { wait: 300 },
+];
 
 export const guides = {
   // First: Tereza's second practice attempt is then the latest result every other picture of her shows.
@@ -136,7 +142,7 @@ export const guides = {
       },
       {
         // Tereza answers the rest as a student who read the chapter: all right but the ordering (the player never
-        // offers its items in the right order, and leaving the question saves the order shown), 9 of 11 points.
+        // offers its items in the right order, and she confirms the order shown), 9 of 11 points.
         name: 'texture',
         steps: [
           goToQuestion(2),
@@ -151,6 +157,9 @@ export const guides = {
           { waitForText: '^Uloženo$' },
           goToQuestion(5),
           { waitForText: '^Otázka 5 z 6' },
+          // The order shown counts only once it is confirmed (or moved).
+          { click: { role: 'button', name: '^Pořadí je správně$' } },
+          { waitForText: '^Uloženo$' },
           goToQuestion(6),
           { waitForText: 'Nebo vyberte oblast podle písmene' },
           { waitForSelector: '[data-viewer-state="idle"]' },
@@ -217,7 +226,16 @@ export const guides = {
           { wait: 500 },
         ],
       },
-      { name: 'reader', steps: [...openChapter(CHAPTER), ...sceneReady] },
+      {
+        // Opened from the list without a search, so no word of the text is highlighted.
+        name: 'reader',
+        steps: [
+          { goto: '/chapters' },
+          { click: { role: 'link', name: `^${CHAPTER}$` } },
+          { waitForText: 'Obsah kapitoly' },
+          ...sceneReady,
+        ],
+      },
     ],
   },
   'profile-roles': {
@@ -268,11 +286,27 @@ export const guides = {
         // V11-11 (#88): Tereza has read the first subchapter of the second chapter; the bar and its count.
         name: 'progress',
         steps: [...openChapter(BODY), { waitForText: '^Přečteno 1 z 3$' }, { wait: 500 }],
-        // From the chapter's title (the top of the text column) to the progress bar and its count.
-        region: {
-          selector: 'div:has(> nav[aria-label^="Podkapitoly"])',
-          until: 'div:has(> nav[aria-label^="Podkapitoly"]) > [class*="progressBar"]',
-        },
+        // From the chapter's title to the progress bar and its count (a clip of the whole page, so the model pinned
+        // above the text does not cover the title).
+        region: { selector: 'main div:has(> h1)', until: '[class*="progressBar"]', padding: 10 },
+      },
+      {
+        // The question before a link out of MISH: a link typed into the editor and followed in the preview (not saved).
+        name: 'link',
+        steps: [
+          { signInAs: 'horakova' },
+          ...editChapter,
+          { selectText: 'kolodiafyzární úhel' },
+          { click: { role: 'button', name: '^Odkaz$' } },
+          { fill: { label: '^Adresa odkazu', text: 'https://www.wikiskripta.eu/w/Femur' } },
+          { click: { role: 'button', name: '^Použít$' } },
+          { click: { role: 'button', name: 'Náhled pro studenty' } },
+          { wait: 1500 },
+          { click: { role: 'link', name: '^kolodiafyzární úhel' } },
+          { waitForText: 'wikiskripta' },
+          { wait: 500 },
+        ],
+        region: { selector: '[role="alertdialog"], [role="dialog"]:has-text("wikiskripta")' },
       },
     ],
   },
@@ -328,7 +362,7 @@ export const guides = {
           { select: { label: '^Nahoru \\(kraniálně\\) míří osa', option: '−X' } },
           { wait: 500 },
         ],
-        region: { selector: 'div[role="group"]:has(> span:text-is("Anatomická orientace"))', padding: 16 },
+        region: { selector: 'div[role="group"]:has(> span > span:text-is("Anatomická orientace"))' },
       },
       {
         name: 'warning',
@@ -345,6 +379,7 @@ export const guides = {
             },
           },
           { waitForCount: { text: '^bez virů$', count: 4 } },
+          { click: { role: 'button', name: '^Celý seznam' } },
           { waitForText: 'tuberculum adductorium' },
           { wait: 500 },
         ],
@@ -378,11 +413,10 @@ export const guides = {
         steps: [
           ...openModel,
           { click: { role: 'link', name: '^Upravit model$' } },
-          { click: { role: 'button', name: '^Vytvořit obrázek$' } },
-          { waitForSelector: 'img[alt^="Obrázek modelu"]' },
-          { wait: 800 },
+          { waitForText: '^Automatický obrázek$' },
+          { wait: 1500 },
         ],
-        region: { selector: 'section:has(> h2:text-is("Obrázek modelu"))' },
+        region: { selector: 'section:has(> :is(h2, h3):text-is("Obrázek modelu"))', padding: 8 },
       },
       {
         // A new CSV for "Výběžky a plochy" without caput femoris (a new CSV pairs with a stored texture by the texture's
@@ -412,7 +446,7 @@ export const guides = {
         name: 'dialog',
         steps: [
           ...openModel,
-          { click: { role: 'button', name: '^Smazat$' } },
+          { click: { role: 'button', name: '^Smazat model$' } },
           { waitForSelector: '[role="alertdialog"]:has-text("smazat ho nejde")' },
           { wait: 300 },
         ],
@@ -439,15 +473,16 @@ export const guides = {
               text: 'Kyčelní kloub spojuje hlavici stehenní kosti s jamkou pánevní kosti.',
             },
           },
-          // Back to the top: the name above the text.
-          { scrollTo: { selector: 'main h1', top: 0 } },
+          // Back to the top: the heading and the name above the text.
+          { scrollTo: { selector: 'main h1', top: 24 } },
           { wait: 500 },
         ],
       },
       {
+        // The default model above the outline and the model of each subchapter in it.
         name: 'models',
-        steps: [...editChapter, { waitForText: 'Modely podkapitol' }],
-        region: { selector: 'section:has(h2:text-is("Modely podkapitol"))' },
+        steps: [...editChapter, { wait: 500 }],
+        region: { selector: 'div[class^="outline-"]', padding: 16 },
       },
       {
         name: 'area',
@@ -469,6 +504,16 @@ export const guides = {
         ],
         region: { selector: '[role="dialog"]' },
       },
+      {
+        // Writing by subchapter: the second one alone. Last: the browser remembers the choice.
+        name: 'parts',
+        steps: [
+          ...editChapter,
+          { click: { role: 'button', name: '^Po podkapitolách$' } },
+          { click: { role: 'button', name: '^2\\. Velký a malý chocholík' } },
+          { wait: 1500 },
+        ],
+      },
     ],
   },
   'chapter-edit': {
@@ -488,7 +533,12 @@ export const guides = {
           { click: { role: 'menuitem', name: '^Obrázek' } },
           { waitForText: 'Velký obrázek se před nahráním zmenší' },
         ],
-        region: { selector: '[role="dialog"]' },
+        // Just inside the dialog's edge (it has 24 px of padding): its half pixel would show the page behind.
+        region: {
+          selector: '[role="dialog"] > [class^="header"]',
+          until: '[role="dialog"] > [class^="actions"]',
+          padding: 23,
+        },
       },
       {
         name: 'link',
@@ -534,6 +584,18 @@ export const guides = {
         ],
         region: { selector: '[role="dialog"]' },
       },
+      {
+        // The administrator's dialog before a chapter becomes the public sample (not confirmed).
+        name: 'sample',
+        steps: [
+          { signInAs: 'kral' },
+          ...openChapter(CHAPTER),
+          { click: { role: 'button', name: '^Nastavit jako veřejnou ukázku$' } },
+          { waitForSelector: '[role="dialog"], [role="alertdialog"]' },
+          { wait: 1500 },
+        ],
+        region: { selector: '[role="dialog"], [role="alertdialog"]' },
+      },
     ],
   },
   'chapter-delete': {
@@ -545,7 +607,7 @@ export const guides = {
         steps: [
           ...editChapter,
           { click: { role: 'button', name: '^Smazat kapitolu$' } },
-          { waitForText: 'Smazání nejde vrátit' },
+          { waitForText: '^Smaže se:$' },
         ],
         region: { selector: '[role="alertdialog"], [role="dialog"]' },
       },
@@ -582,30 +644,29 @@ export const guides = {
       // The page without the empty rest of the tall window.
       {
         name: 'list',
-        steps: [{ goto: '/quizzes' }, { waitForText: 'Vytvořit kvíz' }, { waitForText: QUIZ }],
+        steps: [{ goto: '/quizzes' }, { waitForText: '^Nový kvíz$' }, { waitForText: QUIZ }],
         region: { selector: 'main', until: 'main > :last-child' },
+      },
+      {
+        // Before anything is written: the bar at the bottom says what is still missing.
+        name: 'check',
+        steps: [{ goto: '/quizzes/new' }, { waitForText: '^Název a nastavení$' }, { waitForText: 'Před publikováním zbývá' }, { wait: 500 }],
+        region: { selector: '[aria-label="Akce editoru kvízu"]' },
       },
       {
         name: 'basics',
         steps: [
-          { goto: '/quizzes/new' },
-          { waitForText: '^Základní údaje$' },
           { fill: { label: '^Název kvízu', text: 'Kosti dolní končetiny: opakování' } },
           { fill: { label: '^Popis', text: 'Opakování názvosloví kostí dolní končetiny před zápočtem.' } },
           { fill: { label: '^Časový limit', text: '15' } },
           { wait: 500 },
         ],
-        region: { selector: 'section:has(> h2:text-is("Základní údaje"))', padding: 16 },
-      },
-      {
-        // Before the first question is written: the check lists what is still missing.
-        name: 'check',
-        steps: [{ scrollTo: 'section:has(:is(h2, h3):text-is("Kontrola"))' }, { wait: 500 }],
-        region: { selector: 'section:has(:is(h2, h3):text-is("Kontrola"))' },
+        region: { selector: 'section:has(> h2:text-is("Název a nastavení"))' },
       },
       {
         name: 'question',
         steps: [
+          { click: { role: 'button', name: '^1\\s*Bez znění' } },
           { fill: { label: '^Text otázky', text: 'Která kost je nejdelší v lidském těle?' } },
           { fill: { label: '^Možnost 1', text: 'Stehenní kost (femur)' } },
           { fill: { label: '^Možnost 2', text: 'Holenní kost (tibia)' } },
@@ -628,24 +689,26 @@ export const guides = {
         steps: [...openQuiz, { wait: 500 }],
         region: { selector: 'main', until: 'main > :last-child' },
       },
-      { name: 'editor', steps: [...editQuiz] },
+      {
+        name: 'editor',
+        steps: [...editQuiz, { click: { role: 'button', name: '^1\\s*Která část' } }, { wait: 500 }],
+        // Without the empty rest of the tall window and the bar at its bottom.
+        region: { selector: 'main', until: 'main section[aria-labelledby$="-questions"]' },
+      },
       {
         name: 'matching',
-        steps: [{ click: { role: 'button', name: '^Rozbalit otázku 4$' } }, { wait: 300 }],
+        steps: [{ click: { role: 'button', name: '^4\\s*Přiřaďte' } }, { wait: 500 }],
         region: { selector: card(4) },
       },
       {
         name: 'ordering',
-        steps: [{ click: { role: 'button', name: '^Rozbalit otázku 5$' } }, { wait: 300 }],
+        steps: [{ click: { role: 'button', name: '^5\\s*Seřaďte' } }, { wait: 500 }],
         region: { selector: card(5) },
       },
       {
         name: 'texture',
         steps: [
-          // The cards opened for the shots before: their move buttons would show through the sticky action bar.
-          { click: { role: 'button', name: '^Sbalit otázku 4$' } },
-          { click: { role: 'button', name: '^Sbalit otázku 5$' } },
-          { click: { role: 'button', name: '^Rozbalit otázku 6$' } },
+          { click: { role: 'button', name: '^6\\s*Označte' } },
           { click: { role: 'button', name: '^Ukázat model$' } },
           { waitForSelector: '[data-viewer-state="idle"]' },
           { wait: 1500 },
@@ -669,8 +732,8 @@ export const guides = {
         name: 'dialog',
         steps: [
           ...openQuiz,
-          { click: { role: 'button', name: '^Smazat$' } },
-          { waitForText: 'Opravdu chcete smazat kvíz' },
+          { click: { role: 'button', name: '^Smazat kvíz$' } },
+          { waitForText: '^Smaže se:$' },
         ],
         region: { selector: '[role="alertdialog"], [role="dialog"]' },
       },
@@ -729,6 +792,24 @@ export const guides = {
           { wait: 1500 },
         ],
       },
+      {
+        name: 'admin',
+        steps: [{ signInAs: 'kral' }, ...dashboard, { waitForText: '^Nově publikováno$' }, { wait: 1500 }],
+      },
+      {
+        name: 'people',
+        steps: [
+          { goto: '/people' },
+          { fill: { label: '^Hledat podle jména', text: 'horák' } },
+          { waitForText: 'Jana Horáková' },
+          { wait: 800 },
+        ],
+        region: { selector: 'main', until: 'main > :last-child' },
+      },
+      {
+        name: 'use',
+        steps: [{ goto: '/use-summary' }, { waitForText: '^Po měsících$' }, { wait: 800 }],
+      },
     ],
   },
   'my-study': {
@@ -778,6 +859,8 @@ export const guides = {
           { waitForText: '^Kvalita otázek$' },
           { click: { role: 'button', name: '^Zobrazit podrobnosti otázky 6$' } },
           { waitForText: '^Kterou oblast studenti vybírali$' },
+          // Back to the top: scrolled, the picture would show the hidden skip link over its edge.
+          { scrollTo: { selector: 'h1', top: 200 } },
           { wait: 500 },
         ],
         region: { selector: section('Kvalita otázek'), padding: 16 },
@@ -796,7 +879,9 @@ export const guides = {
       { name: 'list', steps: [{ goto: '/courses/groups' }, { waitForText: GROUP }, { wait: 500 }] },
       {
         name: 'detail',
-        steps: [{ click: { role: 'link', name: GROUP } }, { waitForText: 'login novakova' }, { wait: 500 }],
+        steps: [{ click: { role: 'link', name: GROUP } }, { waitForText: '^12 členů$' }, { waitForText: 'Nováková' }, { wait: 500 }],
+        // The whole page, down to the members of the group.
+        region: { selector: 'main', until: 'main' },
       },
       {
         name: 'code',
@@ -818,6 +903,8 @@ export const guides = {
   'chapter-access': {
     user: 'horakova',
     themes: ['light'],
+    // Tall enough for the panel with the open form under the header.
+    viewport: { width: 1280, height: 1100 },
     shots: [
       {
         name: 'panel',
@@ -855,6 +942,26 @@ export const guides = {
         ],
         region: { selector: '[role="dialog"]:has(h2:text-is("Vybrat skupinu"))' },
       },
+      {
+        // The administrator's page of one student: what she can open and why.
+        name: 'person',
+        steps: [
+          { signInAs: 'kral' },
+          { goto: '/people' },
+          { fill: { label: '^Hledat podle jména', text: 'novakova' } },
+          { click: { role: 'link', name: 'Tereza Nováková' } },
+          { waitForText: '^Co může otevřít$' },
+          { waitForText: BODY },
+          { scrollTo: { selector: 'h2:text-is("Co může otevřít")', top: 80 } },
+          { wait: 800 },
+        ],
+        region: {
+          // From "what this person can open" to the end of the quizzes.
+          selector: 'main section:nth-of-type(1)',
+          until: 'main section:nth-of-type(3)',
+          padding: 16,
+        },
+      },
     ],
   },
   'course-view': {
@@ -886,8 +993,8 @@ export const guides = {
   'course-manage': {
     user: 'horakova',
     themes: ['light'],
-    // Tall enough for the whole form of the course, its three chapters too, above the sticky save bar.
-    viewport: { width: 1280, height: 1400 },
+    // Tall enough for the whole editor of the course: the form with its three chapters, the owners and the sharing card.
+    viewport: { width: 1280, height: 1550 },
     shots: [
       // The page without the empty rest of the tall window.
       {

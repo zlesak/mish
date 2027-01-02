@@ -52,7 +52,7 @@
         },
         "width": 1280,
         "height": 900,
-        "alt": "Editor nové kapitoly s názvem Kyčelní kloub, panelem Kontrola, lištou formátování a první větou textu",
+        "alt": "Editor nové kapitoly s názvem Kyčelní kloub, tlačítkem Vybrat model, osnovou, lištou formátování, první větou textu a lištou u spodního okraje s tím, co před uložením zbývá",
         "caption": "Nová kapitola v editoru",
         "withBorder": true
       }
@@ -97,6 +97,20 @@
       }
     },
     {
+      "id": "i-chapter-create-parts",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/chapter-create-parts.webp"
+        },
+        "width": 1280,
+        "height": 900,
+        "alt": "Editor kapitoly Po podkapitolách: v osnově vybraná podkapitola Velký a malý chocholík s jejím modelem, vpravo jen její text a tlačítka Předchozí a Další",
+        "caption": "Psaní po podkapitolách",
+        "withBorder": true
+      }
+    },
+    {
       "id": "h4",
       "type": "header",
       "data": {
@@ -134,9 +148,9 @@
         "file": {
           "url": "/api/docs/images/chapter-create-models.webp"
         },
-        "width": 1152,
-        "height": 532,
-        "alt": "Panel Modely podkapitol: výchozí model Stehenní kost (femur) a tři podkapitoly, každá s vybraným modelem",
+        "width": 340,
+        "height": 486,
+        "alt": "Levý sloupec editoru: výchozí model kapitoly Stehenní kost (femur) a osnova se třemi podkapitolami, u každé obrázek modelu, u vybrané tlačítko s modelem a jeho názvem",
         "caption": "Modely podkapitol",
         "withBorder": true
       }
@@ -187,7 +201,7 @@
           "url": "/api/docs/images/chapter-create-area.webp"
         },
         "width": 560,
-        "height": 400,
+        "height": 396,
         "alt": "Dialog Propojit text s oblastí modelu s poli Model, Textura a Oblast a tlačítkem Propojit",
         "caption": "Propojení textu s oblastí",
         "withBorder": true
@@ -254,7 +268,7 @@
           "url": "/api/docs/images/chapter-create-import.webp"
         },
         "width": 560,
-        "height": 528,
+        "height": 516,
         "alt": "Dialog Import z Moodle s výběrem výchozího modelu kapitoly a místem pro soubor ZIP",
         "caption": "Import knihy z Moodle",
         "withBorder": true

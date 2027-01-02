@@ -44,7 +44,7 @@
           "url": "/api/docs/images/learning-analytics-reach.webp"
         },
         "width": 1152,
-        "height": 396,
+        "height": 397,
         "alt": "Panel Dosah kapitoly s textem Kapitolu otevřelo 12 studentů a tabulkou tří podkapitol s počty otevření, dočtení a mediánem doby čtení",
         "caption": "Dosah kapitoly",
         "withBorder": true
@@ -83,8 +83,8 @@
         "file": {
           "url": "/api/docs/images/learning-analytics-problems.webp"
         },
-        "width": 1168,
-        "height": 380,
+        "width": 432,
+        "height": 395,
         "alt": "Část Problémové oblasti modelu stehenní kosti: ze 2 kvízů, oblasti caput femoris a trochanter major s počtem zadaných otázek a podílem chyb",
         "caption": "Problémové oblasti modelu",
         "withBorder": true
@@ -174,7 +174,7 @@
           "url": "/api/docs/images/learning-analytics-quality.webp"
         },
         "width": 1184,
-        "height": 847,
+        "height": 807,
         "alt": "Část Kvalita otázek s tabulkou otázek, úspěšností a rozlišovací schopností a rozbalenými podrobnostmi otázky na model se seznamem vybíraných oblastí",
         "caption": "Kvalita otázek",
         "withBorder": true

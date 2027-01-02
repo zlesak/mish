@@ -41,7 +41,7 @@
           "url": "/api/docs/images/quiz-delete-dialog.webp"
         },
         "width": 560,
-        "height": 208,
+        "height": 364,
         "alt": "Dialog Smazat kvíz se jménem kvízu, seznamem, co se smaže a co zůstane, a tlačítky Ponechat a Smazat kvíz",
         "caption": "Smazání kvízu",
         "withBorder": true

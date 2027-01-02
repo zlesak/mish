@@ -57,7 +57,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Formulář Nahrát model: panel Kontrola bez chyb s jedním upozorněním a rozpoznaným modelem OBJ se 3 texturami, pod ním název Stehenní kost, nový sken a prázdný popis pro studenty, dole lišta se 6 soubory",
+        "alt": "Formulář Nahrát model: panel Kontrola bez chyb se dvěma upozorněními a rozpoznaným modelem OBJ se 3 texturami, pod ním název Stehenní kost, nový sken a prázdný popis pro studenty, dole lišta se 6 soubory",
         "caption": "Formulář s nahranými soubory",
         "withBorder": true
       }
@@ -87,8 +87,8 @@
         "file": {
           "url": "/api/docs/images/model-create-orientation.webp"
         },
-        "width": 1150,
-        "height": 288,
+        "width": 670,
+        "height": 112,
         "alt": "Část Anatomická orientace s osou +Z dopředu, osou −X nahoru a tlačítkem Odebrat orientaci",
         "caption": "Anatomická orientace modelu",
         "withBorder": true
@@ -131,8 +131,8 @@
           "url": "/api/docs/images/model-create-warning.webp"
         },
         "width": 1152,
-        "height": 224,
-        "alt": "Panel Kontrola s upozorněním, že barva oblasti tuberculum adductorium ze souboru oblastí v textuře není a oblast nepůjde zvýraznit",
+        "height": 238,
+        "alt": "Panel Kontrola s otevřeným seznamem tří upozornění, mezi nimi že barva oblasti tuberculum adductorium ze souboru oblastí v textuře není a oblast nepůjde zvýraznit",
         "caption": "Upozornění na barvu, která v textuře chybí",
         "withBorder": true
       }
@@ -198,7 +198,7 @@
           "url": "/api/docs/images/model-create-publish.webp"
         },
         "width": 560,
-        "height": 336,
+        "height": 380,
         "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit koncept a Přesto publikovat",
         "caption": "Dotaz před publikováním s upozorněními",
         "withBorder": true

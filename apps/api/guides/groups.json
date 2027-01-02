@@ -89,9 +89,9 @@
         "file": {
           "url": "/api/docs/images/groups-detail.webp"
         },
-        "width": 1280,
-        "height": 800,
-        "alt": "Detail skupiny 1. ročník VL – kruh 3 s polem pro hledání studentů a seznamem 12 členů",
+        "width": 1200,
+        "height": 1355,
+        "alt": "Detail skupiny 1. ročník VL – kruh 3 s názvem a popisem, kódem pro zápis a částí Členové s polem pro hledání studentů a seznamem 12 členů",
         "caption": "Detail skupiny",
         "withBorder": true
       }
