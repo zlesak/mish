@@ -64,7 +64,7 @@
             "items": []
           },
           {
-            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy; správce u nich čte i jméno vlastníka). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
+            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy). Správce má přehled jiný (viz <i>Správce</i> níže).",
             "meta": {},
             "items": []
           }
@@ -101,7 +101,7 @@
         "meta": {},
         "items": [
           {
-            "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkazy pod blokem vypíšou všechny kvízy nebo všechny kapitoly k opravě. Když je co opravit, stojí tento blok první přes celou šířku; když je vše v pořádku, je to jeden řádek pod koncepty a odevzdanými kvízy.",
+            "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkazy pod blokem vypíšou všechny kvízy nebo všechny kapitoly k opravě. Když je co opravit, stojí tento blok první přes celou šířku; když je vše v pořádku, je to jeden řádek pod koncepty a odevzdanými kvízy. Kdo je i správce, má tu k opravě obsah všech vlastníků, se jménem vlastníka.",
             "meta": {},
             "items": []
           },
@@ -138,10 +138,48 @@
       }
     },
     {
+      "id": "h-admin",
+      "type": "header",
+      "data": {
+        "text": "Správce",
+        "level": 2
+      }
+    },
+    {
+      "id": "u-admin",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "<b>Správa</b> (nahoře): <b>Najít osobu</b> (hledání podle jména nebo loginu, údaje osoby a co vlastní), <b>Odchod učitele</b> (návod, co a komu předat), <b>Souhrn užívání</b> a <b>Skupiny</b>; pod nimi odkazy na všechny modely, kapitoly, kvízy a kurzy.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Vyžaduje pozornost</b>: kapitoly a kvízy všech vlastníků, které potřebují opravu, se jménem vlastníka. <b>Opravit</b> otevře editor. Když je co opravit, stojí pod blokem <b>Správa</b>; když je vše v pořádku, je to jeden řádek níž.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b> se ukážou, jen když sami čtete kapitolu nebo máte rozepsaný kvíz. Dole je <b>Nově publikováno</b> se jménem vlastníka. Vaše odevzdané kvízy jsou v nabídce účtu pod <b>Moje výsledky</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kdo je správce i vyučující, má pod blokem <b>Správa</b> přehled učitele; <b>Vyžaduje pozornost</b> v něm hlásí k opravě obsah všech vlastníků.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
       "id": "p9",
       "type": "paragraph",
       "data": {
-        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Správce má nad bloky odkaz <b>Najít osobu</b>: hledání podle jména nebo loginu, údaje osoby a co vlastní (viz návod <i>Odchod učitele</i>). Vedle něj je <b>Souhrn užívání</b>. Úvodní stránka na adrese / zůstává veřejná."
+        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Úvodní stránka na adrese / zůstává veřejná."
       }
     },
     {

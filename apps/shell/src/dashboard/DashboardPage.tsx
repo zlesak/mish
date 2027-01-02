@@ -3,17 +3,16 @@ import { hasFailed, useTranslation } from '@mish/i18n';
 import { DataNoticeSlot } from '../dataNotice/DataNoticeSlot';
 import { useDataNoticePending } from '../dataNotice/state';
 import { ShellPage } from '../layout/ShellPage';
-import { paths } from '../paths';
 import { WithTexts } from '../texts';
 import { isOffered, TourOfferSlot, usePhone } from '../tour/TourOfferSlot';
-import { ButtonLink } from './Block';
-import styles from './Dashboard.module.css';
+import { AdminTasks } from './AdminTasks';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
 
 /**
  * Přehled po přihlášení (/dashboard, #63, R54): a lazy chunk of the shell, composed by the UI from existing listings
- * (R55). A teacher gets the teacher's blocks, everybody else (every signed-in user is a student, D1) the student's.
+ * (R55). A teacher gets the teacher's blocks, everybody else (every signed-in user is a student, D1) the student's;
+ * an administrator gets their own tasks first (NAV-033).
  * Every block has its own query, skeleton, empty state and error, so one failing request never breaks the page.
  */
 export default function DashboardPage() {
@@ -53,13 +52,8 @@ function Overview() {
       {/* AN-070: under the heading at every width. */}
       <DataNoticeSlot />
       {phone ? <TourOfferSlot /> : null}
-      {/* #1061: the admin's way to a person, to what they own and to hand it over. */}
-      {hasRole('admin') ? (
-        <p className={styles.adminLinks}>
-          <ButtonLink href={paths.people}>{t('dashboard:findPerson')}</ButtonLink>
-          <ButtonLink href={paths.useSummary}>{t('dashboard:useSummary')}</ButtonLink>
-        </p>
-      ) : null}
+      {/* #1061: the admin's own tasks, above what they have as a teacher or a student. */}
+      {hasRole('admin') ? <AdminTasks /> : null}
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

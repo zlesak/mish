@@ -23,7 +23,8 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, wh
 }
 
 /**
- * The student of the overview scenario: carol (an administrator without `teacher` sees the student's overview, D1/D2).
+ * Who has something started in the overview scenario: carol, an administrator without `teacher`, whose overview shows it
+ * under her tasks (NAV-033).
  * bart is not used: the other specs leave him many running attempts, and the overview lists only the five with the
  * earliest deadlines, so his own would sometimes not be among them. Nobody else uses carol's attempts or reading.
  */
