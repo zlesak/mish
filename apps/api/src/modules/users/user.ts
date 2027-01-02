@@ -83,6 +83,16 @@ export const listQuerySchema = z.object({
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
 
+/** searchPeople (#1061): `q` as in searchStudents, paged; the page is bounded so a search never lists everybody. */
+export const PEOPLE_PAGE_MAX = 50;
+
+export const peopleQuerySchema = z.object({
+  q: studentQuerySchema.shape.q,
+  page: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  size: z.coerce.number().int().min(1).max(PEOPLE_PAGE_MAX).default(20),
+});
+export type PeopleQuery = z.output<typeof peopleQuerySchema>;
+
 /**
  * A display name from token claims as plain, untrusted text: control and format characters (bidi overrides, zero
  * width) removed, whitespace collapsed, at most MAX_NAME_LENGTH characters. Markup is kept as literal text; it is never

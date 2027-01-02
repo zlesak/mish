@@ -273,6 +273,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `operation.cancel-others` | `cancelOperation` | ne (404) | ne (404) | **ano** – jde zrušit |  |
 | `search.reindex` | `reindexSearch` | ne | ne | **ano** | Nové ve v1. |
 | `user.read-teachers` | `listUsers` | ne | ne | **ano** | Nové ve v1. |
+| `user.read-people` | `searchPeople`, `getPerson` | ne | ne | **ano** | Nové (#1061): hledání osoby a její údaje; otevření cizí osoby se audituje (AUD-013). |
 | `user.read-students` | `searchStudents` | ne | **ano** | **ano** | Nové ve v1.1. |
 | `user.search-teachers` | `searchTeachers` (PV-3) | ne | **ano** | **ano** | Nové po v1; i pro výběr spolupracovníka kapitoly (ADR 0010 R103). |
 | `documentation.read` | `listDocsGuides`, `getDocsGuide`, `getDocsImage` | **ano** – role návodu | **ano** – role návodu | **ano** – role návodu | Starý systém filtruje návody na serveru podle rolí; M2-13 je měl jako statické soubory. |

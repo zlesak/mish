@@ -1,0 +1,59 @@
+{
+  "search": {
+    "title": "Find a person",
+    "label": "Search for a person",
+    "field": "Name or login",
+    "placeholder": "At least 3 characters",
+    "short": "Type at least 3 characters of a name or login. Only people who have signed in to MISH at least once are found.",
+    "count": "{count, plural, =0 {Nobody found} one {# person found} other {# people found}}",
+    "counting": "Searching…",
+    "results": "People found",
+    "none": {
+      "title": "There is nobody like that",
+      "text": "Try a part of the name or the login. Someone who has never signed in to MISH is not found."
+    },
+    "pages": "Pages of people found",
+    "previous": "Previous",
+    "next": "Next",
+    "page": "Page {page}",
+    "open": "{name} ({login})"
+  },
+  "login": "Login",
+  "noLogin": "unknown",
+  "roles": "Roles",
+  "lastSeen": "Last in MISH",
+  "person": {
+    "title": "Person",
+    "loading": "Loading the person",
+    "lastSeenHint": "Time of the last signed-in request, to 15 minutes.",
+    "back": "Back to the search",
+    "guide": "Guide: a teacher leaves",
+    "handover": "You change the owner on the page of the item, for a course in its editor under Owners.",
+    "unknown": {
+      "title": "Person not found",
+      "text": "MISH does not know this person: they have not signed in yet, or their record was deleted."
+    }
+  },
+  "section": {
+    "chapters": "Chapters they own",
+    "models": "Models they own",
+    "quizzes": "Quizzes they own",
+    "courses": "Courses they own",
+    "groups": "Groups they own",
+    "member": "Groups they are in"
+  },
+  "count": "{count, plural, one {# item} other {# items}}",
+  "empty": "Nothing.",
+  "loading": "Loading: {section}",
+  "more": "Show more: {section}",
+  "capped": "The first {shown} of {total} are shown. More appear after a handover.",
+  "error": {
+    "title": "Could not load: {section}",
+    "personTitle": "The person could not be loaded",
+    "text": "Please try again.",
+    "retry": "Try again"
+  },
+  "draft": "Draft",
+  "moodle": "From Moodle, the owner cannot be changed",
+  "owners": "{count, plural, one {Only owner} other {# owners}}"
+}

@@ -17,7 +17,12 @@ export const paths = {
   profile: '/profile',
   docs: '/help',
   docsGuide: '/help/:guideId',
+  /** The admin's search for a person and one person's page (#1061, AUTH-028). */
+  people: '/people',
+  person: '/people/:personId',
 } as const;
+
+export const personHref = (personId: string) => `${paths.people}/${encodeURIComponent(personId)}`;
 
 /** A guide of the documentation (lazy chunk, M2-13, R37). */
 export const docsHref = (guideId: string) => `${paths.docs}/${guideId}`;
@@ -32,10 +37,12 @@ export const legacyPaths = { administration: '/administration/*' } as const;
  * Shell pages behind sign-in and the realm role they need (RequireRole in App.tsx; the e2e sweep visits them only as a
  * signed-in persona). Every signed-in user has `student` (the realm's default role, D1).
  */
-export const pathRoles = { [paths.profile]: 'student', [paths.dashboard]: 'student' } as const satisfies Record<
-  string,
-  'student' | 'teacher' | 'admin'
->;
+export const pathRoles = {
+  [paths.profile]: 'student',
+  [paths.dashboard]: 'student',
+  [paths.people]: 'admin',
+  [paths.person]: 'admin',
+} as const satisfies Record<string, 'student' | 'teacher' | 'admin'>;
 
 /** Sections of the information page (#39), the targets of the footer links and the documentation icon. */
 export const infoSections = [

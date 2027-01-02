@@ -1,0 +1,59 @@
+{
+  "search": {
+    "title": "Najít osobu",
+    "label": "Hledat osobu",
+    "field": "Jméno nebo login",
+    "placeholder": "Aspoň 3 znaky",
+    "short": "Napište aspoň 3 znaky jména nebo loginu. Najdou se jen lidé, kteří se do MISH aspoň jednou přihlásili.",
+    "count": "{count, plural, =0 {Nikdo nenalezen} one {Nalezen # člověk} few {Nalezeni # lidé} many {Nalezeno # člověka} other {Nalezeno # lidí}}",
+    "counting": "Hledám…",
+    "results": "Nalezení lidé",
+    "none": {
+      "title": "Nikdo takový tu není",
+      "text": "Zkuste část jména nebo login. Kdo se do MISH ještě nepřihlásil, ten se nenajde."
+    },
+    "pages": "Stránkování nalezených lidí",
+    "previous": "Předchozí",
+    "next": "Další",
+    "page": "Strana {page}",
+    "open": "{name} ({login})"
+  },
+  "login": "Login",
+  "noLogin": "neznámý",
+  "roles": "Role",
+  "lastSeen": "Naposledy v MISH",
+  "person": {
+    "title": "Osoba",
+    "loading": "Načítám údaje osoby",
+    "lastSeenHint": "Čas posledního požadavku po přihlášení, s přesností na 15 minut.",
+    "back": "Zpět na hledání",
+    "guide": "Návod: Odchod učitele",
+    "handover": "Vlastníka změníte na stránce položky, u kurzu v editoru v části Vlastníci.",
+    "unknown": {
+      "title": "Osoba nenalezena",
+      "text": "MISH tuto osobu nezná: ještě se nepřihlásila, nebo byl její záznam smazán."
+    }
+  },
+  "section": {
+    "chapters": "Kapitoly, které vlastní",
+    "models": "Modely, které vlastní",
+    "quizzes": "Kvízy, které vlastní",
+    "courses": "Kurzy, které vlastní",
+    "groups": "Skupiny, které vlastní",
+    "member": "Skupiny, ve kterých je"
+  },
+  "count": "{count, plural, one {# položka} few {# položky} many {# položky} other {# položek}}",
+  "empty": "Nic.",
+  "loading": "Načítám: {section}",
+  "more": "Zobrazit další: {section}",
+  "capped": "Zobrazeno prvních {shown} z {total}. Po předání se ukážou další.",
+  "error": {
+    "title": "Nepodařilo se načíst: {section}",
+    "personTitle": "Údaje osoby se nepodařilo načíst",
+    "text": "Zkuste to prosím znovu.",
+    "retry": "Zkusit znovu"
+  },
+  "draft": "Koncept",
+  "moodle": "Z Moodlu, vlastníka nelze změnit",
+  "owners": "{count, plural, one {Jediný vlastník} few {# vlastníci} many {# vlastníka} other {# vlastníků}}"
+}

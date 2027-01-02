@@ -192,6 +192,92 @@ describe('listUsers (R32, #113, user.read-teachers)', () => {
   });
 });
 
+// ------------------------------------------------------------------------- searchPeople, getPerson (#1061, AUTH-028)
+
+describe('a person for the admin (#1061, AUTH-028, AUD-013)', () => {
+  const people = async (query: string, who = carol) =>
+    http()
+      .get(`/api/users/people${query}`)
+      .set(await who());
+  const person = async (id: string, who = carol) =>
+    http()
+      .get(`/api/users/people/${id}`)
+      .set(await who());
+  const audits = () =>
+    log.lines().filter((l) => l['event.dataset'] === 'mish.audit' && l['event.action'] === 'user.read-people');
+
+  it('finds every role by part of the name or login without diacritics; namesakes differ by login; paged', async () => {
+    await signIn(alice);
+    await signIn(bart);
+    await signIn(() => bearer('a-2', ['student'], { name: 'Alice Nováková', preferred_username: 'novakova2' }));
+    const res = await people('?q=novak');
+    expect(res.status).toBe(200);
+    expectShape('users.yaml#/components/schemas/KnownUserPage', res.body);
+    expect(res.body).toEqual({
+      total: 2,
+      page: 0,
+      elements: [
+        { id: 'a-2', name: 'Alice Nováková', login: 'novakova2', roles: ['student'], lastSeen: T0.toISOString() },
+        { id: 'alice', name: 'Alice Nováková', login: 'alice', roles: ['teacher'], lastSeen: T0.toISOString() },
+      ],
+    });
+    expect((await people('?q=novakova2')).body.total).toBe(1);
+    expect((await people('?q=novak&size=1&page=1')).body.elements.map((u: { id: string }) => u.id)).toEqual(['alice']);
+    expect((await people('?q=.*.*')).body.elements).toEqual([]);
+  });
+
+  it('400 naming q or size: q missing or shorter than 3 characters, size above 50', async () => {
+    for (const [query, parameter] of [
+      ['', 'q'],
+      ['?q=no', 'q'],
+      ['?q=nov&size=51', 'size'],
+    ] as const) {
+      const res = await people(query);
+      expect([query, res.status, res.body.errors?.[0]?.parameter]).toEqual([query, 400, parameter]);
+    }
+  });
+
+  it('getPerson gives the five fields and audits the opening of somebody else; searching does not', async () => {
+    await signIn(alice);
+    await signIn(carol);
+    const before = audits().length;
+    await people('?q=nova');
+    expect(audits()).toHaveLength(before);
+    const res = await person('alice');
+    expect(res.status).toBe(200);
+    expectShape('users.yaml#/components/schemas/KnownUser', res.body);
+    expect(res.body).toEqual({
+      id: 'alice',
+      name: 'Alice Nováková',
+      login: 'alice',
+      roles: ['teacher'],
+      lastSeen: T0.toISOString(),
+    });
+    expect(audits().slice(before)).toEqual([
+      expect.objectContaining({
+        'user.id': 'carol',
+        'mish.entity.type': 'user',
+        'mish.entity.id': 'alice',
+        'event.outcome': 'success',
+      }),
+    ]);
+    expect((await person('carol')).status).toBe(200);
+    expect(audits()).toHaveLength(before + 1);
+    expect((await person('nobody')).status).toBe(404);
+    expect(audits()).toHaveLength(before + 1);
+  });
+
+  it('teacher and student get 403, anonymous 401', async () => {
+    await signIn(alice);
+    for (const who of [alice, bart]) {
+      expect((await people('?q=nova', who)).status).toBe(403);
+      expect((await person('alice', who)).status).toBe(403);
+    }
+    expect((await http().get('/api/users/people?q=nova')).status).toBe(401);
+    expect((await http().get('/api/users/people/alice')).status).toBe(401);
+  });
+});
+
 // ----------------------------------------------------------------------------------------- recording (R32, clock)
 
 describe('known users are recorded at most once per 15 minutes (clock)', () => {

@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+// The admin's search for a person and a person's page (#1061, AUTH-028).
+import type { ComponentType } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { freshAuth, tokensFor } from '../auth';
+import { chapter, fakeApi, json, page, problem } from '../dashboard/fake-api';
+
+let i18n: I18n;
+let PeoplePage: ComponentType;
+let PersonPage: ComponentType;
+
+const alice = {
+  id: 'alice-sub',
+  name: 'Alice Nováková',
+  login: 'novakoal',
+  roles: ['student', 'teacher'],
+  lastSeen: '2026-11-29T10:00:00Z',
+};
+const namesake = { ...alice, id: 'a2', login: 'novakoal2', roles: ['student'] };
+let chapters: unknown[] = [];
+let chapterTotal: number | undefined;
+let failModels = false;
+const api = fakeApi({
+  '/api/users/people': () => json(page([alice, namesake])),
+  '/api/users/people/alice-sub': () => json(alice),
+  '/api/users/people/gone': () => problem(404, 'NOT_FOUND'),
+  '/api/chapters': () => json(page(chapters, chapterTotal)),
+  '/api/models': () => (failModels ? problem(500) : json(page([]))),
+  '/api/quizzes': () => json(page([])),
+  '/api/courses': () =>
+    json(page([{ id: 'k1', name: 'Anatomie', state: 'published', ownerIds: ['alice-sub', 'dana'] }])),
+  '/api/groups': (url) =>
+    json(
+      page(
+        url.searchParams.has('memberId')
+          ? []
+          : [{ id: 'g1', name: '1. ročník', source: 'moodle', ownerId: 'alice-sub' }],
+      ),
+    ),
+});
+
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell', 'people'] });
+  const setup = await freshAuth(tokensFor('admin-sub', ['admin'], 'Admin'));
+  vi.stubGlobal('fetch', api.spy);
+  ({ PeoplePage } = await import('../../src/people/PeoplePage'));
+  ({ PersonPage } = await import('../../src/people/PersonPage'));
+  await act(() => setup.client.restore());
+});
+afterEach(() => {
+  cleanup();
+  api.spy.mockClear();
+  chapters = [];
+  chapterTotal = undefined;
+  failModels = false;
+});
+
+const show = (url: string) =>
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={[url]}>
+          <Routes>
+            <Route path="/people" element={<PeoplePage />} />
+            <Route path="/people/:personId" element={<PersonPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+
+const region = (key: string) => screen.getByRole('region', { name: i18n.t(`people:section.${key}`) });
+
+describe('search for a person', () => {
+  it('asks nothing below 3 characters and says so', async () => {
+    show('/people?q=no');
+    expect(await screen.findByText(i18n.t('people:search.short'))).toBeTruthy();
+    expect(api.requests('/api/users/people')).toHaveLength(0);
+  });
+
+  it('lists people with the same name apart by login, each a link to their page', async () => {
+    show('/people?q=novak');
+    const list = await screen.findByRole('list', { name: i18n.t('people:search.results') });
+    const links = within(list).getAllByRole('link');
+    expect(links.map((a) => [a.getAttribute('href'), a.getAttribute('aria-label')])).toEqual([
+      ['/people/alice-sub', 'Alice Nováková (novakoal)'],
+      ['/people/a2', 'Alice Nováková (novakoal2)'],
+    ]);
+    expect(api.requests('/api/users/people')[0]!.searchParams.get('q')).toBe('novak');
+  });
+});
+
+describe('a person’s page', () => {
+  it('shows who it is and what they own, each item linked to where the owner is changed', async () => {
+    chapters = [chapter('c1', 'Lebka', { state: 'draft' })];
+    show('/people/alice-sub');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Alice Nováková' })).toBeTruthy();
+    expect(screen.getByText('novakoal')).toBeTruthy();
+    const link = async (section: string, name: string) =>
+      (await within(await waitFor(() => region(section))).findByRole('link', { name })).getAttribute('href');
+    expect(await link('chapters', 'Lebka')).toBe('/chapters/c1');
+    expect(await link('courses', 'Anatomie')).toBe('/courses/k1/edit');
+    expect(await link('groups', '1. ročník')).toBe('/courses/groups/g1');
+    expect(within(region('groups')).getByText(i18n.t('people:moodle'))).toBeTruthy();
+    expect(await within(region('member')).findByText(i18n.t('people:empty'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: i18n.t('people:person.guide') }).getAttribute('href')).toBe(
+      '/help/teacher-leaving',
+    );
+    for (const path of ['/api/chapters', '/api/models', '/api/quizzes', '/api/courses'])
+      expect(api.requests(path)[0]!.searchParams.get('ownerId'), path).toBe('alice-sub');
+  });
+
+  it('asks for more rows when there are more', async () => {
+    chapters = [chapter('c1', 'Lebka')];
+    chapterTotal = 30;
+    show('/people/alice-sub');
+    const more = await screen.findByRole('button', {
+      name: i18n.t('people:more', { section: i18n.t('people:section.chapters') }),
+    });
+    fireEvent.click(more);
+    await waitFor(() => expect(api.requests('/api/chapters').at(-1)!.searchParams.get('size')).toBe('40'));
+  });
+
+  it('a failed section says so and the others stay', async () => {
+    failModels = true;
+    show('/people/alice-sub');
+    const title = i18n.t('people:error.title', { section: i18n.t('people:section.models') });
+    expect(await screen.findByText(title, {}, { timeout: 5000 })).toBeTruthy();
+    expect(within(region('courses')).getByRole('link', { name: 'Anatomie' })).toBeTruthy();
+  });
+
+  it('a person MISH does not know: says so and asks for no listing', async () => {
+    show('/people/gone');
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('people:person.unknown.title') })).toBeTruthy();
+    expect(api.requests('/api/chapters')).toHaveLength(0);
+  });
+});

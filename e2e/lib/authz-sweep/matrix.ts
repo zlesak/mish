@@ -48,6 +48,8 @@ export interface SweepFixture {
     readonly anyQuiz: string;
     /** A published model (listModelsByIds). */
     readonly anyModel: string;
+    /** The `sub` of a user the app has recorded (getPerson). */
+    readonly anyPerson: string;
   };
   /** The result filters (listQuizResults, listQuizResultStudents, getQuizResultsOverview): the quiz each identity filters, groups, courses. */
   readonly filters: {
@@ -80,6 +82,8 @@ export interface Row {
   readonly probe: Probe;
   /** Values of path parameters other than the object's own id (the first path parameter). */
   readonly pathParams?: (object: TestObject) => Record<string, string>;
+  /** Path parameters of a row that loads no object, from the fixture. */
+  readonly fixturePathParams?: (fixture: SweepFixture) => Record<string, string>;
   /** Query parameters; `object` is the row's object (null for kind null). */
   readonly query?: (object: TestObject | null, fixture: SweepFixture) => Record<string, string>;
   /** The object goes into the query, not the path (getQuizResultsOverview). */
@@ -336,6 +340,8 @@ export const ROWS: Readonly<Record<string, Row>> = {
   searchStudents: { kind: null, probe: 'read', query: () => ({ q: 'bart' }) },
   searchTeachers: { kind: null, probe: 'read', query: () => ({ q: 'dana' }) },
   listUsers: { kind: null, probe: 'read', query: () => ({ role: 'teacher' }) },
+  searchPeople: { kind: null, probe: 'read', query: () => ({ q: 'bart' }) },
+  getPerson: { kind: null, probe: 'read', fixturePathParams: (f) => ({ userId: f.params.anyPerson }) },
 };
 
 /** Contract operations without a row, and rows whose operation is not in the contracts. */

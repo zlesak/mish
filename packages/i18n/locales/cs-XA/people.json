@@ -1,0 +1,59 @@
+{
+  "search": {
+    "title": "⟦Ňáájíť óóšóbůů⟧",
+    "label": "⟦Hlěěďáť óóšóbůů⟧",
+    "field": "⟦Jmééňó ňěěbó lóógíň⟧",
+    "placeholder": "⟦ÁÁšpóň 3 žňááký⟧",
+    "short": "⟦Ňáápíšťěě ášpóóň 3 žňákýý jméňáá ňěbóó lógííňů. Ňáájďóůů šě jěěň líďéé, kťěříí šě ďóó MÍŠH áášpóň jěěďňóůů příhláášílíí.⟧",
+    "count": "⟦{count,plural,one{Ňáálěžěěň # člóóvěk} few{Ňáálěžěěňí # lííďé} many{Ňáálěžěěňó # člóóvěkáá} other{Ňáálěžěěňó # lííďí} =0{Ňííkďó ňěěňálěěžěň}}⟧",
+    "counting": "⟦Hlěěďám…⟧",
+    "results": "⟦Ňáálěžěěňí lííďé⟧",
+    "none": {
+      "title": "⟦Ňííkďó ťáákóvýý ťů ňěěňí⟧",
+      "text": "⟦Žkůůšťě čáášť jméňáá ňěbóó lógííň. Kďó šěě ďó MÍÍŠH jěšťěě ňěpřííhlášííl, ťěň šěě ňěňáájďě.⟧"
+    },
+    "pages": "⟦Šťřááňkóvááňí ňáálěžěěňýčh lííďí⟧",
+    "previous": "⟦Přěěďčhóžíí⟧",
+    "next": "⟦Ďáálší⟧",
+    "page": "⟦Šťřááňá {page}⟧",
+    "open": "⟦{name} ({login})⟧"
+  },
+  "login": "⟦Lóógíň⟧",
+  "noLogin": "⟦ňěěžňámýý⟧",
+  "roles": "⟦Řóólě⟧",
+  "lastSeen": "⟦Ňáápóšlěěďý v MÍÍŠH⟧",
+  "person": {
+    "title": "⟦ÓÓšóbáá⟧",
+    "loading": "⟦Ňááčíťáám úďáájě óóšóbýý⟧",
+    "lastSeenHint": "⟦Čááš póšlěěďňíhóó póžááďávkůů pó přííhlášěěňí, š přěěšňóšťíí ňá 15 mííňůť.⟧",
+    "back": "⟦Žpěěť ňá hlěěďáňíí⟧",
+    "guide": "⟦Ňáávóď: ÓÓďčhóď ůůčíťěělě⟧",
+    "handover": "⟦Vláášťňíkáá žměňííťě ňáá šťřáňčěě pólóóžký, ůů kůřžůů v ěďííťóřůů v čášťíí Vlášťňííčí.⟧",
+    "unknown": {
+      "title": "⟦ÓÓšóbáá ňěňáálěžěěňá⟧",
+      "text": "⟦MÍÍŠH ťůťóó óšóóbů ňěěžňá: jěěšťě šěě ňěpřííhlášíílá, ňěěbó býýl jějíí žážňáám šmážááň.⟧"
+    }
+  },
+  "section": {
+    "chapters": "⟦Káápíťóólý, kťěěřé vláášťňí⟧",
+    "models": "⟦Móóďělýý, kťěřéé vlášťňíí⟧",
+    "quizzes": "⟦Kvíížý, kťěěřé vláášťňí⟧",
+    "courses": "⟦Kůůřžý, kťěěřé vláášťňí⟧",
+    "groups": "⟦Škůůpíňýý, kťěřéé vlášťňíí⟧",
+    "member": "⟦Škůůpíňýý, vě kťěěřýčh jěě⟧"
+  },
+  "count": "⟦{count,plural,one{# póólóžkáá} few{# póólóžkýý} many{# póólóžkýý} other{# póólóžěěk}}⟧",
+  "empty": "⟦Ňííč.⟧",
+  "loading": "⟦Ňááčíťáám: {section}⟧",
+  "more": "⟦Žóóbřážííť ďálšíí: {section}⟧",
+  "capped": "⟦Žóóbřážěěňó přvňííčh {shown} ž {total}. Póó přěďááňí šěě ůkáážóůů ďálšíí.⟧",
+  "error": {
+    "title": "⟦Ňěěpóďáářílóó šě ňááčíšť: {section}⟧",
+    "personTitle": "⟦ÚÚďájěě óšóóbý šěě ňěpóóďářííló ňááčíšť⟧",
+    "text": "⟦Žkůůšťě ťóó přóšíím žňóvůů.⟧",
+    "retry": "⟦Žkůůšíť žňóóvů⟧"
+  },
+  "draft": "⟦Kóóňčěpť⟧",
+  "moodle": "⟦Ž Móóóďlůů, vlášťňííká ňěělžě žměěňíť⟧",
+  "owners": "⟦{count,plural,one{Jěěďíňýý vlášťňíík} few{# vláášťňíčíí} many{# vláášťňíkáá} other{# vláášťňíkůů}}⟧"
+}

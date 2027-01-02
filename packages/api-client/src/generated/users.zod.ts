@@ -27,6 +27,110 @@
 import * as zod from 'zod';
 
 /**
+ * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
+ * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
+ * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
+ * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
+ * @summary Hledání osoby podle jména nebo loginu (správce)
+ */
+export const searchPeopleQueryQMin = 3;
+export const searchPeopleQueryQMax = 100;
+
+export const searchPeopleQueryPageDefault = 0;
+export const searchPeopleQueryPageMin = 0;
+
+export const searchPeopleQuerySizeDefault = 20;
+export const searchPeopleQuerySizeMax = 50;
+
+export const SearchPeopleQueryParams = zod.object({
+  q: zod
+    .string()
+    .min(searchPeopleQueryQMin)
+    .max(searchPeopleQueryQMax)
+    .describe('Část jména nebo loginu, 3–100 znaků.'),
+  page: zod
+    .int()
+    .min(searchPeopleQueryPageMin)
+    .default(searchPeopleQueryPageDefault)
+    .describe('Číslo stránky od nuly (`PageRequest.pageNumber`).'),
+  size: zod
+    .int()
+    .min(1)
+    .max(searchPeopleQuerySizeMax)
+    .default(searchPeopleQuerySizeDefault)
+    .describe('Velikost stránky, 1–50, výchozí 20.'),
+});
+
+export const searchPeopleResponseOneTotalMin = 0;
+
+export const searchPeopleResponseOnePageMin = 0;
+
+export const SearchPeopleResponse = zod
+  .object({
+    total: zod.int().min(searchPeopleResponseOneTotalMin).describe('Celkový počet záznamů odpovídajících filtru.'),
+    page: zod.int().min(searchPeopleResponseOnePageMin).describe('Číslo vrácené stránky (od nuly).'),
+  })
+  .describe('Metadata stránky výpisu (`PageResult` bez prvků).')
+  .and(
+    zod.object({
+      elements: zod.array(
+        zod
+          .object({
+            id: zod.string().describe('Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu).'),
+            name: zod.string().describe('Zobrazované jméno (claim `name`, jinak `preferred_username`).'),
+            login: zod
+              .string()
+              .nullish()
+              .describe(
+                'Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před\nv1.1, doplní se při dalším přihlášení.\n',
+              ),
+            roles: zod
+              .array(zod.enum(['student', 'teacher', 'admin']))
+              .describe('Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).'),
+            lastSeen: zod.iso
+              .datetime({ offset: true })
+              .describe('Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut).'),
+          })
+          .describe('Uživatel, který se aspoň jednou přihlásil (údaje z jeho posledního tokenu).'),
+      ),
+    }),
+  )
+  .describe('Stránka známých uživatelů.');
+
+/**
+ * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.
+ * Otevření stránky cizí osoby zapíše audit `user.read-people` (AUD-013). Co osoba vlastní a ve kterých skupinách
+ * je, čte UI výpisy s filtrem `ownerId` (`memberId` u skupin). Neznámé `userId` je `404`. Jen správce
+ * (`user.read-people`).
+ * @summary Údaje jedné osoby (správce)
+ */
+export const getPersonPathUserIdMax = 255;
+
+export const GetPersonParams = zod.object({
+  userId: zod.string().min(1).max(getPersonPathUserIdMax).describe('Claim `sub`.'),
+});
+
+export const GetPersonResponse = zod
+  .object({
+    id: zod.string().describe('Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu).'),
+    name: zod.string().describe('Zobrazované jméno (claim `name`, jinak `preferred_username`).'),
+    login: zod
+      .string()
+      .nullish()
+      .describe(
+        'Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před\nv1.1, doplní se při dalším přihlášení.\n',
+      ),
+    roles: zod
+      .array(zod.enum(['student', 'teacher', 'admin']))
+      .describe('Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).'),
+    lastSeen: zod.iso
+      .datetime({ offset: true })
+      .describe('Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut).'),
+  })
+  .describe('Uživatel, který se aspoň jednou přihlásil (údaje z jeho posledního tokenu).');
+
+/**
  * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R61, AUTH-026). Známí uživatelé,
  * kteří měli při posledním přihlášení roli `student` a **nemají** `teacher` ani `admin`, hledaní podle části
  * jména nebo loginu (`q` aspoň 3 znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně).

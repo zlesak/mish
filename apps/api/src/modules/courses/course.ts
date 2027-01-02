@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { subjectSchema, type LastSave } from '@mish/service-kit';
 import { grantGroupFields, type GrantedGroup } from '../../shared/grant-group';
 import { queryText } from '../../shared/query-text';
+import { queryValues } from '../../shared/query-values';
 import { idSchema, nameKey } from './group';
 
 /**
@@ -265,6 +266,8 @@ export const courseListQuerySchema = z.object({
    */
   state: z.enum(['draft', 'published']).optional(),
   mine: flag,
+  /** #1061: courses that have any of these among their owners; narrows only, as the other filters. */
+  ownerId: queryValues(subjectSchema),
   visible: flag,
   chapterId: idSchema.optional(),
 });

@@ -8,6 +8,7 @@ import {
   USERS_COLLECTION,
   type KnownUserDocument,
   type ListQuery,
+  type PeopleQuery,
   type SeenUser,
   type StudentQuery,
 } from './user';
@@ -133,6 +134,30 @@ export class UsersService {
       .sort({ nameKey: 1, _id: 1 })
       .limit(query.size)
       .toArray();
+  }
+
+  /**
+   * searchPeople (#1061, admin): known users of any role, `q` as a literal substring of the normalized name or login,
+   * sorted by name. A person the directory no longer knows (never signed in, or erased) is not found.
+   */
+  async people(query: PeopleQuery): Promise<{ total: number; page: number; elements: KnownUserDocument[] }> {
+    const q = literalRegex(nameKey(query.q));
+    const where: Filter<KnownUserDocument> = { $or: [{ nameKey: { $regex: q } }, { loginKey: { $regex: q } }] };
+    const [elements, total] = await Promise.all([
+      this.collection
+        .find(where)
+        .sort({ nameKey: 1, _id: 1 })
+        .skip(query.page * query.size)
+        .limit(query.size)
+        .toArray(),
+      this.collection.countDocuments(where),
+    ]);
+    return { total, page: query.page, elements };
+  }
+
+  /** getPerson (#1061, admin): the record of one known user, null when there is none. */
+  person(id: string): Promise<KnownUserDocument | null> {
+    return this.collection.findOne({ _id: { $eq: id } });
   }
 
   /**
