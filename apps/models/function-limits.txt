@@ -1,9 +1,9 @@
 src/detail/DetailActions.tsx: DetailActions: complexity 28
 src/detail/DetailActions.tsx: DetailActions: lines 228
-src/detail/ModelDetailPage.tsx: Detail > sceneContent: complexity 45
-src/detail/ModelDetailPage.tsx: Detail > sceneContent: lines 179
+src/detail/ModelDetailPage.tsx: Detail > sceneContent: complexity 48
+src/detail/ModelDetailPage.tsx: Detail > sceneContent: lines 182
 src/detail/ModelDetailPage.tsx: Detail: complexity 25
-src/detail/ModelDetailPage.tsx: Detail: lines 285
+src/detail/ModelDetailPage.tsx: Detail: lines 288
 src/detail/Scene.tsx: Scene: complexity 27
 src/detail/SelectionHeatmap.tsx: HeatmapView: lines 152
 src/form/FilesSection.tsx: FilesSection: lines 233

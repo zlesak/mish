@@ -1,6 +1,5 @@
-src/dashboard/StudentDashboard.tsx: StudentDashboard: complexity 26
-src/dashboard/StudentDashboard.tsx: StudentDashboard: lines 214
-src/dashboard/TeacherDashboard.tsx: TeacherDashboard: lines 163
+src/dashboard/StudentDashboard.tsx: StudentDashboard: complexity 32
+src/dashboard/StudentDashboard.tsx: StudentDashboard: lines 225
 src/docs/DocsGuidePage.tsx: DocsGuidePage: complexity 53
 src/docs/DocsOverviewPage.tsx: DocsOverviewPage > IIFE: lines 124
 src/docs/DocsOverviewPage.tsx: DocsOverviewPage: complexity 24

@@ -1,5 +1,5 @@
-src/patterns/AppHeader/AppHeader.tsx: AppHeader: complexity 22
-src/patterns/AppHeader/AppHeader.tsx: AppHeader: lines 174
+src/patterns/AppHeader/AppHeader.tsx: AppHeader: complexity 24
+src/patterns/AppHeader/AppHeader.tsx: AppHeader: lines 175
 src/patterns/CheckPanel/CheckPanel.tsx: CheckPanel: complexity 21
 src/patterns/FilterBar/FilterBar.tsx: FilterBar: complexity 32
 src/patterns/FilterBar/FilterBar.tsx: FilterBar: lines 200

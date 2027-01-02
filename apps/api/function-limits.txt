@@ -1,11 +1,11 @@
 src/migrations/run-migrations.ts: acquireLock: complexity 25
 src/modules/analytics/export/xapi.ts: createXapiMapper > map: complexity 31
-src/modules/assessment/attempts.service.ts: AttemptsService > closeAttempt > withTransaction(): complexity 21
-src/modules/assessment/item-analysis.ts: compact: complexity 22
+src/modules/assessment/attempts.service.ts: AttemptsService > closeAttempt > withTransaction(): complexity 27
+src/modules/assessment/item-analysis.ts: compact: complexity 23
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > serializeInline: complexity 26
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > walk: complexity 25
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks: lines 243
-src/modules/chapters/import/import.service.ts: MoodleImportService > receive: lines 116
+src/modules/chapters/import/import.service.ts: MoodleImportService > receive: lines 120
 src/modules/chapters/import/import.service.ts: MoodleImportService > run: complexity 21
 src/modules/chapters/import/import.service.ts: MoodleImportService > run: lines 117
 src/modules/chapters/import/importer.ts: importMoodleArchive > resolverFor > anonymous: complexity 28

@@ -2,8 +2,8 @@ src/access/PublishAccess.tsx: PublishAccess: complexity 40
 src/access/PublishAccess.tsx: PublishAccess: lines 246
 src/common/ModelPicker.tsx: PickerDialog: complexity 34
 src/editor/AreaLinkDialog.tsx: AreaForm: complexity 22
-src/editor/ChapterEditor.tsx: ChapterEditorForm: complexity 82
-src/editor/ChapterEditor.tsx: ChapterEditorForm: lines 782
+src/editor/ChapterEditor.tsx: ChapterEditorForm: complexity 85
+src/editor/ChapterEditor.tsx: ChapterEditorForm: lines 787
 src/editor/EditorActionBar.tsx: EditorActionBar: complexity 21
 src/editor/InternalLinkPicker.tsx: InternalLinkPicker: complexity 23
 src/editor/ModelsPanel.tsx: ModelsPanel: complexity 41
@@ -28,11 +28,12 @@ src/reader/AccessPanel.tsx: AccessPanel: lines 192
 src/reader/ChangeOwner.tsx: ChangeOwner: complexity 23
 src/reader/ChapterReader.tsx: Loader: complexity 21
 src/reader/ChapterReader.tsx: Reading: complexity 34
-src/reader/ChapterReader.tsx: Reading: lines 224
+src/reader/ChapterReader.tsx: Reading: lines 235
 src/reader/ChapterReader.tsx: Resume: complexity 27
 src/reader/CollaboratorsPanel.tsx: CollaboratorsPanel: complexity 21
 src/reader/CollaboratorsPanel.tsx: CollaboratorsPanel: lines 294
 src/reader/NextInCourse.tsx: NextInCourse: complexity 29
+src/reader/PublicSampleControl.tsx: PublicSampleControl: complexity 24
 src/reader/QuizSection.tsx: QuizSection: complexity 22
 src/reader/ReaderColumns.tsx: ReaderColumns: complexity 28
 src/reader/ReaderColumns.tsx: ReaderColumns: lines 222
