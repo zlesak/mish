@@ -178,6 +178,13 @@ describe('main areas and a save', () => {
     expect(stayed.contentChanged).toBe(false);
   });
 
+  it('after a save that left an area out, the fields are as stored', () => {
+    const saving = reduce(fresh(), sub('s2', 'tibia'));
+    const forgotten = new Set([saving.mainAreas['s2']!.dropped]);
+    const stayed = reduce(saving, { type: 'savedAndStayed', editedSince: false, forgotten, sent: saving });
+    expect(draftChanged(stayed, start)).toBe(false);
+  });
+
   it('after a save the content is unsaved exactly when it was edited meanwhile', () => {
     const typed = reduce(fresh(), { type: 'typingStarted' });
     for (const editedSince of [true, false])

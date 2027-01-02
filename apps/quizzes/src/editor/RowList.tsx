@@ -1,12 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { move, without } from './draft';
+import { move, rowKey, without } from './draft';
 import { rowActionLabel, rowAddLabel, type RowAction, type RowKind } from './findingText';
 import { ArrowDown, ArrowUp, Cross } from './icons';
 import styles from './Editor.module.css';
 
-export interface RowListProps<T extends { id: string }> {
+export interface RowListProps<T extends { id: string; key?: string }> {
   kind: RowKind;
   items: readonly T[];
   min: number;
@@ -34,7 +34,7 @@ const TEXT = 'input[type="text"], input:not([type]), textarea';
  * removing and moving them: every action keeps the keyboard where the user is (the new row's text field, the next row,
  * the button that moved) and is announced, so working without a mouse never loses the place (risk of M3-8).
  */
-export function RowList<T extends { id: string }>({
+export function RowList<T extends { id: string; key?: string }>({
   kind,
   items,
   min,
@@ -82,7 +82,7 @@ export function RowList<T extends { id: string }>({
     <div ref={containerRef}>
       <ul ref={listRef} className={styles.rows}>
         {items.map((item, index) => (
-          <li key={item.id} className={styles.row}>
+          <li key={rowKey(item)} className={styles.row}>
             <div className={styles.rowLead}>{lead?.(item, index)}</div>
             <div>{renderRow(item, index)}</div>
             <div className={styles.rowActions}>

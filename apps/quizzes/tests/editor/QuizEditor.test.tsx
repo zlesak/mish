@@ -4101,4 +4101,55 @@ describe('storing a draft keeps the author in the editor (QZ-090)', () => {
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
+
+  it.each(['nothing is typed', 'text is typed'])(
+    'a row keeps the keyboard when the save gives its item another id (%s meanwhile)',
+    async (what) => {
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      type Sent = { questions: { options: { itemId: string; text: string }[] }[] };
+      replies.create = () =>
+        slow.then(() => {
+          const body = structuredClone(sent('POST', '/api/quizzes')[0]!.body) as Sent;
+          body.questions[0]!.options.forEach((option, i) => (option.itemId = `server-${i}`));
+          return json(createdQuiz('new1', body as unknown as Record<string, unknown>), 201);
+        }) as never;
+      await openNew();
+      enter(field(t('basics.name')), 'Femur');
+      await user().click(saveDraft());
+      const second = field(t('choice.option', { n: 2 }));
+      act(() => second.focus());
+      if (what === 'text is typed') enter(second, 'Chocholík');
+      await act(async () => answer());
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+      await waitFor(() => expect(showToast).toHaveBeenCalled());
+      expect(field(t('choice.option', { n: 2 }))).toBe(second);
+      expect(document.activeElement).toBe(second);
+    },
+  );
+
+  it('a question about leaving asked during the save goes on once it is stored', async () => {
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const usual = replies.update;
+    replies.update = () => slow.then(usual) as never;
+    await openStored();
+    enter(field(t('basics.name')), ' a');
+    await user().click(saveDraft());
+    await user().click(screen.getAllByRole('button', { name: t('bar.cancel') })[0]!);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('with something unsaved again, the bar offers to discard it', async () => {
+    await openStored();
+    enter(field(t('basics.name')), ' a');
+    await user().click(saveDraft());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: t('bar.show') })[0]).toBeTruthy());
+    enter(field(t('basics.name')), 'b');
+    expect(screen.queryByRole('button', { name: t('bar.show') })).toBeNull();
+    expect(screen.getAllByRole('button', { name: t('bar.cancel') })[0]).toBeTruthy();
+  });
 });
