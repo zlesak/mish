@@ -194,6 +194,17 @@ function Source({ source, status }: { source: AccessSource; status: AccessItem['
     upcoming: (date: string) => t('access.day.upcoming', { date }),
     ended: (date: string) => t('access.day.ended', { date }),
   };
+  // A grant that takes over later says from when, with its end in the same bracket.
+  const from =
+    status === 'open' && source.validFrom !== null && Date.parse(source.validFrom) > now ? source.validFrom : null;
+  const when =
+    from === null
+      ? day === null
+        ? null
+        : dated[status](format.date(day))
+      : day === null
+        ? dated.upcoming(format.date(from))
+        : t('access.day.span', { from: format.date(from), to: format.date(day) });
   return (
     <span className={styles.source}>
       {source.courseId ? (
@@ -218,11 +229,7 @@ function Source({ source, status }: { source: AccessSource; status: AccessItem['
       ) : (
         t('access.noChapter')
       )}
-      {/* A grant that takes over later says from when. */}
-      {status === 'open' && source.validFrom !== null && Date.parse(source.validFrom) > now
-        ? ` (${t('access.day.upcoming', { date: format.date(source.validFrom) })})`
-        : ''}
-      {day === null ? null : ` (${dated[status](format.date(day))})`}
+      {when === null ? null : ` (${when})`}
     </span>
   );
 }

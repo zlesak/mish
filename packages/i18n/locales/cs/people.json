@@ -103,7 +103,8 @@
     "day": {
       "open": "do {date}",
       "upcoming": "od {date}",
-      "ended": "skončilo {date}"
+      "ended": "skončilo {date}",
+      "span": "od {from} do {to}"
     },
     "publicSample": "Kapitolu „{name}“ si může přečíst i bez zpřístupnění jako veřejnou ukázku na úvodní stránce.",
     "draftCourse": "koncept kurzu",

@@ -141,6 +141,22 @@ describe('AUTH-029: what a person can open', () => {
     expect(within(quizzes).queryByText(i18n.t('people:access.noneHere'))).toBeNull();
   });
 
+  it('a source that starts later and ends has its two days in one bracket', async () => {
+    const later = source('person', { validFrom: '2099-01-03T10:00:00Z', validTo: '2099-01-05T10:00:00Z' });
+    answer = () =>
+      json({
+        byRole: false,
+        publicSample: null,
+        chapters: list([item('c1', 'Lebka', { sources: [later] })]),
+        quizzes: list([]),
+      });
+    show();
+    const span = i18n.t('people:access.day.span', { from: '3. 1. 2099', to: '5. 1. 2099' });
+    const text = (await region('chapters')).textContent!.replace(/\s/gu, ' ');
+    expect(text).toContain(`(${span.replace(/\s/gu, ' ')})`);
+    expect(text).not.toContain(') (');
+  });
+
   it('says the public sample, the draft course and from when it opens again', async () => {
     answer = () =>
       json({

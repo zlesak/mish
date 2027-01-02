@@ -103,7 +103,8 @@
     "day": {
       "open": "⟦ďóó {date}⟧",
       "upcoming": "⟦óóď {date}⟧",
-      "ended": "⟦škóóňčílóó {date}⟧"
+      "ended": "⟦škóóňčílóó {date}⟧",
+      "span": "⟦óóď {from} ďóó {to}⟧"
     },
     "publicSample": "⟦Káápíťóólů „{name}“ šíí můžěě přěčííšť í běěž žpříšťůůpňěňíí jákóó věřěějňóůů ůkáážků ňáá úvóóďňí šťřááňčě.⟧",
     "draftCourse": "⟦kóóňčěpť kůůřžů⟧",

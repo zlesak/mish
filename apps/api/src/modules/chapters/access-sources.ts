@@ -158,6 +158,12 @@ const startOf = (g: { validFrom: Date | null }) => g.validFrom?.getTime() ?? -In
 const endOf = (g: { validTo: Date | null }) => g.validTo?.getTime() ?? Infinity;
 
 /**
+ * Whether `next` starts without a break after `end`. Bounds are inclusive and the pickers give "to" the last
+ * millisecond of a day and "from" the first of the next one, so one millisecond between them is no break.
+ */
+const joins = (end: number, next: { validFrom: Date | null }) => startOf(next) <= end + 1;
+
+/**
  * The grants that keep an open chapter open without a break (the one holding now and those that take over before it
  * ends), and when it opens again after the first break.
  */
@@ -168,7 +174,7 @@ function continuous(
   const held = grants.filter((g) => grantActive(g, now));
   let end = Math.max(...held.map(endOf));
   for (const g of grants.filter((g) => startOf(g) > now.getTime()).sort((a, b) => startOf(a) - startOf(b))) {
-    if (startOf(g) > end) return { held, againFrom: g.validFrom };
+    if (!joins(end, g)) return { held, againFrom: g.validFrom };
     held.push(g);
     end = Math.max(end, endOf(g));
   }
@@ -176,12 +182,12 @@ function continuous(
 }
 
 /**
- * One source per target and course. Open: from the earliest start to the latest end of its grants; upcoming: the one
- * that starts first; ended: the one that ended last.
+ * Sources per target and course. Open: each unbroken stretch of its own grants, so that no source says longer than it
+ * gives; upcoming: the one that starts first; ended: the one that ended last.
  */
 function sources(status: AccessStatus, grants: readonly AccessGrantDocument[]): AccessSource[] {
-  const found = new Map<string, AccessSource>();
-  for (const g of grants) {
+  const found = new Map<string, AccessSource[]>();
+  for (const g of [...grants].sort((a, b) => startOf(a) - startOf(b))) {
     const source: AccessSource = {
       kind: g.target.type === 'group' ? 'group' : g.target.type === 'user' ? 'person' : 'everyone',
       groupId: g.target.groupId ?? null,
@@ -190,16 +196,13 @@ function sources(status: AccessStatus, grants: readonly AccessGrantDocument[]): 
       validTo: g.validTo,
     };
     const key = JSON.stringify([source.kind, source.groupId, source.courseId]);
-    const held = found.get(key);
-    if (held === undefined) found.set(key, source);
-    else if (status === 'open')
-      found.set(key, {
-        ...held,
-        validFrom: startOf(source) < startOf(held) ? source.validFrom : held.validFrom,
-        validTo: endOf(source) > endOf(held) ? source.validTo : held.validTo,
-      });
-    else if (status === 'upcoming' ? startOf(source) < startOf(held) : endOf(source) > endOf(held))
-      found.set(key, source);
+    const stretches = found.get(key);
+    const last = stretches?.at(-1);
+    if (stretches === undefined || last === undefined) found.set(key, [source]);
+    else if (status === 'open') {
+      if (!joins(endOf(last), source)) stretches.push(source);
+      else if (endOf(source) > endOf(last)) stretches[stretches.length - 1] = { ...last, validTo: source.validTo };
+    } else if (status === 'ended' && endOf(source) > endOf(last)) stretches[0] = source;
   }
-  return [...found.values()];
+  return [...found.values()].flat();
 }

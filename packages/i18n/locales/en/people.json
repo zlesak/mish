@@ -103,7 +103,8 @@
     "day": {
       "open": "until {date}",
       "upcoming": "from {date}",
-      "ended": "ended {date}"
+      "ended": "ended {date}",
+      "span": "from {from} until {to}"
     },
     "publicSample": "They can also read the chapter “{name}” without any grant, as the public sample on the landing page.",
     "draftCourse": "draft course",

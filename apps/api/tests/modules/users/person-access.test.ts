@@ -5,7 +5,7 @@ import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/t
 import { testDatabase } from '@mish/service-kit/testing/mongo';
 import { ChapterAccessSources } from '../../../src/modules/chapters';
 import { PersonAccessModule } from '../../../src/modules/person-access';
-import { QuizzesModule } from '../../../src/modules/quizzes';
+import { QuizAccessSources, QuizzesModule } from '../../../src/modules/quizzes';
 import { client, expectShape, matrix, startHarness, type Harness, type Who } from '../courses/courses.fixture';
 
 // What a person can open and why (#1061, AUTH-029, AUD-014): the administrator's list is compared with what that
@@ -105,7 +105,8 @@ beforeAll(async () => {
   await grantChapter(ids['longAgo']!, { type: 'user', userId: 'bart' }, { validFrom: day(-400), validTo: day(-200) });
   await grantChapter(ids['upcoming']!, { type: 'group', groupId: group }, { validFrom: day(5) });
   // Grants that follow on, that leave a gap, and ones of another time beside one that holds.
-  for (const name of ['followed', 'gap', 'longest', 'mixed']) ids[name] = await c.chapter(alice, name);
+  for (const name of ['followed', 'gap', 'longest', 'mixed', 'midnight', 'dayOff', 'pieces'])
+    ids[name] = await c.chapter(alice, name);
   const toBart = { type: 'user', userId: 'bart' };
   await grantChapter(ids['followed']!, toBart, { validTo: day(1) });
   await grantChapter(ids['followed']!, toBart, { validFrom: day(0.5), validTo: day(60) });
@@ -116,6 +117,16 @@ beforeAll(async () => {
   await grantChapter(ids['longest']!, toBart, { validTo: day(1) });
   await grantChapter(ids['mixed']!, toBart, { validFrom: day(-400), validTo: day(-200) });
   await grantChapter(ids['mixed']!, { type: 'group', groupId: group }, { validFrom: day(-10), validTo: day(-1) });
+  // As the date pickers make them: to the last millisecond of a day, from the first of the next one.
+  const at = (n: number, time: string) => `${day(n).slice(0, 10)}T${time}Z`;
+  await grantChapter(ids['midnight']!, toBart, { validTo: at(3, '23:59:59.999') });
+  await grantChapter(ids['midnight']!, toBart, { validFrom: at(4, '00:00:00.000'), validTo: at(8, '23:59:59.999') });
+  await grantChapter(ids['dayOff']!, toBart, { validTo: at(3, '23:59:59.999') });
+  await grantChapter(ids['dayOff']!, toBart, { validFrom: at(5, '00:00:00.000') });
+  const toGroup = { type: 'group', groupId: group };
+  await grantChapter(ids['pieces']!, toGroup, { validTo: day(2) });
+  await grantChapter(ids['pieces']!, toBart, { validFrom: day(1), validTo: day(20) });
+  await grantChapter(ids['pieces']!, toGroup, { validFrom: day(10), validTo: day(30) });
   await grantChapter(ids['erik']!, { type: 'user', userId: 'erik' });
   await grantChapter(ids['unpublished']!, { type: 'user', userId: 'bart' });
   await grantChapter(ids['draft']!, { type: 'all-authenticated' });
@@ -180,6 +191,9 @@ describe('AUTH-029: the list is what the student really gets', () => {
         'mixed',
         'person',
         'upcoming',
+        'midnight',
+        'dayOff',
+        'pieces',
       ].sort(),
     );
     expect(short(chapters.get('everyone'))).toEqual(['open', ['everyone||']]);
@@ -216,6 +230,26 @@ describe('AUTH-029: the list is what the student really gets', () => {
     expect(of('gap')).toEqual(['open', 10, [['person', null, 1]]]);
     // The grant that ended long ago is not shown beside the one that ended lately.
     expect(of('mixed')).toEqual(['ended', null, [['group', -10, -1]]]);
+  });
+
+  it('a millisecond between two days is no break, a day is; each source says only what it gives', async () => {
+    const chapters = byName((await access('bart')).body.chapters.elements as Item[]);
+    const midnight = chapters.get('midnight')!;
+    expect(midnight.againFrom).toBeNull();
+    expect(midnight.sources.map((s) => s.validTo?.slice(10))).toEqual(['T23:59:59.999Z']);
+    expect(daysFromNow(midnight.sources[0]!.validTo)).toBeGreaterThanOrEqual(7);
+    const dayOff = chapters.get('dayOff')!;
+    expect(dayOff.againFrom?.slice(10)).toBe('T00:00:00.000Z');
+    expect(dayOff.sources).toHaveLength(1);
+    // The group gives nothing between +2 and +10 days, though the chapter stays open until +30.
+    expect(chapters.get('pieces')!.againFrom).toBeNull();
+    expect(
+      chapters.get('pieces')!.sources.map((s) => [s.kind, daysFromNow(s.validFrom), daysFromNow(s.validTo)]),
+    ).toEqual([
+      ['group', null, 2],
+      ['group', 10, 30],
+      ['person', 1, 20],
+    ]);
   });
 
   it('marks a course that is still a draft', async () => {
@@ -258,7 +292,13 @@ describe('AUTH-029: the list is what the student really gets', () => {
       .get(ChapterAccessSources)
       .view({ sub: 'bart', roles: new Set(['student']) }, new Date(day(-90)));
     const list = await view.list(1);
-    expect([list.openTotal, list.otherTotal, list.elements.map((e) => e.status)]).toEqual([8, 3, ['open', 'ended']]);
+    expect([list.openTotal, list.otherTotal, list.elements.map((e) => e.status)]).toEqual([11, 3, ['open', 'ended']]);
+    const quizzes = await h.app.get(QuizAccessSources).list({ sub: 'bart', roles: new Set(['student']) }, view, 1);
+    expect([quizzes.openTotal, quizzes.otherTotal, quizzes.elements.map((e) => e.status)]).toEqual([
+      3,
+      1,
+      ['open', 'ended'],
+    ]);
   });
 });
 
