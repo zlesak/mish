@@ -1463,6 +1463,9 @@ export const scoreQuizTrialResponseItemsItemAnswerOneFiveOrderMax = 20;
 
 export const scoreQuizTrialResponseItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
 
+export const scoreQuizTrialResponseItemsItemTextPlaceChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemTextPlaceSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
 export const scoreQuizTrialResponseItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsMax = 20;
@@ -1919,6 +1922,16 @@ export const ScoreQuizTrialResponse = zod
             .optional()
             .describe(
               'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
+            ),
+          textPlace: zod
+            .object({
+              chapterId: zod.string().regex(scoreQuizTrialResponseItemsItemTextPlaceChapterIdRegExp),
+              subchapterId: zod.string().regex(scoreQuizTrialResponseItemsItemTextPlaceSubchapterIdRegExp),
+              subchapterName: zod.string().min(1).describe('Současný název podkapitoly, prostý text.'),
+            })
+            .optional()
+            .describe(
+              '„Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající\nsmí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.\n',
             ),
           correctAnswer: zod
             .union([
@@ -3257,6 +3270,9 @@ export const submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderMax = 20;
 
 export const submitQuizAttemptResponseTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
 
+export const submitQuizAttemptResponseTwoItemsItemTextPlaceChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const submitQuizAttemptResponseTwoItemsItemTextPlaceSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
 export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
@@ -3829,6 +3845,16 @@ export const SubmitQuizAttemptResponse = zod
               .optional()
               .describe(
                 'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
+              ),
+            textPlace: zod
+              .object({
+                chapterId: zod.string().regex(submitQuizAttemptResponseTwoItemsItemTextPlaceChapterIdRegExp),
+                subchapterId: zod.string().regex(submitQuizAttemptResponseTwoItemsItemTextPlaceSubchapterIdRegExp),
+                subchapterName: zod.string().min(1).describe('Současný název podkapitoly, prostý text.'),
+              })
+              .optional()
+              .describe(
+                '„Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající\nsmí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.\n',
               ),
             correctAnswer: zod
               .union([
@@ -4912,6 +4938,9 @@ export const getQuizResultResponseTwoItemsItemAnswerOneFiveOrderMax = 20;
 
 export const getQuizResultResponseTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
 
+export const getQuizResultResponseTwoItemsItemTextPlaceChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getQuizResultResponseTwoItemsItemTextPlaceSubchapterIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
 export const getQuizResultResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResultResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
@@ -5478,6 +5507,16 @@ export const GetQuizResultResponse = zod
               .optional()
               .describe(
                 'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
+              ),
+            textPlace: zod
+              .object({
+                chapterId: zod.string().regex(getQuizResultResponseTwoItemsItemTextPlaceChapterIdRegExp),
+                subchapterId: zod.string().regex(getQuizResultResponseTwoItemsItemTextPlaceSubchapterIdRegExp),
+                subchapterName: zod.string().min(1).describe('Současný název podkapitoly, prostý text.'),
+              })
+              .optional()
+              .describe(
+                '„Vysvětlení v textu“ (QZ-094, ASM-096): jen u otázky, jejíž `outcome` není `correct`, a jen když volající\nsmí číst spjatou kapitolu kvízu a ta vybranou podkapitolu má. Vše podle stavu při čtení, ne při odevzdání.\n',
               ),
             correctAnswer: zod
               .union([

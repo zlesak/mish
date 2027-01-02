@@ -250,7 +250,8 @@
     "choices": "Možnosti",
     "onlyDiacritics": "Od uznávané odpovědi se liší jen diakritikou. Diakritika se počítá.",
     "openChapter": "Otevřít kapitolu {name}",
-    "spelling": "Uznáno, jen diakritika se liší. Správný pravopis: {spelling}"
+    "spelling": "Uznáno, jen diakritika se liší. Správný pravopis: {spelling}",
+    "textPlace": "Vysvětlení v textu: {name}"
   },
   "trial": {
     "title": "Zkouška kvízu",

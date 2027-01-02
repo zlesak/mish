@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ChaptersModule } from '../chapters';
 import { CoursesModule } from '../courses';
 import { ModelsModule } from '../models';
 import { QuizzesModule, QuizzesPublicApi } from '../quizzes';
@@ -19,6 +20,7 @@ import { AssessmentPublicApi, AssessmentPublicApiImpl } from './public-api';
 import { ResultScope } from './result-scope';
 import { ResultStudentsService } from './result-students';
 import { ResultsService } from './results.service';
+import { TextPlaces } from './text-places';
 import { AttemptSnapshotFilesModule } from './snapshot-files';
 import { ASSESSMENT_CLOCK, type Clock } from './time';
 import { ResultUseSource, ResultUseSourceImpl } from './use-source';
@@ -32,7 +34,8 @@ import { ResultUseSource, ResultUseSourceImpl } from './use-source';
   // results' own snapshots since PV-6 (AN-065, MOD-033), not through `ModelAreaNames`.
   // AttemptSnapshotFilesModule (global): the `models` port attempt-snapshot (FILE-028, V11-9), read-only.
   // CoursesPublicApi (PV-5, R87): owners and current members of the group / course a result filter names.
-  imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule, CoursesModule],
+  // ChaptersModule (QZ-094): who may read a chapter and which subchapters it has now (text-places.ts).
+  imports: [UsersModule, ChaptersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule, CoursesModule],
   controllers: [TrialsController, AttemptsController, ResultsController],
   providers: [
     { provide: ResultUseSource, useClass: ResultUseSourceImpl },
@@ -40,6 +43,7 @@ import { ResultUseSource, ResultUseSourceImpl } from './use-source';
     ResultsService,
     ResultScope,
     ResultStudentsService,
+    TextPlaces,
     QuizOwnersConsumer,
     QuizTakeLoader,
     QuizTrialLoader,

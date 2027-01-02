@@ -29,6 +29,7 @@ import { useEditorFocus } from './useEditorFocus';
 import { useQuizCheck } from './useQuizCheck';
 import { useQuizDraft } from './useQuizDraft';
 import { useQuizSave } from './useQuizSave';
+import { placeGone } from './useSubchapters';
 import { readWhole, storeWhole } from './viewPreference';
 import styles from './Editor.module.css';
 
@@ -221,6 +222,18 @@ function QuizEditorForm(props: FormProps) {
       text: t('check.hintHasAnswer', { n: i + 1 }),
       link: { label: t('check.goTo'), onPress: () => focus.showFinding(`/questions/${i}/placeholder`) },
     });
+  // QZ-094: a note as well; the students then get no link to the subchapter.
+  draft.questions.forEach((q, i) => {
+    if (placeGone(data.places, q.subchapterId))
+      items.push({
+        id: `place-gone-${q.uid}`,
+        // Not 'warning': the summary counts those among what stops publishing.
+        severity: 'info',
+        keep: true,
+        text: t('check.placeGone', { n: i + 1 }),
+        link: { label: t('check.goTo'), onPress: () => focus.showFinding(`/questions/${i}/subchapterId`) },
+      });
+  });
   if (!check.modelsReady)
     items.push({
       id: 'models-checking',
@@ -421,6 +434,7 @@ function QuizEditorForm(props: FormProps) {
               shown={shown}
               messages={messages}
               models={data.models}
+              places={data.places}
               onChooseModel={setPicking}
             />
           </div>
