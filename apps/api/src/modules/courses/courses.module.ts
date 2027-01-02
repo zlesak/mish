@@ -9,6 +9,7 @@ import { GroupsService } from './groups.service';
 import { COURSES_OPTIONS, loadCoursesOptions, type CoursesOptions } from './join-code';
 import { COURSES_CLOCK, type Clock } from './join-limit';
 import { CoursesPublicApi, CoursesPublicApiImpl } from './public-api';
+import { CourseUseSource, CourseUseSourceImpl } from './use-source';
 
 /**
  * The `courses` module (ADR 0003, ADR 0007 R60–R62, ADR 0009 R85, R86): manual groups with members from the known users
@@ -24,6 +25,7 @@ import { CoursesPublicApi, CoursesPublicApiImpl } from './public-api';
   imports: [UsersModule],
   controllers: [GroupsController, CoursesController],
   providers: [
+    { provide: CourseUseSource, useClass: CourseUseSourceImpl },
     { provide: COURSES_CLOCK, useValue: ((): Date => new Date()) satisfies Clock },
     { provide: COURSES_OPTIONS, useFactory: (): CoursesOptions => loadCoursesOptions(process.env) },
     GroupsService,
@@ -32,6 +34,6 @@ import { CoursesPublicApi, CoursesPublicApiImpl } from './public-api';
     CourseLoader,
     { provide: CoursesPublicApi, useClass: CoursesPublicApiImpl },
   ],
-  exports: [CoursesPublicApi],
+  exports: [CoursesPublicApi, CourseUseSource],
 })
 export class CoursesModule {}

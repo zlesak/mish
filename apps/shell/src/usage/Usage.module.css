@@ -1,0 +1,44 @@
+/* The administrator's summary of use (#1061). */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-6);
+}
+
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-3);
+}
+
+.text {
+  margin: 0;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--mish-space-2);
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  font-weight: 600;
+}
+
+.table tbody th {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.table .number {
+  text-align: end;
+}

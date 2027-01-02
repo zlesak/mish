@@ -1,5 +1,6 @@
 // #1061 (AUTH-028): the administrator finds a person and sees what they own. carol (admin) searches for alice by login,
 // opens her page (a link to her chapter, the guide), on a desktop and at 320 px, with axe and without a scroll sideways.
+// The same for the summary of use and its download (AN-071).
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -49,5 +50,24 @@ test('carol finds alice and reaches what she owns', { tag: ['@a11y', '@stack'] }
   } finally {
     if (chapter) await deleteChapterViaApi(alice, chapter);
     await alice.dispose();
+  }
+});
+
+test('carol reads the summary of use and downloads it', { tag: ['@a11y', '@stack'] }, async ({ page, context }) => {
+  await useSession(context, 'carol');
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 320, height: 720 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto('/use-summary');
+    await settle(page);
+    await expect(page.getByRole('heading', { level: 1, name: catalogText('usage:title') })).toBeVisible();
+    const download = page.getByRole('button', { name: catalogText('usage:download') });
+    await expect(download).toBeVisible();
+    await accessible(page);
+    const file = page.waitForEvent('download');
+    await download.click();
+    expect((await file).suggestedFilename()).toMatch(/^mish-souhrn-uzivani-\d{4}-\d{2}-\d{2}\.csv$/);
   }
 });

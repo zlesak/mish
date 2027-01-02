@@ -14,6 +14,7 @@ import quizPlayerCs from '../../packages/i18n/locales/cs/quiz-player.json' with 
 import quizResultsCs from '../../packages/i18n/locales/cs/quiz-results.json' with { type: 'json' };
 import dashboardCs from '../../packages/i18n/locales/cs/dashboard.json' with { type: 'json' };
 import peopleCs from '../../packages/i18n/locales/cs/people.json' with { type: 'json' };
+import usageCs from '../../packages/i18n/locales/cs/usage.json' with { type: 'json' };
 import docsCs from '../../packages/i18n/locales/cs/docs.json' with { type: 'json' };
 import accessCs from '../../packages/i18n/locales/cs/access.json' with { type: 'json' };
 import groupsCs from '../../packages/i18n/locales/cs/groups.json' with { type: 'json' };
@@ -35,6 +36,8 @@ export const texts = {
   dashboard: dashboardCs,
   // The admin's search for a person (#1061).
   people: peopleCs,
+  // The admin's summary of use (#1061).
+  usage: usageCs,
   docs: docsCs,
   models: modelsCs,
   chapters: chaptersCs,

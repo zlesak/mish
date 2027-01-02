@@ -1,0 +1,56 @@
+{
+  "title": "Summary of use",
+  "period": "Anonymous counts from {from} to {to}. Counted {at}.",
+  "limit": "Numbers about the students of a course, quiz or chapter are shown only from {min} students on.",
+  "download": "Download CSV",
+  "loading": "Counting the summary",
+  "fileName": "summary-of-use",
+  "fewer": "fewer than {min}",
+  "fewerStudents": "fewer than {min} students",
+  "withheld": "not shown",
+  "withheldHint": "Not shown: the number would give away a figure of fewer than {min} students.",
+  "content": {
+    "title": "Content",
+    "kind": "Kind",
+    "published": "Published",
+    "drafts": "Drafts",
+    "chapters": "Chapters",
+    "models": "Models",
+    "quizzes": "Quizzes",
+    "courses": "Courses"
+  },
+  "months": {
+    "title": "By month",
+    "month": "Month",
+    "lastRequest": "People by their last request",
+    "quizStudents": "Students with a finished quiz",
+    "hint": "Each person counts only in the month of their last signed-in request. These are not active users by month: whoever came back later is missing from the earlier month. Students with a finished quiz count in every month on its own."
+  },
+  "attempts": {
+    "title": "Finished quiz attempts in the period"
+  },
+  "chapters": {
+    "title": "Most read chapters",
+    "name": "Chapter",
+    "students": "Students",
+    "hint": "How many students opened the chapter, from the learning records, without students who objected. At most 10 chapters.",
+    "empty": "According to the records, no chapter was opened by at least {min} students in the period.",
+    "off": "Learning records are not collected now."
+  },
+  "courses": {
+    "title": "Courses",
+    "name": "Course",
+    "students": "Students with an attempt",
+    "attempts": "Attempts",
+    "average": "Average success",
+    "averageColumn": "Average success (%)",
+    "hint": "Finished attempts of students at quizzes in the chapters of a published course, however they got to them. The success is the average of each student's average. A chapter can be in more courses, so the attempts of courses do not add up.",
+    "empty": "No published course.",
+    "truncated": "Only the first 200 courses by name."
+  },
+  "error": {
+    "title": "The summary could not be loaded",
+    "text": "Check the connection and try again.",
+    "retry": "Try again"
+  }
+}
