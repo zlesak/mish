@@ -69,6 +69,8 @@ const NOT_LISTS: readonly string[] = [
   // What one person owns, on their page (#1061): short sections by kind, each growing by "show more", without search,
   // sorting or pages.
   'shell/src/people/Belongings.tsx',
+  // What a student can open, on the same page: one answer with a search by name in the browser, without filters or pages.
+  'shell/src/people/PersonAccess.tsx',
 ];
 
 /** A part of a list, shared or built by hand. */

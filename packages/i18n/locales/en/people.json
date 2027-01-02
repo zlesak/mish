@@ -73,6 +73,42 @@
       "chip": {
         "search": "Searching “{text}”"
       }
-    }
+    },
+    "repeated": "Type at least 3 characters; repeated words count once."
+  },
+  "access": {
+    "title": "What they can open",
+    "only": "Published chapters and quizzes and why they may be opened. No results, attempts, progress or reading, and no models.",
+    "byRole": "This person is a teacher or an administrator: they see more by their role than any grant says, so there is no list here.",
+    "loading": "Loading what they can open",
+    "failed": "Could not load what they can open",
+    "search": "Find a chapter or quiz by name",
+    "found": "{count, plural, one {# item found.} other {# items found.}}",
+    "notFound": "No chapter or quiz in the list has this in its name. Check the name. Access is given by the owner of the chapter or an administrator on the page of the chapter, or through a course or a group.",
+    "searchCut": "The list is cut and only the items in it are searched, so the search says nothing about the others.",
+    "chapters": "Chapters",
+    "quizzes": "Quizzes",
+    "open": "{count, plural, =0 {Nothing can be opened now.} one {# item can be opened now.} other {# items can be opened now.}}",
+    "status": {
+      "upcoming": "Starts later",
+      "ended": "Ended"
+    },
+    "course": "Course",
+    "unnamed": "unnamed",
+    "group": "Group",
+    "deletedGroup": "Deleted group",
+    "everyone": "Everyone signed in",
+    "person": "Granted to this person",
+    "noChapter": "Quiz without a chapter: everyone signed in can open it",
+    "day": {
+      "open": "until {date}",
+      "upcoming": "from {date}",
+      "ended": "ended {date}",
+      "span": "from {from} until {to}"
+    },
+    "publicSample": "They can also read the chapter “{name}” without any grant, as the public sample on the landing page.",
+    "draftCourse": "draft course",
+    "again": "Again from {date}",
+    "noneHere": "The search found nothing here."
   }
 }

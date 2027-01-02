@@ -41,7 +41,7 @@ Požadavek: Prohlídka systému
     Pak projde kroky prohlídky "studenta" a každý krok je bez porušení přístupnosti
     A po dokončení prohlídka zmizí a přehled ji už nenabízí
 
-  Scénář: Administrátorka projde prohlídku studenta a navíc kroky správy
+  Scénář: Administrátorka bez role učitele projde po úvodu jen kroky správy
     Pokud je přihlášený uživatel "carol"
     A otevře stránku "/dashboard"
     Pak přehled nabízí prohlídku systému a ta se sama nespustila

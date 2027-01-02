@@ -38,9 +38,8 @@ const TEACHER_STEPS: TourStepCheck[] = [
 ];
 
 /**
- * The student's tour (an administrator without `teacher` gets it too): the intro, then the student's pages. No step may
- * be skipped: the seed publishes three models (a student lists every published model) and two chapters and two quizzes
- * readable by everyone, so none of the listings the steps point at is empty for erik (in no group) or carol (admin).
+ * The student's tour: the intro, then the student's pages. No step may be skipped: the seed publishes three models (a student lists every published model) and two chapters and two quizzes
+ * readable by everyone, so none of the listings the steps point at is empty for erik (in no group).
  */
 const STUDENT_STEPS: TourStepCheck[] = [
   { id: 'welcome', path: '/dashboard' },
@@ -52,9 +51,10 @@ const STUDENT_STEPS: TourStepCheck[] = [
   { id: 'quizStart', path: '/quizzes', target: 'quizzes-list' },
   { id: 'myResults', path: '/quizzes/results' },
 ];
-/** The administrator's extras on top of the student's tour. */
+/** The tour of an administrator without `teacher`: the intro, then "Správa", all chapters and all groups. */
 const ADMIN_STEPS: TourStepCheck[] = [
-  ...STUDENT_STEPS,
+  ...STUDENT_STEPS.slice(0, 3),
+  { id: 'adminTasks', path: '/dashboard', target: 'admin-tasks' },
   { id: 'adminContent', path: '/chapters', target: 'chapters-list' },
   { id: 'adminGroups', path: '/courses/groups' },
 ];

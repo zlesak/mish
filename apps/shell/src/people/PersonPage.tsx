@@ -11,11 +11,13 @@ import actions from '../layout/actions.module.css';
 import { ShellPage } from '../layout/ShellPage';
 import { docsHref, paths } from '../paths';
 import { Belongings } from './Belongings';
+import { PersonAccess } from './PersonAccess';
 import styles from './People.module.css';
 
 /**
  * One person for the admin (#1061, AUTH-028): name, login, roles and the last time in MISH, then what they own and the
- * groups they are in, each item with a link to where its owner is changed. Opening it is audited (AUD-013). No e-mail,
+ * groups they are in, each item with a link to where its owner is changed, and before that what they can open and why.
+ * Opening it is audited (AUD-013, AUD-014). No e-mail,
  * learning records or results.
  */
 export function PersonPage() {
@@ -90,6 +92,7 @@ function Person({ id }: { id: string }) {
               </div>
             </dl>
             <p className={styles.text}>{t('people:person.handover')}</p>
+            <PersonAccess personId={data.id} />
             <Belongings personId={data.id} />
           </>
         )}

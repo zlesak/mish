@@ -106,7 +106,8 @@ function Section({
             />
           ))}
         </EntityList>
-        {list.total <= list.rows.length ? null : size < MAX ? (
+        {/* While the last rows load, the button stays: the note speaks only of what has arrived. */}
+        {list.total <= list.rows.length ? null : size < MAX || list.isFetching ? (
           <p className={styles.text}>
             <button
               type="button"
@@ -153,7 +154,7 @@ const listing = <E,>(q: Items<E>, row: (item: E) => Row): Listing => ({
 /** How many rows a section asks for, and its "show more". */
 function useShown() {
   const [size, setSize] = useState(STEP);
-  return { size, onMore: () => setSize((n) => n + STEP) };
+  return { size, onMore: () => setSize((n) => Math.min(n + STEP, MAX)) };
 }
 
 /** What the person owns, then the groups they are in (#1061): the listings' own access rules, filtered by the person. */

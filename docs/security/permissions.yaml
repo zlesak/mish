@@ -1306,6 +1306,15 @@ objects:
           údaje jedné osoby, navíc s posledním přihlášeným požadavkem. Jen správce; otevření stránky cizí osoby zapíše audit
           user.read-people, samotné hledání ne.
         change: Nové.
+      read-person-access:
+        operations: [getPersonAccess]
+        basis: ['#1061', AUTH-029, AUD-014]
+        cells:
+          admin: { effect: allow }
+        note: >-
+          Co osoba může otevřít a proč: publikované kapitoly a kvízy se zdroji přístupu, bez výsledků, pokusů a čtení.
+          Jen správce; zobrazení cizí osoby zapíše audit user.read-person-access.
+        change: Nové.
       read-students:
         operations: [searchStudents]
         basis: ['#120', AUTH-026, 'ADR 0007 R61', S7]
