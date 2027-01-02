@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { unfinishedDates } from '@mish/access';
 import { type PublishAccess as PublishAccessBody } from '@mish/api-client/chapters';
 import { type ChapterContent } from '@mish/content';
@@ -14,13 +15,11 @@ import {
   type PublishChoice,
 } from '../access/publish-choice';
 import type { EditorFinding } from './findings';
+import { QuietSampleNote } from '../reader/QuietSampleNote';
 import styles from './Editor.module.css';
 
 // "Komu kapitolu zpřístupnit" (#248): the pickers and date fields load with the publish dialog of a draft.
 const PublishAccess = lazyRetry(() => import('../access/PublishAccess'));
-const PublicSampleNote = lazyRetry(() =>
-  import('../reader/PublicSampleControl').then((m) => ({ default: m.PublicSampleNote })),
-);
 
 export interface PublishDialogProps {
   isOpen: boolean;
@@ -150,9 +149,9 @@ export function PublishDialog(props: PublishDialogProps) {
       ))}
       <p>{t('editor.publishDialog.published')}</p>
       {published && props.chapterId ? (
-        <LazySection name={t('publicSample.part')}>
-          <PublicSampleNote chapterId={props.chapterId} />
-        </LazySection>
+        <Suspense>
+          <QuietSampleNote chapterId={props.chapterId} />
+        </Suspense>
       ) : null}
       {published ? null : (
         <LazySection fallback={<Skeleton label={t('editor.publishDialog.titlePlain')} rows={3} />}>

@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { type LostSave, type OpenCreate } from '@mish/api-client';
 import { useListChapterAccessGrants, type Chapter, type ChapterInput } from '@mish/api-client/chapters';
@@ -46,6 +56,7 @@ import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
 import { useChapterDraft } from './useChapterDraft';
 import { readByPart, storeByPart } from './viewPreference';
+import { QuietSampleNote } from '../reader/QuietSampleNote';
 import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
@@ -54,10 +65,6 @@ const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
 // "Zrušit publikování" loads when it is asked for: a new chapter never needs it.
-// CH-078: says that the chapter is the public sample (the reader's chunk of the mark).
-const PublicSampleNote = lazyRetry(() =>
-  import('../reader/PublicSampleControl').then((m) => ({ default: m.PublicSampleNote })),
-);
 const UnpublishChapterDialog = lazyRetry(() => import('./UnpublishChapterDialog'));
 const MODELS_ANCHOR = 'modely-podkapitol';
 
@@ -643,9 +650,9 @@ function ChapterEditorForm(props: FormProps) {
       <div className={styles.editor}>
         <DeleteFailure failure={save.failure} />
         {published && chapter?.id ? (
-          <LazySection name={t('publicSample.part')}>
-            <PublicSampleNote chapterId={chapter.id} />
-          </LazySection>
+          <Suspense>
+            <QuietSampleNote chapterId={chapter.id} />
+          </Suspense>
         ) : null}
         {reloadFailed ? (
           <div ref={reloadFailedRef} tabIndex={-1}>
