@@ -83,6 +83,28 @@
       }
     },
     {
+      "id": "htrial",
+      "type": "header",
+      "data": {
+        "text": "Vyzkoušet kvíz nanečisto",
+        "level": 2
+      }
+    },
+    {
+      "id": "ptrial",
+      "type": "paragraph",
+      "data": {
+        "text": "Na stránce kvízu zvolte <b>Vyzkoušet nanečisto</b>. Projdete kvíz přesně tak, jak ho vidí student, odevzdáte ho a uvidíte vyhodnocení (u cizího kvízu jen někdy, viz níže). Nic se neukládá a nikde se nepočítá: nevznikne pokus ani výsledek a nepřibude nic v přehledech ani statistikách. Nahoře po celou dobu stojí <b>Zkouška: nic se neukládá</b>. Časový limit běží i tady; když stránku opustíte nebo obnovíte, zkouška začne znovu."
+      }
+    },
+    {
+      "id": "ptrialwho",
+      "type": "paragraph",
+      "data": {
+        "text": "Svůj kvíz (správce kterýkoli) můžete vyzkoušet jako koncept i po publikování, vždy v uloženém stavu; neuložené změny v editoru se do zkoušky nedostanou. Nedopsané otázky zkouška vynechá a napíše, které to jsou, s čísly, jaká mají v kvízu; otázky ve zkoušce čísluje bez nich. Když publikovaný kvíz studenti zrovna spustit nemohou (třeba po zrušení publikování modelu), vlastník a správce ho vyzkouší dál a stránka to řekne. Cizí kvíz můžete vyzkoušet, jen když je publikovaný. Pokud neukazuje studentům správné odpovědi, zkouška končí bez vyhodnocení a stránka to řekne hned na začátku."
+      }
+    },
+    {
       "id": "h7",
       "type": "header",
       "data": {

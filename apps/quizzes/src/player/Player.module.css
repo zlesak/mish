@@ -42,6 +42,18 @@
   gap: var(--mish-space-1);
 }
 
+/* A trial of the quiz: said quietly in the bar all the time. */
+.trialMark {
+  justify-self: start;
+  margin: 0;
+  padding: 0 var(--mish-space-2);
+  border-radius: var(--mish-radius-pill);
+  background: var(--mish-color-warning-bg);
+  color: var(--mish-color-ink);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
 .progressText {
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
@@ -813,6 +825,12 @@ fieldset.card {
 
   .attemptActions > * {
     margin: 0;
+  }
+
+  /* Beside the numbers on two short lines, so they keep their room also at 320px. */
+  .attemptActions > .trialMark {
+    max-inline-size: 7rem;
+    border-radius: var(--mish-radius-sm);
   }
 }
 

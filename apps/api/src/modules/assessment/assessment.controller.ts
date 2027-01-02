@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
   CurrentPrincipal,
+  decide,
   IDEMPOTENCY_KEY,
   KIT_AUDIT,
+  KIT_MATRIX,
   ListFilter,
   LoadedResource,
   Operation,
@@ -13,6 +15,7 @@ import {
   ZodBody,
   type AuditLog,
   type PendingFilter,
+  type PermissionMatrix,
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
@@ -30,8 +33,16 @@ import {
   type AttemptSubmit,
   type ResultDocument,
 } from './attempt';
-import { AttemptsService } from './attempts.service';
-import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, ResultLoader } from './loaders';
+import { AttemptsService, cryptoRng } from './attempts.service';
+import {
+  AttemptLoader,
+  QuizResultsLoader,
+  QuizTakeLoader,
+  QuizTrialLoader,
+  ResultDetailLoader,
+  ResultLoader,
+} from './loaders';
+import { scoreTrial, startTrial, trialScoreSchema, trialStartSchema, type TrialScore } from './trial';
 import type { QuizForAttempt } from './ports';
 import { ResultScope } from './result-scope';
 import { resultStudentsQuerySchema, ResultStudentsService } from './result-students';
@@ -48,6 +59,41 @@ function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
 }
 
 const attemptOf = (r: ResourceFacts) => r.entity as AttemptDocument;
+
+/**
+ * docs/api/assessment.yaml, tag trials: the quiz tried by a teacher or an admin. Nothing is written, so nothing is
+ * audited. The path is under /attempts, whose rate limit at the gateway it shares.
+ */
+@Controller('attempts/trials')
+export class TrialsController {
+  constructor(@Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix) {}
+
+  @Post()
+  @HttpCode(200)
+  @Operation('startQuizTrial', { load: QuizTrialLoader })
+  start(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(trialStartSchema)) _body: { quizId: string },
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    return unwrap(startTrial(resource.entity as QuizForAttempt, cryptoRng, this.readsKey(principal, resource)));
+  }
+
+  @Post('score')
+  @HttpCode(200)
+  @Operation('scoreQuizTrial', { load: QuizTrialLoader })
+  score(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(trialScoreSchema)) body: TrialScore,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    return unwrap(scoreTrial(resource.entity as QuizForAttempt, body, this.readsKey(principal, resource)));
+  }
+
+  private readsKey(principal: Principal, resource: ResourceFacts): boolean {
+    return decide(this.matrix, ['quiz.read-answer-key'], principal, resource).ok;
+  }
+}
 
 /** docs/api/assessment.yaml, tag attempts. Every route is a matrix operation (quiz.take, attempt.*). */
 @Controller('attempts')

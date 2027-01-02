@@ -222,7 +222,8 @@
       "resultsOwner": {
         "named": "Only the quiz’s owner ({name}) and administrators see students’ results.",
         "unnamed": "Only the quiz’s owner and administrators see students’ results."
-      }
+      },
+      "try": "Try it without saving"
     },
     "owner": {
       "loading": "Loading teachers…",
@@ -271,5 +272,8 @@
   },
   "result": {
     "title": "Quiz result"
+  },
+  "trial": {
+    "title": "Quiz trial"
   }
 }
