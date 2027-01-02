@@ -43,28 +43,50 @@ describe('header navigation (R54)', () => {
     expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
   });
 
-  // #457: Přehled · Modely · Kapitoly · Kvízy · Kurzy (the order a teacher builds content in), the same for every role.
-  it.each([
-    ['a student', tokensFor('bart-sub', ['student'], 'Bart')],
+  // #457: Přehled · Modely · Kapitoly · Kvízy · Kurzy (the order a teacher builds content in); #1060: who manages groups
+  // has "Skupiny" before Kurzy, as the group comes before the course granted to it.
+  const student = tokensFor('bart-sub', ['student'], 'Bart');
+  const managers = [
     ['a teacher', tokensFor('alice-sub', ['student', 'teacher'], 'Alice')],
     ['an admin', tokensFor('carol-sub', ['student', 'admin'], 'Carol')],
-  ])('%s has Přehled · Modely · Kapitoly · Kvízy · Kurzy, by label and target (#457)', async (_, user) => {
-    await renderPage(user, '/courses/groups');
+    ['a teacher who is an admin', tokensFor('dana-sub', ['student', 'teacher', 'admin'], 'Dana')],
+  ] as const;
+  const targets = () => {
     const links = within(nav()).getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(
-      ['nav.dashboard', 'nav.models', 'nav.chapters', 'nav.quizzes', 'nav.courses'].map((key) =>
-        label(key, { ns: 'shell' }),
-      ),
-    );
-    expect(links.map((l) => l.getAttribute('href'))).toEqual([
-      '/dashboard',
-      '/models',
-      '/chapters',
-      '/quizzes',
-      '/courses',
-    ]);
-    // The group pages are a part of Kurzy: on them, Kurzy is the current module.
-    expect(links.map((l) => l.getAttribute('aria-current'))).toEqual([null, null, null, null, 'page']);
+    return {
+      labels: links.map((l) => l.textContent),
+      hrefs: links.map((l) => l.getAttribute('href')),
+      current: links.filter((l) => l.getAttribute('aria-current') === 'page').map((l) => l.getAttribute('href')),
+    };
+  };
+  const labels = (...keys: string[]) => keys.map((key) => label(`nav.${key}`, { ns: 'shell' }));
+
+  it('a student has Přehled · Modely · Kapitoly · Kvízy · Kurzy, by label and target (#457)', async () => {
+    await renderPage(student, '/courses');
+    expect(targets()).toEqual({
+      labels: labels('dashboard', 'models', 'chapters', 'quizzes', 'courses'),
+      hrefs: ['/dashboard', '/models', '/chapters', '/quizzes', '/courses'],
+      current: ['/courses'],
+    });
+  });
+
+  it.each(managers)('%s has also Skupiny, before Kurzy (#1060)', async (_, user) => {
+    await renderPage(user, '/courses');
+    expect(targets()).toEqual({
+      labels: labels('dashboard', 'models', 'chapters', 'quizzes', 'groups', 'courses'),
+      hrefs: ['/dashboard', '/models', '/chapters', '/quizzes', '/courses/groups', '/courses'],
+      current: ['/courses'],
+    });
+  });
+
+  it.each(['/courses/groups', '/courses/groups/g1'])('on %s only Skupiny is current (#1060)', async (path) => {
+    await renderPage(managers[0][1], path);
+    expect(targets().current).toEqual(['/courses/groups']);
+  });
+
+  it.each(['/courses/join', '/courses/c1'])('on %s Kurzy is current, not Skupiny (#1060)', async (path) => {
+    await renderPage(managers[0][1], path);
+    expect(targets().current).toEqual(['/courses']);
   });
 
   it('on another page "Přehled" is a plain link', async () => {
@@ -97,9 +119,15 @@ describe('header menu button on a phone (#655)', () => {
       : label('nav.menuLabel', { ns: 'shell' });
 
   it('carries the name of the current module', async () => {
-    await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/courses/groups');
+    await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/courses/join');
     const button = screen.getByRole('button', { name: menuName('nav.courses') });
     expect(button.textContent).toBe(label('nav.courses', { ns: 'shell' }));
+  });
+
+  it('is "Skupiny" on a teacher’s group page (#1060)', async () => {
+    await renderPage(tokensFor('alice-sub', ['student', 'teacher'], 'Alice'), '/courses/groups');
+    const button = screen.getByRole('button', { name: menuName('nav.groups') });
+    expect(button.textContent).toBe(label('nav.groups', { ns: 'shell' }));
   });
 
   it('is "Menu" outside the modules', async () => {

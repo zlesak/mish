@@ -12,6 +12,8 @@ export const remotes = {
   courses: { basePath: '/courses', load: (): Promise<RemoteModule> => import('courses/App') },
 } as const;
 export type RemoteName = keyof typeof remotes;
+/** The teacher's groups: a page of the courses remote with an item of its own in the main navigation (#1060). */
+export const groupsPath = `${remotes.courses.basePath}/groups`;
 export const remoteList = Object.keys(remotes) as RemoteName[];
 
 /** The remote mounted at `pathname`, if any. */
