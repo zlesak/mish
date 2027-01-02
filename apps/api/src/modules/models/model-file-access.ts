@@ -23,7 +23,7 @@ export function contentDisposition(name: string | null): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
+export const CONTENT_TYPES: Readonly<Record<string, string>> = {
   glb: 'model/gltf-binary',
   obj: 'model/obj',
   jpeg: 'image/jpeg',

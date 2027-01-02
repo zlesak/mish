@@ -896,5 +896,50 @@
       "leave": "Odejít",
       "close": "Zavřít"
     }
+  },
+  "sample": {
+    "title": "Ukázková kapitola",
+    "loading": "Načítám ukázku",
+    "error": "Ukázku se nepodařilo načíst",
+    "home": "Na úvodní stránku",
+    "note": {
+      "title": "Veřejná ukázka",
+      "text": "Tuto kapitolu si můžete přečíst bez přihlášení. Ostatní kapitoly, modely a kvízy jsou pro přihlášené. O tom, co si tu čtete, se nic nezaznamenává."
+    }
+  },
+  "publicSample": {
+    "part": "Veřejná ukázka",
+    "close": "Zavřít",
+    "cancel": "Zrušit",
+    "pending": "Ukládám…",
+    "is": {
+      "title": "Veřejná ukázka",
+      "text": "Tuto kapitolu si může kdokoli přečíst bez přihlášení, i s obrázky a modely. Úpravy jsou veřejné hned po uložení."
+    },
+    "set": {
+      "button": "Nastavit jako veřejnou ukázku",
+      "title": "Zveřejnit „{name}“ bez přihlášení?",
+      "text": "Bez přihlášení si kdokoli na internetu přečte:",
+      "chapter": "název, popis a text kapitoly",
+      "pictures": "{count, plural, =0 {žádné obrázky (kapitola žádné nemá)} one {# obrázek z textu} few {# obrázky z textu} other {# obrázků z textu}}",
+      "models": "3D modely a soubory, ze kterých se zobrazují (model a textury): {names}",
+      "names": "názvy modelů, textur a oblastí a uvedené autory, zdroje a licence",
+      "later": "Platí to i pro pozdější úpravy kapitoly a jejích modelů. Kvízy, ostatní kapitoly ani údaje o lidech zveřejněné nejsou.",
+      "replaces": "Dosavadní ukázka „{name}“ přestane být veřejná.",
+      "rights": "Potvrzuji, že práva k textu, obrázkům a modelům zveřejnění dovolují.",
+      "confirm": "Zveřejnit",
+      "done": "Kapitola je veřejnou ukázkou"
+    },
+    "remove": {
+      "button": "Zrušit veřejnou ukázku",
+      "title": "Zrušit veřejnou ukázku „{name}“?",
+      "text": "Bez přihlášení ji od té chvíle nikdo neotevře a odkaz na ukázku z úvodní stránky zmizí.",
+      "done": "Veřejná ukázka je zrušená"
+    },
+    "uncredited": {
+      "title": "U něčeho chybí autor nebo licence",
+      "model": "Model {name}",
+      "picture": "Obrázek „{name}“"
+    }
   }
 }

@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { type LostSave, type OpenCreate } from '@mish/api-client';
 import { useListChapterAccessGrants, type Chapter, type ChapterInput } from '@mish/api-client/chapters';
@@ -46,6 +56,7 @@ import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
 import { useChapterDraft } from './useChapterDraft';
 import { readByPart, storeByPart } from './viewPreference';
+import { QuietSampleNote } from '../reader/QuietSampleNote';
 import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
@@ -638,6 +649,11 @@ function ChapterEditorForm(props: FormProps) {
     >
       <div className={styles.editor}>
         <DeleteFailure failure={save.failure} />
+        {published && chapter?.id ? (
+          <Suspense>
+            <QuietSampleNote chapterId={chapter.id} />
+          </Suspense>
+        ) : null}
         {reloadFailed ? (
           <div ref={reloadFailedRef} tabIndex={-1}>
             <Notification

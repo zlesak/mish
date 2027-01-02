@@ -397,6 +397,13 @@
         "caption": "Import do existující kapitoly",
         "withBorder": true
       }
+    },
+    {
+      "id": "psample",
+      "type": "paragraph",
+      "data": {
+        "text": "<b>Veřejná ukázka</b> (jen správce): u publikované kapitoly na stránce čtení zvolte <b>Nastavit jako veřejnou ukázku</b>. Dialog vypíše, co si pak kdokoli přečte bez přihlášení (text, obrázky, modely a jejich soubory, uvedené autory), upozorní na chybějící autory a licence a chce potvrdit, že práva zveřejnění dovolují. Ukázka je nejvýš jedna. Pozdější úpravy kapitoly a jejích modelů jsou veřejné hned; vyučující to u kapitoly čtou. Zveřejnění ukončí <b>Zrušit veřejnou ukázku</b>, zrušení publikování nebo smazání kapitoly."
+      }
     }
   ]
 }

@@ -62,6 +62,11 @@ compose projekt). `mongorestore` neumí přehrát oplog spolu s mazáním uživa
 přes živá data stejně není to, co člověk ve spěchu chce. `restore.sh` proto odmítne stack, kde Mongo **nebo**
 databáze Keycloaku nějaká data má.
 
+Po obnově zkontrolujte **veřejnou ukázkovou kapitolu** (CH-078): záloha vrací i její označení ze svého času, takže
+kapitola, kterou správce mezitím přestal zveřejňovat, je znovu čitelná bez přihlášení. Jako správce ji otevřete z odkazu
+**Prohlédnout ukázku** na úvodní stránce a podle potřeby ji zrušte. Totéž platí po obnově modulu `chapters` (a
+`models`, jehož publikované modely ukázka zobrazuje).
+
 **Nikdy `down -v`.** Smazalo by i svazky, které v záloze nejsou (viz níže): vydání frontendu a na VM skutečný
 certifikát, který by `cert-init` potichu nahradil self-signed.
 

@@ -24,7 +24,12 @@ export interface SceneViewProps {
    * the default, off.
    */
   areaCallouts?: boolean;
+  /** The public sample (CH-078): the files from its public addresses, without a token. */
+  publicFiles?: boolean;
 }
+
+const publicFileUrl = (modelId: string, fileId: string) =>
+  `/api/public-sample/models/${encodeURIComponent(modelId)}/files/${encodeURIComponent(fileId)}`;
 
 /**
  * The viewer with the chapter's models (its own chunk with the shared viewer, so the text renders before three is
@@ -37,8 +42,12 @@ export default function SceneView({
   onAreas,
   onAreaSelect,
   areaCallouts,
+  publicFiles,
 }: SceneViewProps) {
-  const inputs = useMemo(() => models.flatMap((m) => fromModelDetail(m) ?? []), [models]);
+  const inputs = useMemo(
+    () => models.flatMap((m) => fromModelDetail(m, publicFiles ? { fileUrl: publicFileUrl } : {}) ?? []),
+    [models, publicFiles],
+  );
   const active = inputs.find((input) => input.model.id === activeModelId);
   const areas = active?.areas;
   // PV-14 (MOD-034): the view cube names the views by the shown model's orientation.
@@ -55,7 +64,7 @@ export default function SceneView({
       {...(areaCallouts ? { areaCallouts } : {})}
       {...(active?.name ? { modelName: active.name } : {})}
       {...(orientation ? { orientation } : {})}
-      getToken={getAccessToken}
+      {...(publicFiles ? {} : { getToken: getAccessToken })}
     />
   );
 }

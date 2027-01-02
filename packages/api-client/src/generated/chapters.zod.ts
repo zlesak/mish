@@ -2221,6 +2221,365 @@ export const GetChapterSummaryResponse = zod
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');
 
 /**
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * @summary Je nějaká veřejná ukázka?
+ */
+export const GetPublicSampleStatusResponse = zod.object({
+  available: zod.boolean(),
+});
+
+/**
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
+ * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
+ * @summary Veřejná ukázková kapitola
+ */
+export const getPublicSampleResponseContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getPublicSampleResponseContentBlocksMax = 2000;
+
+export const getPublicSampleResponseMainModelIdMax = 64;
+
+export const getPublicSampleResponseMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getPublicSampleResponseSubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getPublicSampleResponseSubchapterModelsItemModelIdMax = 64;
+
+export const getPublicSampleResponseSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getPublicSampleResponseMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getPublicSampleResponseMainAreasItemTextureIdMax = 64;
+
+export const getPublicSampleResponseMainAreasItemAreaIdMax = 64;
+
+export const getPublicSampleResponseModelsItemIdMax = 64;
+
+export const getPublicSampleResponseModelsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getPublicSampleResponseModelsItemFileIdMax = 64;
+
+export const getPublicSampleResponseModelsItemFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getPublicSampleResponseModelsItemMainTextureOneTextureFileIdMax = 64;
+
+export const getPublicSampleResponseModelsItemMainTextureOneTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getPublicSampleResponseModelsItemOtherTexturesItemTextureFileIdMax = 64;
+
+export const getPublicSampleResponseModelsItemOtherTexturesItemTextureFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetPublicSampleResponse = zod
+  .object({
+    name: zod.string(),
+    description: zod.string().nullable(),
+    content: zod
+      .object({
+        time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
+        version: zod.string().optional().describe('Verze Editor.js, která dokument zapsala.'),
+        blocks: zod
+          .array(
+            zod
+              .object({
+                id: zod.string().regex(getPublicSampleResponseContentBlocksItemIdRegExp),
+                type: zod
+                  .string()
+                  .describe('Nástroj Editor.js (`paragraph`, `header`, `list`, …; výčet v `@mish/content`).'),
+                data: zod
+                  .record(zod.string(), zod.unknown())
+                  .describe('Data nástroje podle schématu v `@mish/content`.'),
+                tunes: zod.record(zod.string(), zod.unknown()).optional(),
+              })
+              .describe(
+                'Jeden blok obsahu. `id` je stabilní id bloku z Editor.js: nadpis 1. úrovně je podkapitola a jeho\n`id` se nemění přejmenováním ani přesunem (#50, CH-018).\n',
+              ),
+          )
+          .max(getPublicSampleResponseContentBlocksMax),
+      })
+      .describe(
+        'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
+      ),
+    mainModelId: zod
+      .string()
+      .min(1)
+      .max(getPublicSampleResponseMainModelIdMax)
+      .regex(getPublicSampleResponseMainModelIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    subchapterModels: zod.array(
+      zod
+        .object({
+          headingBlockId: zod
+            .string()
+            .regex(getPublicSampleResponseSubchapterModelsItemHeadingBlockIdRegExp)
+            .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+          modelId: zod
+            .string()
+            .min(1)
+            .max(getPublicSampleResponseSubchapterModelsItemModelIdMax)
+            .regex(getPublicSampleResponseSubchapterModelsItemModelIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        })
+        .describe(
+          'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+        ),
+    ),
+    mainAreas: zod.array(
+      zod
+        .object({
+          headingBlockId: zod
+            .string()
+            .regex(getPublicSampleResponseMainAreasItemHeadingBlockIdRegExp)
+            .nullable()
+            .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+          textureId: zod
+            .string()
+            .min(1)
+            .max(getPublicSampleResponseMainAreasItemTextureIdMax)
+            .describe('`Texture.id` z modelu.'),
+          areaId: zod
+            .string()
+            .min(1)
+            .max(getPublicSampleResponseMainAreasItemAreaIdMax)
+            .describe(
+              '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+            ),
+        })
+        .describe(
+          'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+        ),
+    ),
+    models: zod.array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(getPublicSampleResponseModelsItemIdMax)
+          .regex(getPublicSampleResponseModelsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string(),
+        fileId: zod
+          .string()
+          .min(1)
+          .max(getPublicSampleResponseModelsItemFileIdMax)
+          .regex(getPublicSampleResponseModelsItemFileIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        mainTexture: zod.union([
+          zod.object({
+            textureFileId: zod
+              .string()
+              .min(1)
+              .max(getPublicSampleResponseModelsItemMainTextureOneTextureFileIdMax)
+              .regex(getPublicSampleResponseModelsItemMainTextureOneTextureFileIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+          }),
+          zod.null(),
+        ]),
+        otherTextures: zod.array(
+          zod.object({
+            id: zod.string(),
+            name: zod.string().nullable(),
+            textureFileId: zod
+              .string()
+              .min(1)
+              .max(getPublicSampleResponseModelsItemOtherTexturesItemTextureFileIdMax)
+              .regex(getPublicSampleResponseModelsItemOtherTexturesItemTextureFileIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            csvContent: zod.string().nullable(),
+            areas: zod.array(
+              zod
+                .object({
+                  areaId: zod.string(),
+                  color: zod.string(),
+                })
+                .describe('Oblast, na kterou může mířit odkaz v textu; barva ji zvýrazní na modelu.'),
+            ),
+          }),
+        ),
+        orientation: zod
+          .object({
+            front: zod.enum(['+x', '-x', '+y', '-y', '+z', '-z']),
+            up: zod.enum(['+x', '-x', '+y', '-y', '+z', '-z']),
+          })
+          .nullable()
+          .describe('Anatomická orientace (`ModelOrientation`, MOD-034).'),
+        origin: zod
+          .object({
+            author: zod.string().nullish(),
+            source: zod.string().nullish(),
+            license: zod.string().nullish(),
+          })
+          .nullable()
+          .describe('Původ díla (`ModelOrigin`, MOD-052).'),
+      }),
+    ),
+  })
+  .describe('Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.');
+
+/**
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
+ * @summary Obrázek z ukázky
+ */
+export const downloadPublicSampleImagePathImageIdMax = 64;
+
+export const downloadPublicSampleImagePathImageIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DownloadPublicSampleImageParams = zod.object({
+  imageId: zod
+    .string()
+    .min(1)
+    .max(downloadPublicSampleImagePathImageIdMax)
+    .regex(downloadPublicSampleImagePathImageIdRegExp)
+    .describe('ID obrázku z obsahu ukázky.'),
+});
+
+export const DownloadPublicSampleImageResponse = zod.unknown();
+
+/**
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
+ * @summary Soubor modelu z ukázky
+ */
+export const downloadPublicSampleModelFilePathModelIdMax = 64;
+
+export const downloadPublicSampleModelFilePathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const downloadPublicSampleModelFilePathFileIdMax = 64;
+
+export const downloadPublicSampleModelFilePathFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DownloadPublicSampleModelFileParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(downloadPublicSampleModelFilePathModelIdMax)
+    .regex(downloadPublicSampleModelFilePathModelIdRegExp)
+    .describe('ID modelu z ukázky.'),
+  fileId: zod
+    .string()
+    .min(1)
+    .max(downloadPublicSampleModelFilePathFileIdMax)
+    .regex(downloadPublicSampleModelFilePathFileIdRegExp)
+    .describe('ID souboru modelu z odpovědi `getPublicSample`.'),
+});
+
+export const DownloadPublicSampleModelFileResponse = zod.unknown();
+
+/**
+ * Pro učitele a správce (`chapter.read-sample-mark`).
+ * @summary Je tato kapitola veřejnou ukázkou?
+ */
+export const getChapterPublicSamplePathChapterIdMax = 64;
+
+export const getChapterPublicSamplePathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetChapterPublicSampleParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(getChapterPublicSamplePathChapterIdMax)
+    .regex(getChapterPublicSamplePathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const getChapterPublicSampleResponseCurrentOneChapterIdMax = 64;
+
+export const getChapterPublicSampleResponseCurrentOneChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetChapterPublicSampleResponse = zod.object({
+  sample: zod.boolean().describe('Tato kapitola je veřejnou ukázkou.'),
+  current: zod
+    .union([
+      zod.object({
+        chapterId: zod
+          .string()
+          .min(1)
+          .max(getChapterPublicSampleResponseCurrentOneChapterIdMax)
+          .regex(getChapterPublicSampleResponseCurrentOneChapterIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string(),
+      }),
+      zod.null(),
+    ])
+    .describe('Která kapitola je ukázkou teď; `null` = žádná.'),
+});
+
+/**
+ * Jen správce (`chapter.publish-sample`), audit `chapter.publish-sample`. Jen publikovaná kapitola v té verzi,
+ * kterou správce viděl (`409 VERSION_CONFLICT`; koncept `422 VALIDATION_FAILED`, `CHAPTER_NOT_PUBLISHED`),
+ * s potvrzením práv k materiálu (`rightsConfirmed: true`, jinak `400`). Dosavadní ukázka přestane být veřejná.
+ * Zrušení publikování i smazání kapitoly označení ruší.
+ * @summary Označit kapitolu jako veřejnou ukázku
+ */
+export const setChapterPublicSamplePathChapterIdMax = 64;
+
+export const setChapterPublicSamplePathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetChapterPublicSampleParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(setChapterPublicSamplePathChapterIdMax)
+    .regex(setChapterPublicSamplePathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const SetChapterPublicSampleBody = zod.object({
+  version: zod.int().min(1),
+  rightsConfirmed: zod.literal(true),
+});
+
+export const setChapterPublicSampleResponseCurrentOneChapterIdMax = 64;
+
+export const setChapterPublicSampleResponseCurrentOneChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetChapterPublicSampleResponse = zod.object({
+  sample: zod.boolean().describe('Tato kapitola je veřejnou ukázkou.'),
+  current: zod
+    .union([
+      zod.object({
+        chapterId: zod
+          .string()
+          .min(1)
+          .max(setChapterPublicSampleResponseCurrentOneChapterIdMax)
+          .regex(setChapterPublicSampleResponseCurrentOneChapterIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string(),
+      }),
+      zod.null(),
+    ])
+    .describe('Která kapitola je ukázkou teď; `null` = žádná.'),
+});
+
+/**
+ * Jen správce (`chapter.publish-sample`), audit `chapter.unpublish-sample`. Platí hned. Kapitola, která ukázkou
+ * není, se nemění (`204`).
+ * @summary Zrušit veřejnou ukázku
+ */
+export const deleteChapterPublicSamplePathChapterIdMax = 64;
+
+export const deleteChapterPublicSamplePathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DeleteChapterPublicSampleParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(deleteChapterPublicSamplePathChapterIdMax)
+    .regex(deleteChapterPublicSamplePathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const DeleteChapterPublicSampleResponse = zod.void();
+
+/**
  * Přechod koncept → publikováno (#47). Kdo smí: `chapter.publish-own` / `chapter.publish-others`
  * (cizí jen správce, D1). Server ověří obsah (`checkChapter` z `@mish/content`, #49): chyba brání
  * publikování (`422 CONTENT_INVALID`), výchozí model je povinný a všechny modely kapitoly musí být

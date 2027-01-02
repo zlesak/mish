@@ -102,8 +102,12 @@
   "forWhom": {
     "title": "Pro koho je MISH",
     "who": "Pro studenty a vyučující Univerzity Hradec Králové a Univerzity Karlovy. Přihlašuje se univerzitním účtem.",
-    "without": "Bez účtu si vyzkoušíte ukázku na této stránce. S dotazem se obraťte na provozovatele uvedeného na stránce {contact}.",
+    "without": "Bez účtu si na této stránce vyzkoušíte 3D model a krátký kvíz. S dotazem se obraťte na provozovatele uvedeného na stránce {contact}.",
     "teachers": "Učíte a chcete tvořit obsah? Požádejte správce o zařazení do skupiny učitelů v univerzitním přihlašovacím systému a potom se znovu přihlaste.",
     "contact": "Kontakt"
+  },
+  "sample": {
+    "text": "Jednu kapitolu si přečtete i bez účtu.",
+    "link": "Prohlédnout ukázku"
   }
 }

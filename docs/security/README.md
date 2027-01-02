@@ -72,7 +72,9 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
   route podle kontraktu, bez `/api`), `basis` (rozhodnutí) a `mitigations` (čím je omezená). Nejsou to buňky: `anonymous` dál žádnou buňku mít nesmí (kit takovou matici
   odmítne) a veřejná operace nesmí být v žádné akci. Ve v1 jen `ingestRumEvents` (RUM přes `sendBeacon`, který
   neumí `Authorization`; [ADR 0004 R23](../adr/0004-nastroje-platformy-v1.md), T-B1-06) a `getWebFlags`
-  (hodnoty příznaků pro web i před přihlášením, R22, [příznaky](../feature-flags.md)). Nová veřejná operace
+  (hodnoty příznaků pro web i před přihlášením, R22, [příznaky](../feature-flags.md)) a čtyři čtení veřejné ukázkové kapitoly
+  (`getPublicSampleStatus`, `getPublicSample`, `downloadPublicSampleImage`, `downloadPublicSampleModelFile`; CH-078, #1056,
+  limit po IP `zone=sample`, `Cache-Control: no-store`). Nová veřejná operace
   potřebuje rozhodnutí (ADR nebo D*) a záznam v [analýze hrozeb](threat-model.md).
 
 **`undecided`** znamená, že issues buňku nerozhodují. Do rozhodnutí ji `@mish/service-kit` vynucuje
@@ -186,6 +188,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.delete-own` | `deleteChapter` | ne | **ano** – vlastník | ne |  |
 | `chapter.delete-others` | `deleteChapter` | ne | ne | **ano** – cizí |  |
 | `chapter.change-owner` | `changeChapterOwner` | ne | ne | **ano** | Nové – starý systém změnu vlastníka nemá. |
+| `chapter.publish-sample` | `setChapterPublicSample`, `deleteChapterPublicSample` | ne | ne | **ano** | Veřejná ukázka (CH-078). |
+| `chapter.read-sample-mark` | `getChapterPublicSample` | ne | **ano** | **ano** | Která kapitola je veřejnou ukázkou (CH-078). |
 | `chapter.import-moodle` | `importChapterFromMoodle` | ne | **ano** | ne |  |
 | `chapter.import-moodle-existing` | – (PV-12 připojí `importChapterFromMoodle` s `targetChapterId`) | ne | **ano** – cíl importu, vlastník | **ano** – cíl importu, cizí | Nové po v1 (#52). |
 | `chapter.import-moodle-existing-collaborator` | – (`importChapterFromMoodle` s `targetChapterId`, #394) | ne | **ano** – cíl importu, spoluautor | ne | Nové (ADR 0010 R106, CH-040). |

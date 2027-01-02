@@ -8,11 +8,12 @@ import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo
 import { sendDownload } from '../../src/shared/send-download';
 
 /** A server that answers with `send`, and the client's side of one GET. */
-async function get(send: (response: http.ServerResponse) => void) {
+async function get(send: (response: http.ServerResponse) => void, method = 'GET') {
   const server = http.createServer((_, response) => send(response));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
-  const client = http.get({ host: '127.0.0.1', port });
+  const client = http.request({ host: '127.0.0.1', port, method });
+  client.end();
   client.on('error', () => undefined);
   onTestFinished(() => {
     client.destroy();
@@ -56,6 +57,24 @@ describe('sendDownload', () => {
     expect(cursor()!.id!.isZero()).toBe(false);
     await expect.poll(() => source.destroyed, { timeout: ciMs(5_000) }).toBe(true);
     await expect.poll(() => cursor()!.killed, { timeout: ciMs(5_000) }).toBe(true);
+  });
+
+  it('HEAD sends headers only: the file is not read', async () => {
+    const bucket = new GridFSBucket(db, { bucketName: 'head' });
+    const upload = bucket.openUploadStream('big');
+    await new Promise<void>((resolve) => upload.end(Buffer.alloc(1024 * 1024, 1), () => resolve()));
+    const source = bucket.openDownloadStream(upload.id);
+    const read = vi.spyOn(source, '_read');
+    const client = await get((response) => {
+      response.setHeader('Content-Length', String(1024 * 1024));
+      sendDownload(source, response);
+    }, 'HEAD');
+    const answer = await new Promise<http.IncomingMessage>((resolve) => client.on('response', resolve));
+    answer.resume();
+    await new Promise((resolve) => answer.on('end', resolve));
+    expect(answer.headers['content-length']).toBe(String(1024 * 1024));
+    await vi.waitFor(() => expect(source.destroyed).toBe(true));
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('a source that fails in the middle cuts the answer: nothing is appended', async () => {

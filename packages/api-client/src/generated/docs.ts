@@ -713,6 +713,209 @@ export interface PageInfo {
   page: number;
 }
 
+export interface PublicSampleStatus {
+  available: boolean;
+}
+
+/**
+ * Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
+ * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
+ * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
+ * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
+ *
+ * **Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se
+ * stejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,
+ * prázdné vynechá a bez jediného údaje klíč `credit` neuloží.
+ *
+ * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
+ * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
+ * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
+ * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
+ * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
+ * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
+ * přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
+ * `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
+ * `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
+ * obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
+ * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
+ * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
+ * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
+ *
+ * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,
+ * CH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id
+ * oblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy
+ * server zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu
+ * oblasti odkaz nerozbije
+ * (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
+ */
+export interface ChapterContent {
+  /** Čas uložení v editoru (ms), jen informativní. */
+  time?: number;
+  /** Verze Editor.js, která dokument zapsala. */
+  version?: string;
+  /** @maxItems 2000 */
+  blocks: ContentBlock[];
+}
+
+/**
+ * Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.
+ * Podkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).
+ */
+export interface SubchapterModel {
+  /**
+   * `id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  headingBlockId: string;
+  modelId: Id;
+}
+
+/**
+ * Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a
+ * trvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.
+ */
+export interface MainArea {
+  /**
+   * `id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.
+   * @nullable
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  headingBlockId: string | null;
+  /**
+   * `Texture.id` z modelu.
+   * @minLength 1
+   * @maxLength 64
+   */
+  textureId: string;
+  /**
+   * `TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu
+   * a u modelu (AUTH-025).
+   * @minLength 1
+   * @maxLength 64
+   */
+  areaId: string;
+}
+
+/**
+ * Oblast, na kterou může mířit odkaz v textu; barva ji zvýrazní na modelu.
+ */
+export interface PublicTextureArea {
+  areaId: string;
+  color: string;
+}
+
+export interface PublicTexture {
+  id: string;
+  /** @nullable */
+  name: string | null;
+  textureFileId: Id;
+  /** @nullable */
+  csvContent: string | null;
+  areas: PublicTextureArea[];
+}
+
+export type PublicModelOrientationFront =
+  (typeof PublicModelOrientationFront)[keyof typeof PublicModelOrientationFront];
+
+export const PublicModelOrientationFront = {
+  '+x': '+x',
+  '-x': '-x',
+  '+y': '+y',
+  '-y': '-y',
+  '+z': '+z',
+  '-z': '-z',
+} as const;
+
+export type PublicModelOrientationUp = (typeof PublicModelOrientationUp)[keyof typeof PublicModelOrientationUp];
+
+export const PublicModelOrientationUp = {
+  '+x': '+x',
+  '-x': '-x',
+  '+y': '+y',
+  '-y': '-y',
+  '+z': '+z',
+  '-z': '-z',
+} as const;
+
+export type PublicModelMainTexture = {
+  textureFileId: Id;
+} | null;
+
+/**
+ * Anatomická orientace (`ModelOrientation`, MOD-034).
+ * @nullable
+ */
+export type PublicModelOrientation = {
+  front: PublicModelOrientationFront;
+  up: PublicModelOrientationUp;
+} | null;
+
+/**
+ * Původ díla (`ModelOrigin`, MOD-052).
+ * @nullable
+ */
+export type PublicModelOrigin = {
+  /** @nullable */
+  author?: string | null;
+  /** @nullable */
+  source?: string | null;
+  /** @nullable */
+  license?: string | null;
+} | null;
+
+export interface PublicModel {
+  id: Id;
+  name: string;
+  fileId: Id;
+  mainTexture: PublicModelMainTexture;
+  otherTextures: PublicTexture[];
+  /**
+   * Anatomická orientace (`ModelOrientation`, MOD-034).
+   * @nullable
+   */
+  orientation: PublicModelOrientation;
+  /**
+   * Původ díla (`ModelOrigin`, MOD-052).
+   * @nullable
+   */
+  origin: PublicModelOrigin;
+}
+
+/**
+ * Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.
+ */
+export interface PublicSample {
+  name: string;
+  /** @nullable */
+  description: string | null;
+  content: ChapterContent;
+  mainModelId: Id;
+  subchapterModels: SubchapterModel[];
+  mainAreas: MainArea[];
+  models: PublicModel[];
+}
+
+/**
+ * Která kapitola je ukázkou teď; `null` = žádná.
+ */
+export type PublicSampleMarkCurrent = {
+  chapterId: Id;
+  name: string;
+} | null;
+
+export interface PublicSampleMark {
+  /** Tato kapitola je veřejnou ukázkou. */
+  sample: boolean;
+  /** Která kapitola je ukázkou teď; `null` = žádná. */
+  current: PublicSampleMarkCurrent;
+}
+
+export interface PublicSampleInput {
+  /** @minimum 1 */
+  version: number;
+  rightsConfirmed: true;
+}
+
 /**
  * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke
  * kapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,
@@ -911,46 +1114,6 @@ export interface ChapterVersionSummary {
 }
 
 /**
- * Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje
- * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
- * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
- * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
- *
- * **Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se
- * stejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,
- * prázdné vynechá a bez jediného údaje klíč `credit` neuloží.
- *
- * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
- * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
- * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
- * kapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek
- * už použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`
- * (`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám
- * přes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234 T4):
- * `422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`
- * `image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient
- * obrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého
- * obrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve
- * 16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve
- * 16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.
- *
- * **Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,
- * CH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id
- * oblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy
- * server zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu
- * oblasti odkaz nerozbije
- * (automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).
- */
-export interface ChapterContent {
-  /** Čas uložení v editoru (ms), jen informativní. */
-  time?: number;
-  /** Verze Editor.js, která dokument zapsala. */
-  version?: string;
-  /** @maxItems 2000 */
-  blocks: ContentBlock[];
-}
-
-/**
  * Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
  */
 export type ChapterVersion = ChapterVersionSummary & {
@@ -964,45 +1127,6 @@ export type ChapterVersionPage = PageInfo & {
   /** @maxItems 20 */
   elements: ChapterVersionSummary[];
 };
-
-/**
- * Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.
- * Podkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).
- */
-export interface SubchapterModel {
-  /**
-   * `id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.
-   * @pattern ^[A-Za-z0-9_-]{1,64}$
-   */
-  headingBlockId: string;
-  modelId: Id;
-}
-
-/**
- * Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a
- * trvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.
- */
-export interface MainArea {
-  /**
-   * `id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.
-   * @nullable
-   * @pattern ^[A-Za-z0-9_-]{1,64}$
-   */
-  headingBlockId: string | null;
-  /**
-   * `Texture.id` z modelu.
-   * @minLength 1
-   * @maxLength 64
-   */
-  textureId: string;
-  /**
-   * `TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu
-   * a u modelu (AUTH-025).
-   * @minLength 1
-   * @maxLength 64
-   */
-  areaId: string;
-}
 
 /**
  * Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese

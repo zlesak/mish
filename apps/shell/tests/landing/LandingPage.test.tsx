@@ -3,7 +3,7 @@
 // sign-in, a signed-in user to the overview and the models); the stage is the schematic femur (#853) and starts as its poster.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { schematic } from '../../src/landing/stage';
 import { freshAuth, tokensFor } from '../auth';
@@ -14,7 +14,10 @@ const t = (key: string) => i18n.t(key.includes(':') ? key : `shell:${key}`);
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function renderLanding(user: ReturnType<typeof tokensFor> | null) {
   const setup = await freshAuth(user);
@@ -42,6 +45,17 @@ describe('NAV-008: the landing page', () => {
     expect(hrefs(t('landing:start'))).toEqual(['/sign-in', '/sign-in']);
     expect(hrefs(t('landing:tryIt'))).toEqual(['#chapter']);
     expect(hrefs(t('landing:info'))).toEqual(['/info']);
+  });
+
+  it.each([true, false])('links to the sample chapter only when one is public (%s)', async (available) => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ available })));
+    vi.stubGlobal('fetch', fetch);
+    await renderLanding(null);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/public-sample/status', expect.anything()));
+    await act(async () => undefined);
+    expect(
+      screen.queryAllByRole('link', { name: t('landing:sample.link') }).map((a) => a.getAttribute('href')),
+    ).toEqual(available ? ['/chapters/sample'] : []);
   });
 
   it('tells a visitor for whom MISH is, where the invitations of the other pages lead', async () => {
