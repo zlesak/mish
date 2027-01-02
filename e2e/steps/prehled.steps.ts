@@ -95,18 +95,16 @@ Then('stránka přehledu nemá závažné porušení přístupnosti', async ({ p
 // ------------------------------------------------------------------------------------------------------- student
 
 Given(
-  'student {string} má rozečtenou kapitolu učitelky {string} a rozepsaný pokus jejího kvízu',
+  'správkyně {string} má rozečtenou kapitolu učitelky {string} a rozepsaný pokus jejího kvízu',
   async ({ student }, _student: string, _teacher: string) => {
     expect(student.attemptId).toBeTruthy();
   },
 );
 
-Then('vidí čtyři bloky přehledu studenta a žádný blok učitele', async ({ page }) => {
-  for (const key of ['reading', 'todo', 'results', 'news']) await expect(block(page, key)).toBeVisible();
-  // The student of this scenario is carol, an administrator (lib/dashboard.ts STUDENT): no "Moje kurzy" for her (PV-4;
-  // an admin owns no course, D2), as no "Moje studium". A student's block: the scenario of erik below.
-  await expect(block(page, 'courses')).toHaveCount(0);
-  for (const key of ['drafts', 'submitted', 'attention'])
+// carol is an administrator (lib/dashboard.ts STUDENT): her tasks, then only what she has started herself (NAV-033).
+Then('vidí blok „Správa“, rozečtené a rozepsané a žádné výsledky ani bloky učitele', async ({ page }) => {
+  for (const key of ['admin', 'attention', 'reading', 'todo', 'news']) await expect(block(page, key)).toBeVisible();
+  for (const key of ['results', 'courses', 'study', 'drafts', 'submitted'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
 });
 

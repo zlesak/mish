@@ -15,6 +15,7 @@ export const links = {
   chapter: (chapterId: string, subchapterId?: string | null) =>
     `${chapters}/${id(chapterId)}${subchapterId ? `?subchapter=${id(subchapterId)}` : ''}`,
   editChapter: (chapterId: string) => `${chapters}/${id(chapterId)}/edit`,
+  models,
   courses,
   course: (courseId: string) => `${courses}/${id(courseId)}`,
   newCourse: `${courses}/new`,

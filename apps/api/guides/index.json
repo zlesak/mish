@@ -4,7 +4,7 @@
     "title": "Přehled po přihlášení",
     "area": "account",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Co ukazuje Přehled studentovi (rozečtené kapitoly, kurzy, kvízy, výsledky, Moje studium) a učiteli (koncepty, odevzdané kvízy, co opravit, kurzy) a jak spustit prohlídku systému.",
+    "summary": "Co ukazuje Přehled studentovi (rozečtené kapitoly, kurzy, kvízy, výsledky, Moje studium), učiteli (koncepty, odevzdané kvízy, co opravit, kurzy) a správci (správa, co opravit) a jak spustit prohlídku systému.",
     "status": "ready"
   },
   {
