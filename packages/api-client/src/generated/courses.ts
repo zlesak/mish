@@ -1143,6 +1143,36 @@ export interface TeacherSummary {
   login: string | null;
 }
 
+export type PersonSummaryRolesItem = (typeof PersonSummaryRolesItem)[keyof typeof PersonSummaryRolesItem];
+
+export const PersonSummaryRolesItem = {
+  student: 'student',
+  teacher: 'teacher',
+  admin: 'admin',
+} as const;
+
+/**
+ * Řádek hledání osoby (zlesak/mish#1061); bez `lastSeen`.
+ */
+export interface PersonSummary {
+  /** Claim `sub`. */
+  id: string;
+  name: string;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný.
+   * @nullable
+   */
+  login: string | null;
+  roles: PersonSummaryRolesItem[];
+}
+
+/**
+ * Stránka nalezených lidí.
+ */
+export type PersonPage = PageInfo & {
+  elements: PersonSummary[];
+};
+
 /**
  * Stránka známých uživatelů.
  */
@@ -1203,6 +1233,11 @@ export type ListCoursesParams = {
    */
   mine?: boolean;
   /**
+   * Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+   * opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
+   */
+  ownerId?: SubFilter;
+  /**
    * `true` = jen publikované kurzy, ve kterých přihlášený smí číst aspoň jednu kapitolu („Moje kurzy“
    * studenta, CRS-030); u učitele a správce bez vlastních a cizích konceptů. Přístup se odvodí ze
    * zpřístupnění kapitol, ne ze zápisů (R85).
@@ -1254,6 +1289,16 @@ export type ListGroupsParams = {
   name?: QueryText;
   /** Jen skupiny daného zdroje. */
   source?: GroupSource;
+  /**
+   * Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+   * opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
+   */
+  ownerId?: SubFilter;
+  /**
+   * Jen skupiny, ve kterých je člověk s tímto `sub` členem (zlesak/mish#1061, stránka osoby). Více opakovaným
+   * parametrem (NEBO, nejvýš 20). Jen zužuje: učitel dostane nejvýš své skupiny.
+   */
+  memberId?: SubFilter;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -1298,6 +1343,15 @@ export const getListCoursesUrl = (params?: ListCoursesParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['ownerId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }
@@ -2728,6 +2782,15 @@ export const getListGroupsUrl = (params?: ListGroupsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['ownerId', 'memberId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }

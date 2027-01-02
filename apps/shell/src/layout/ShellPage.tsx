@@ -8,7 +8,7 @@ import { useLocation } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useRumRoute } from '../observability/route-template';
 import { infoHref, paths } from '../paths';
-import { remoteForPath, remoteList, remotes } from '../remotes';
+import { groupsPath, remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
 import styles from './actions.module.css';
 import './footerBelow.css';
@@ -30,6 +30,7 @@ function Header() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const current = (basePath: string) => pathname === basePath || pathname.startsWith(`${basePath}/`);
+  const managesGroups = user?.roles.some((role) => role === 'teacher' || role === 'admin') ?? false;
   const label = {
     chapters: t('nav.chapters'),
     courses: t('nav.courses'),
@@ -56,10 +57,19 @@ function Header() {
           id: name,
           label: label[name],
           href: remotes[name].basePath,
-          isCurrent: current(remotes[name].basePath),
+          // The group pages lie under the courses' address but have an item of their own (NAV-032).
+          isCurrent: current(remotes[name].basePath) && !current(groupsPath),
         })),
       ]
     : [];
+  // #1060: who manages groups has them before Kurzy (a course is granted to a group); a student joins with a code.
+  if (managesGroups)
+    navItems.splice(-1, 0, {
+      id: 'groups',
+      label: t('nav.groups'),
+      href: groupsPath,
+      isCurrent: current(groupsPath),
+    });
   const currentModule = navItems.find((item) => item.isCurrent)?.label;
   return (
     <AppHeader

@@ -45,6 +45,17 @@ describe('AppHeader phone menu (#655: a narrow header has the logo and one butto
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  // #1060: which query applies is in the stylesheet (AppHeader.css.test.ts); jsdom has no layout.
+  it.each([
+    [5, false],
+    [6, true],
+  ])('with %i navigation items the header says whether it is crowded', (count, crowded) => {
+    const navItems = Array.from({ length: count }, (_, i) => ({ id: `${i}`, label: `Modul ${i}`, href: `/${i}` }));
+    const { container } = render(<AppHeader {...props} navItems={navItems} phoneMenu={phoneMenu().menu} />);
+    const inner = container.querySelector('header > div')!;
+    expect(/crowded/.test(inner.className)).toBe(crowded);
+  });
+
   it('a compact menu is an icon with a name, after what stays in the row, and no tour target', () => {
     const { label: _label, ...menu } = phoneMenu().menu;
     render(<AppHeader {...props} navItems={[]} phoneMenu={menu} />);

@@ -21,6 +21,8 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(courses).toContain("list: { path: '' }");
     expect(courses).toContain("detail: { path: ':courseId'");
     expect(courses).toContain("create: { path: 'new'");
+    expect(courses).toContain("edit: { path: ':courseId/edit'");
+    expect(courses).toContain("group: { path: 'groups/:groupId'");
     const quizzes = routes('quizzes');
     expect(quizzes).toContain("detail: { path: ':quizId'");
     expect(quizzes).toContain("attempt: { path: ':quizId/attempt'");
@@ -49,6 +51,7 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(links.result('r1')).toBe('/quizzes/results/r1');
     expect(links.course('k1')).toBe('/courses/k1');
     expect(links.course('a/b')).toBe('/courses/a%2Fb');
+    expect([links.editCourse('k1'), links.group('a/b')]).toEqual(['/courses/k1/edit', '/courses/groups/a%2Fb']);
     expect([links.courses, links.newCourse]).toEqual(['/courses', '/courses/new']);
     expect([links.quizIssues, links.chapterIssues]).toEqual(['/quizzes?issues=1', '/chapters?issues=1']);
     expect([links.newestChapters, links.newestQuizzes]).toEqual(['/chapters?sort=updated', '/quizzes?sort=updated']);

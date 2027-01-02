@@ -4,7 +4,7 @@
 // step only shows a page and points at something on it; "Zkusit" is a link to the real page or form.
 import type { Role } from '@mish/auth';
 import { paths } from '../paths';
-import { remotes } from '../remotes';
+import { groupsPath, remotes } from '../remotes';
 
 export type TourStepId =
   | 'welcome'
@@ -41,8 +41,6 @@ export interface TourPart {
   steps: readonly TourStepDefinition[];
 }
 
-const groupsPath = `${remotes.courses.basePath}/groups`;
-
 /** Navigation, search and the account menu: every role starts with it. */
 export const intro: TourPart = {
   id: 'intro',
@@ -57,7 +55,7 @@ export const intro: TourPart = {
 /**
  * The teacher's tour follows the main navigation from left to right, the order in which content is built in MISH
  * (#457): a model (a chapter cannot be saved without a main model, CH-004), the chapter, its quiz (it inherits the
- * chapter's visibility, CRS-007), in Kurzy first the groups and then the course granted to a group (CRS-005), and last
+ * chapter's visibility, CRS-007), the groups and then the course granted to a group (CRS-005), and last
  * sharing a chapter with a colleague (ADR 0010). The listings' search is shown on the first listing.
  */
 export const teacher: TourPart = {

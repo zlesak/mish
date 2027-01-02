@@ -10,6 +10,7 @@
     "courses": "Courses",
     "models": "Models",
     "quizzes": "Quizzes",
+    "groups": "Groups",
     "menu": "Menu",
     "menuLabel": "Menu: navigation and account",
     "menuLabelAt": "{current} – menu: navigation and account"

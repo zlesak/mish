@@ -26,6 +26,12 @@ const DashboardPage = lazyOr(() => import('./dashboard/DashboardPage'), PageFail
 const loadProfile = () => import('./profile/ProfilePage');
 const ProfilePage = lazyOr<object>(() => loadProfile().then((m) => ({ default: m.ProfilePage })), PageFailed);
 
+// The admin's search for a person and a person's page (#1061): one chunk, only for who opens them.
+const loadPeople = () => import('./people/PeoplePage');
+const PeoplePage = lazyOr<object>(() => loadPeople().then((m) => ({ default: m.PeoplePage })), PageFailed);
+const loadPerson = () => import('./people/PersonPage');
+const PersonPage = lazyOr<object>(() => loadPerson().then((m) => ({ default: m.PersonPage })), PageFailed);
+
 // And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
 // No page has a loading boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until the
 // page is there (#827).
@@ -74,6 +80,26 @@ export function App() {
             <RequireRole role={pathRoles[paths.profile]}>
               <WithTexts namespaces={pageTexts(paths.profile)} code={loadProfile}>
                 <ProfilePage />
+              </WithTexts>
+            </RequireRole>
+          }
+        />
+        <Route
+          path={paths.people}
+          element={
+            <RequireRole role={pathRoles[paths.people]}>
+              <WithTexts namespaces={pageTexts(paths.people)} code={loadPeople}>
+                <PeoplePage />
+              </WithTexts>
+            </RequireRole>
+          }
+        />
+        <Route
+          path={paths.person}
+          element={
+            <RequireRole role={pathRoles[paths.person]}>
+              <WithTexts namespaces={pageTexts(paths.person)} code={loadPerson}>
+                <PersonPage />
               </WithTexts>
             </RequireRole>
           }

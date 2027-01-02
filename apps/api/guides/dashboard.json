@@ -141,7 +141,7 @@
       "id": "p9",
       "type": "paragraph",
       "data": {
-        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Úvodní stránka na adrese / zůstává veřejná."
+        "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Správce má nad bloky odkaz <b>Najít osobu</b>: hledání podle jména nebo loginu, údaje osoby a co vlastní (viz návod <i>Odchod učitele</i>). Úvodní stránka na adrese / zůstává veřejná."
       }
     },
     {
@@ -193,7 +193,7 @@
             "items": []
           },
           {
-            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, v Kurzech skupina a kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky; správce navíc to, co smí jen on. Na telefonu a tabletu bez myši popisuje prohlídka ovládání dotykem.",
+            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, skupina, kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky; správce navíc to, co smí jen on. Na telefonu a tabletu bez myši popisuje prohlídka ovládání dotykem.",
             "meta": {},
             "items": []
           },

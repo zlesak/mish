@@ -39,7 +39,8 @@ export interface AppHeaderProps {
   /** Right side: user menu, sign-in button. */
   actions?: ReactNode;
   /**
-   * On a narrow header (below 40rem, #655) the navigation and the actions give way to one button. `label` is its visible
+   * On a narrow header (below 40rem, #655; below 62rem with six or more items, #1060) the navigation and the actions
+   * give way to one button. `label` is its visible
    * text (the current module, "Menu"), `name` its accessible name (it starts with the label). `load` fetches the sheet
    * the button opens and resolves to what renders it; the header keeps it open until `close`. When it does not arrive
    * or cannot be rendered, the button opens the navigation and the actions under the header instead. `loadingLabel` is
@@ -115,6 +116,9 @@ function useHeaderHeight(ref: RefObject<HTMLElement | null>, panelOpen: boolean)
     return () => observer.disconnect();
   }, [ref, panelOpen]);
 }
+
+/** From this many navigation items the row needs a wider header than a phone's, so the menu stays longer (#1060). */
+const CROWDED_ITEMS = 6;
 
 /** The loaded sheet (its renderer comes in props, so no component is created during render). */
 function Sheet({ render, close }: { render: (close: () => void) => ReactNode; close: () => void }) {
@@ -308,6 +312,7 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
         className={cx(
           styles.inner,
           phoneMenu && styles.collapsible,
+          phoneMenu && navItems.length >= CROWDED_ITEMS && styles.crowded,
           (phoneMenu || navItems.length === 0) && styles.bare,
         )}
         onKeyDown={onKeyDown}

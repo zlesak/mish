@@ -92,11 +92,13 @@ Given('učitel {string} má vlastní publikovanou kapitolu', async ({ context },
   await switchTo(context, user);
 });
 
-// #457: from the course listing (the module Kurzy), not by typing the URL.
-When('v Kurzech zvolí Skupiny a založí tam skupinu', async ({ page, scenario }) => {
+// #1060: by the item of the main navigation, not by typing the URL.
+When('v hlavní navigaci zvolí Skupiny a založí tam skupinu', async ({ page, scenario }) => {
   await open(page, '/courses');
-  await page.getByRole('link', { name: t('courses:list.groups'), exact: true }).click();
+  const nav = page.getByRole('navigation', { name: t('shell:nav.label') });
+  await nav.getByRole('link', { name: t('shell:nav.groups'), exact: true }).click();
   await expect(page).toHaveURL(/\/courses\/groups$/);
+  await expect(nav.locator('[aria-current="page"]')).toHaveText(t('shell:nav.groups'));
   await expect(page.getByRole('heading', { level: 1, name: t('groups:list.title') })).toBeVisible();
   await page.getByRole('button', { name: t('groups:list.create.open') }).click();
   await page.getByLabel(new RegExp(t('groups:list.create.name'))).fill(scenario.groupName);

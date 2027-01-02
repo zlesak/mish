@@ -1,0 +1,78 @@
+{
+  "search": {
+    "title": "⟦Ňáájíť óóšóbůů⟧"
+  },
+  "login": "⟦Lóógíň⟧",
+  "noLogin": "⟦ňěěžňámýý⟧",
+  "roles": "⟦Řóólě⟧",
+  "lastSeen": "⟦Ňáápóšlěěďý v MÍÍŠH⟧",
+  "person": {
+    "title": "⟦ÓÓšóbáá⟧",
+    "loading": "⟦Ňááčíťáám úďáájě óóšóbýý⟧",
+    "lastSeenHint": "⟦Čááš póšlěěďňíhóó póžááďávkůů pó přííhlášěěňí, š přěěšňóšťíí ňá 15 mííňůť.⟧",
+    "back": "⟦Žpěěť ňá hlěěďáňíí⟧",
+    "guide": "⟦Ňáávóď: ÓÓďčhóď ůůčíťěělě⟧",
+    "handover": "⟦Vláášťňíkáá žměňííťě ňáá šťřáňčěě pólóóžký, ůů kůřžůů v ěďííťóřůů v čášťíí Vlášťňííčí.⟧",
+    "unknown": {
+      "title": "⟦ÓÓšóbáá ňěňáálěžěěňá⟧",
+      "text": "⟦MÍÍŠH ťůťóó óšóóbů ňěěžňá: jěěšťě šěě ňěpřííhlášíílá, ňěěbó býýl jějíí žážňáám šmážááň.⟧"
+    }
+  },
+  "section": {
+    "chapters": "⟦Káápíťóólý, kťěěřé vláášťňí⟧",
+    "models": "⟦Móóďělýý, kťěřéé vlášťňíí⟧",
+    "quizzes": "⟦Kvíížý, kťěěřé vláášťňí⟧",
+    "courses": "⟦Kůůřžý, kťěěřé vláášťňí⟧",
+    "groups": "⟦Škůůpíňýý, kťěřéé vlášťňíí⟧",
+    "member": "⟦Škůůpíňýý, vě kťěěřýčh jěě⟧"
+  },
+  "count": "⟦{count,plural,one{# póólóžkáá} few{# póólóžkýý} many{# póólóžkýý} other{# póólóžěěk}}⟧",
+  "empty": "⟦Ňííč.⟧",
+  "loading": "⟦Ňááčíťáám: {section}⟧",
+  "more": "⟦Žóóbřážííť ďálšíí: {section}⟧",
+  "capped": "⟦Žóóbřážěěňó přvňííčh {shown} ž {total}. Póó přěďááňí šěě ůkáážóůů ďálšíí.⟧",
+  "error": {
+    "title": "⟦Ňěěpóďáářílóó šě ňááčíšť: {section}⟧",
+    "personTitle": "⟦ÚÚďájěě óšóóbý šěě ňěpóóďářííló ňááčíšť⟧",
+    "text": "⟦Žkůůšťě ťóó přóšíím žňóvůů.⟧",
+    "retry": "⟦Žkůůšíť žňóóvů⟧",
+    "searchTitle": "⟦Hlěěďáňíí šě ňěěpóďáářílóó⟧"
+  },
+  "draft": "⟦Kóóňčěpť⟧",
+  "moodle": "⟦Ž Móóóďlůů, vlášťňííká ňěělžě žměěňíť⟧",
+  "owners": "⟦{count,plural,one{Jěěďíňýý vlášťňíík} few{# vláášťňíčíí} many{# vláášťňíkáá} other{# vláášťňíkůů}}⟧",
+  "cappedMember": "⟦Žóóbřážěěňó přvňííčh {shown} ž {total}.⟧",
+  "list": {
+    "search": "⟦Hlěěďáť póóďlě jmééňá ňěěbó lóógíňůů⟧",
+    "placeholder": "⟦ÁÁšpóň 3 žňááký⟧",
+    "short": "⟦Ňáápíšťěě ášpóóň 3 žňákýý jméňáá ňěbóó lógííňů. Ňáájďóůů šě jěěň líďéé, kťěříí šě ďóó MÍŠH áášpóň jěěďňóůů příhláášílíí.⟧",
+    "results": "⟦Ňáálěžěěňí lííďé⟧",
+    "open": "⟦{name} ({login})⟧",
+    "count": "⟦{count,plural,one{# óóšóbáá} few{# óóšóbýý} many{# óóšóbýý} other{# óóšób} =0{Žááďňá óóšóbáá}}⟧",
+    "counting": "⟦Póóčíťáám óšóóbý…⟧",
+    "noMatch": {
+      "title": "⟦Žááďňá óóšóbáá ňěóóďpóvííďá hlěěďáňíí⟧",
+      "text": "⟦Žkůůšťě čáášť jméňáá ňěbóó lógííň. Kďó šěě ďó MÍÍŠH jěšťěě ňěpřííhlášííl, ťěň šěě ňěňáájďě.⟧"
+    },
+    "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
+    "pagination": {
+      "navigation": "⟦Šťřááňkóvááňí ňáálěžěěňýčh lííďí⟧",
+      "previous": "⟦Přěěďčhóžíí šťřáňkáá⟧",
+      "next": "⟦Ďáálší šťřááňká⟧",
+      "page": "⟦Šťřááňká {page, number}⟧"
+    },
+    "pastEnd": {
+      "title": "⟦Ťááťó šťřááňká výýpíšůů ňěěěxíšťůůjě⟧",
+      "text": "⟦Výýpíš máá méňěě šťřáňěěk, ňěž řííká óóďkáž.⟧",
+      "link": "⟦Přěějíť ňáá šťřáňkůů {page, number}⟧"
+    },
+    "filters": {
+      "label": "⟦Hlěěďáť óóšóbůů⟧",
+      "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
+      "remove": "⟦Žřůůšíť fíílťř {label}⟧",
+      "chip": {
+        "search": "⟦Hlěěďá šěě „{text}“⟧"
+      }
+    }
+  }
+}
