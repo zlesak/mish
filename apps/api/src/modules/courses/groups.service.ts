@@ -101,6 +101,8 @@ export class GroupsService {
     const name = nameKey(query.name ?? '');
     if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
     if (query.source !== undefined) and.push({ source: query.source });
+    if (query.ownerId !== undefined) and.push({ ownerId: { $in: query.ownerId } });
+    if (query.memberId !== undefined) and.push({ memberIds: { $in: query.memberId } });
     const where: Filter<GroupDocument> = and.length === 1 ? and[0]! : { $and: and };
     const [docs, total] = await Promise.all([
       this.collection

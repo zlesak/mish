@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { subjectSchema, type LastSave } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
 import { queryText } from '../../shared/query-text';
+import { queryValues } from '../../shared/query-values';
 
 /**
  * Groups of the `courses` module (docs/api/course.yaml `/groups/**`, ADR 0007 R60–R62, CRS-014…020). In v1.1 the module
@@ -212,5 +213,8 @@ export const listQuerySchema = z.object({
   size: z.coerce.number().int().min(1).max(100).default(10),
   name: queryText(200).optional(),
   source: z.enum(['manual', 'moodle']).optional(),
+  // #1061: whose the group is, and who is in it. Both narrow what the matrix filter allows.
+  ownerId: queryValues(subjectSchema),
+  memberId: queryValues(subjectSchema),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
