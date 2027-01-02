@@ -39,6 +39,8 @@ interface QuestionBase {
   text: string;
   /** What is typed in the field; parsed in `toInput`. */
   points: string;
+  /** QZ-094: the subchapter of the chapter that explains the question; absent = none. */
+  subchapterId?: string;
 }
 
 export type DraftQuestion = QuestionBase &
@@ -216,7 +218,12 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
 };
 
 function fromStored(q: QuestionWithKey): DraftQuestion {
-  const base = { uid: q.questionId ?? newId(), text: q.questionText, points: String(q.points) };
+  const base = {
+    uid: q.questionId ?? newId(),
+    text: q.questionText,
+    points: String(q.points),
+    ...(q.subchapterId ? { subchapterId: q.subchapterId } : {}),
+  };
   // The row of `q.type` takes exactly this `q`; the compiler cannot follow that through the lookup.
   const convert = FROM_STORED[q.type] as (q: QuestionWithKey, base: QuestionBase) => DraftQuestion;
   return convert(q, base);
@@ -264,7 +271,7 @@ export function toInput(draft: Draft): QuizInput {
 
 const wire = (i: DraftItem) => ({ itemId: i.id, text: i.text });
 
-type WireBase = Pick<QuestionWithKey, 'questionId' | 'questionText' | 'points'>;
+type WireBase = Pick<QuestionWithKey, 'questionId' | 'questionText' | 'points' | 'subchapterId'>;
 
 /** A question of each type of the form → the API's. */
 const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) => Stored<T> } = {
@@ -315,7 +322,12 @@ const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) =
 };
 
 function questionInput(q: DraftQuestion): QuestionWithKey {
-  const base = { questionId: q.uid, questionText: q.text, points: whole(q.points) };
+  const base = {
+    questionId: q.uid,
+    questionText: q.text,
+    points: whole(q.points),
+    ...(q.subchapterId ? { subchapterId: q.subchapterId } : {}),
+  };
   const convert = TO_WIRE[q.type] as (q: DraftQuestion, base: WireBase) => QuestionWithKey;
   return convert(q, base);
 }

@@ -144,6 +144,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/models/m2') return json(m2State ? { ...draftSphere, state: m2State } : draftSphere);
   if (path === '/api/chapters')
     return json({ elements: [{ id: 'c1', name: 'Dolní končetina' }], page: 0, size: 100, total: 1 });
+  if (path === '/api/chapters/c1' && headers) {
+    const blocks = headers.map(([id, text]) => ({ id, type: 'header', data: { level: 1, text } }));
+    return json({ id: 'c1', name: 'Dolní končetina', content: { blocks } });
+  }
   if (path === '/api/quizzes' && method === 'POST' && replies.create) return replies.create();
   if (path === '/api/quizzes' && method === 'POST')
     return json(createdQuiz('new1', body as Record<string, unknown>), 201);
@@ -161,6 +165,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : problem(404, 'NOT_FOUND');
   return problem(404, 'NOT_FOUND');
 });
+
+/** QZ-094: the subchapters of the chapter c1 as [block id, heading]; null: the chapter cannot be read. */
+let headers: [string, string][] | null = null;
 
 /** The state the model m2 has meanwhile got elsewhere (#580). */
 let m2State: string | null = null;
@@ -220,6 +227,7 @@ beforeEach(() => {
   modelGate = null;
   m2State = null;
   modelBare = false;
+  headers = null;
   window.localStorage.setItem('mish.quizzes.editorWhole', '1');
   // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
   drafts.renew();
@@ -4208,5 +4216,52 @@ describe('storing a draft keeps the author in the editor (QZ-090)', () => {
     enter(field(t('basics.name')), 'b');
     expect(screen.queryByRole('button', { name: t('bar.show') })).toBeNull();
     expect(screen.getAllByRole('button', { name: t('bar.cancel') })[0]).toBeTruthy();
+  });
+});
+
+describe('QZ-094: "Vysvětlení v textu" of a question', () => {
+  const choice = () => screen.findByRole<HTMLSelectElement>('combobox', { name: t('place.label') });
+  const savedQuestion = async () => {
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    return (sent('PUT', '/api/quizzes/q1')[0]!.body as { questions: Record<string, unknown>[] }).questions[0]!;
+  };
+  const save = () => user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+
+  it('offers the subchapters of the joined chapter and sends the chosen one; a copy keeps it', async () => {
+    headers = [
+      ['s-kost', 'Kosti <b>stehna</b>'],
+      ['s-sval', 'Svaly'],
+    ];
+    await openStored();
+    await waitFor(async () => expect((await choice()).disabled).toBe(false));
+    const select = await choice();
+    expect([...select.options].map((o) => o.text)).toEqual([t('place.none'), 'Kosti stehna', 'Svaly']);
+    await user().selectOptions(select, 's-sval');
+    await fromMenu(user(), 1, t('card.duplicate'));
+    expect(screen.getAllByRole<HTMLSelectElement>('combobox', { name: t('place.label') }).map((s) => s.value)).toEqual([
+      's-sval',
+      's-sval',
+    ]);
+    await save();
+    expect((await savedQuestion())['subchapterId']).toBe('s-sval');
+  });
+
+  it('says that a chosen subchapter is gone and lets it be dropped', async () => {
+    headers = [['s-sval', 'Svaly']];
+    await openStored(storedQuiz([{ ...single, subchapterId: 's-old' }]));
+    expect(await screen.findByText(t('place.gone'))).toBeTruthy();
+    expect(screen.getByText(t('check.placeGone', { n: 1 }))).toBeTruthy();
+    const select = await choice();
+    expect(select.value).toBe('s-old');
+    await user().selectOptions(select, '');
+    expect(screen.queryByText(t('place.gone'))).toBeNull();
+    await save();
+    expect(await savedQuestion()).not.toHaveProperty('subchapterId');
+  });
+
+  it('says why there is nothing to choose without a chapter', async () => {
+    await openStored(storedQuiz([single], { chapterId: null, chapterName: null }));
+    expect(screen.getByText(t('place.noChapter'))).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: t('place.label') })).toBeNull();
   });
 });

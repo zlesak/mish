@@ -45,6 +45,12 @@ export interface QuizSettings {
   readonly showCorrectAnswers: boolean;
 }
 
+/** QZ-094: the quiz's chapter now and, by question, the subchapter each question names in it. */
+export interface QuizTextPlaces {
+  readonly chapterId: string;
+  readonly subchapters: ReadonlyMap<string, string>;
+}
+
 /** Bound of getQuizSettings (one `$in` query). */
 export const QUIZ_SETTINGS_LIMIT = 1000;
 
@@ -76,6 +82,8 @@ export abstract class QuizzesPublicApi {
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
   /** The quiz's date right now (QZ-093: a result is late by it); null = none, undefined = the quiz was deleted. */
   abstract dueDate(quizId: string): Promise<Date | null | undefined>;
+  /** QZ-094, without authorization; null = the quiz was deleted, has no chapter or names no place. */
+  abstract textPlaces(quizId: string): Promise<QuizTextPlaces | null>;
   /** Settings of up to QUIZ_SETTINGS_LIMIT quizzes; deleted ones are absent. More ids is a programming error (throws). */
   abstract getQuizSettings(quizIds: readonly string[]): Promise<ReadonlyMap<string, QuizSettings>>;
 }
@@ -164,6 +172,19 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
     if (!idSchema.safeParse(quizId).success) return undefined;
     const doc = await this.quizzes.collection.findOne({ _id: quizId }, { projection: { dueAt: 1 } });
     return doc === null ? undefined : (doc.dueAt ?? null);
+  }
+
+  async textPlaces(quizId: string): Promise<QuizTextPlaces | null> {
+    if (!idSchema.safeParse(quizId).success) return null;
+    const doc = await this.quizzes.collection.findOne(
+      { _id: quizId },
+      { projection: { chapterId: 1, 'questions.questionId': 1, 'questions.subchapterId': 1 } },
+    );
+    if (doc === null || doc.chapterId === null) return null;
+    const subchapters = new Map(
+      doc.questions.flatMap((q) => (q.subchapterId ? [[q.questionId, q.subchapterId] as const] : [])),
+    );
+    return subchapters.size === 0 ? null : { chapterId: doc.chapterId, subchapters };
   }
 
   async getQuizSettings(quizIds: readonly string[]): Promise<ReadonlyMap<string, QuizSettings>> {

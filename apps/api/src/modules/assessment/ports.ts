@@ -33,6 +33,13 @@ export interface QuizReadOptions {
 }
 
 export abstract class QuizzesForAssessment {
+  /**
+   * QZ-094: the quiz's chapter right now and, by questionId, the subchapter a question names in it; null = the quiz was
+   * deleted, has no chapter or names none.
+   */
+  abstract textPlaces(
+    quizId: string,
+  ): Promise<{ readonly chapterId: string; readonly subchapters: ReadonlyMap<string, string> } | null>;
   /** null = the quiz does not exist or the principal may not see it (the access of getQuizSummary, D7). */
   abstract getQuizForAttempt(
     quizId: string,

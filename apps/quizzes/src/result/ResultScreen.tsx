@@ -1,7 +1,7 @@
 // A scored quiz step by step: the score first, then question after question with the outcome. For the result of an
 // attempt (QuizResultPage) and of a trial (trial/TrialPage).
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { gradeOf, passPercentOf } from '@mish/quiz-core';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -29,6 +29,7 @@ export function ResultScreen({
   Page,
   title,
   resultKey,
+  stepInAddress = false,
   result,
   note,
   submittedAt,
@@ -40,6 +41,8 @@ export function ResultScreen({
   title: string;
   /** Another result in the same place starts at its summary. */
   resultKey: string;
+  /** The place is kept as `?question=`, so browser Back from a link leads to the same question. */
+  stepInAddress?: boolean;
   result: Scored;
   /** Stands under the name, at every step. */
   note: ReactNode;
@@ -53,7 +56,15 @@ export function ResultScreen({
   const { t } = useTranslation('quiz-player');
   const format = useFormat();
   const [shown, setShown] = useState({ resultKey, step: 0 });
-  const step = shown.resultKey === resultKey ? shown.step : 0;
+  const [params, setParams] = useSearchParams();
+  const asked = Number(params.get('question'));
+  const step = stepInAddress
+    ? Number.isInteger(asked) && asked > 0 && asked <= result.items.length
+      ? asked
+      : 0
+    : shown.resultKey === resultKey
+      ? shown.step
+      : 0;
   const focusStepRef = useRef(false);
   const numbersRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -82,7 +93,11 @@ export function ResultScreen({
           : t('result.grade.failed');
   const goTo = (index: number) => {
     focusStepRef.current = true;
-    setShown({ resultKey, step: index });
+    if (!stepInAddress) return setShown({ resultKey, step: index });
+    const next = new URLSearchParams(params);
+    if (index === 0) next.delete('question');
+    else next.set('question', String(index));
+    setParams(next, { replace: true, preventScrollReset: true });
   };
   const stepLabel = (outcome: string, n: number) =>
     outcome === 'correct'

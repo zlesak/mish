@@ -68,7 +68,8 @@
       "description": "description",
       "questions": "a question",
       "question": "question {n, number}"
-    }
+    },
+    "placeGone": "Question {n}: the chosen subchapter with the explanation is not in the joined chapter."
   },
   "blocked": {
     "titleSave": "The quiz cannot be saved",
@@ -426,5 +427,15 @@
   "handedIn": {
     "title": "{count, plural, one {Students have handed in # attempt} other {Students have handed in # attempts}}",
     "text": "If you change the wording, options or correct answer of a question, or whether it requires diacritics, the results overview shows the earlier and the new wording separately. Handed-in attempts stay as they are and are not graded again."
+  },
+  "place": {
+    "label": "Explanation in the text",
+    "none": "No link",
+    "hint": "Whoever answers wrong gets a link to this subchapter with the result.",
+    "noChapter": "An explanation in the text can be chosen when the quiz is joined to a chapter.",
+    "noSubchapters": "The joined chapter has no subchapters, there is nothing to link to.",
+    "failed": "The subchapters of the joined chapter could not be loaded.",
+    "goneOption": "A subchapter the chapter does not have",
+    "gone": "The chosen subchapter is not in the joined chapter. Students get no link to it."
   }
 }

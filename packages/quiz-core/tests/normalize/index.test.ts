@@ -197,3 +197,13 @@ describe('newQuestion', () => {
       expect(newQuestion(t, ids)).toMatchObject({ type: t, points: 1 });
   });
 });
+
+describe('normalizeQuiz – the subchapter that explains a question (QZ-094)', () => {
+  const place = (subchapterId: unknown) =>
+    qs(normalizeQuiz(input([{ ...single('q1', ['a', 'b'], 'a'), subchapterId }]), { makeId: counterIds('n') }))[0]!;
+
+  it('keeps an id and drops anything else', () => {
+    expect(place('Kd9f-1')['subchapterId']).toBe('Kd9f-1');
+    for (const value of [undefined, null, '', 'two words', 7]) expect(place(value)).not.toHaveProperty('subchapterId');
+  });
+});
