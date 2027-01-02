@@ -5,19 +5,16 @@
 // has put signing in off.
 import { failureOutcome, isApiError } from '@mish/api-client';
 import { createIdempotencyKey } from '@mish/api-client/idempotency';
-import type { AttemptSubmit, QuizResult } from '@mish/api-client/assessment';
-import { apiSource, type AttemptSource } from './source';
+import { apiSource, type AttemptSource, type SubmitResult } from './source';
 import { loginPutOff } from './loginPutOff';
 import { isTransient, retryDelay, type AnswerSaver } from './saves';
-
-type Answers = AttemptSubmit['answers'];
 
 export type SubmissionState =
   | { kind: 'sending' }
   /** The time is up and a try failed: it is sent again until the server answers. */
   /** `unsure`: a try got no answer, so the server may hold the submission, whatever the latest one was told. */
   | { kind: 'retrying'; error: unknown; unsure: boolean }
-  | { kind: 'stored'; result: QuizResult; answers: Answers; auto: boolean }
+  | { kind: 'stored'; result: SubmitResult; auto: boolean }
   | { kind: 'closed'; resultId: string | undefined }
   /**
    * `outcome`: 'refused' = nothing is handed in; null = the session ended. 'unanswered' = the server may hold the
@@ -38,12 +35,13 @@ export interface SubmissionPage {
 
 /**
  * A page of an attempt that was left with answers the server does not have: it goes on sending them and speaks for them
- * to the sign-out, until the attempt is opened again and the newer page takes them over (one voice per attempt).
+ * to the sign-out, until the attempt is opened again and the newer page takes them over (one voice per attempt), or until
+ * it is said which of them were not counted.
  */
-export const leftPages = new Map<string, { saver: AnswerSaver; retire: () => void }>();
+export const leftPages = new Map<string, { quizId: string; saver: AnswerSaver; retire: () => void }>();
 
 /**
- * Presses of "Odevzdat" still waiting for their read before there is a submission (AttemptView), by quiz. The attempt's
+ * Presses of "Odevzdat" still waiting for their read before there is a submission (AttemptSession), by quiz. The attempt's
  * page opened again drops the press: nothing is handed in under it (#716).
  */
 export const pendingPresses = new Map<string, AbortController>();
@@ -156,7 +154,7 @@ export class Submission {
     try {
       // The same key for the same body: a changed one would be refused as IDEMPOTENCY_KEY_MISMATCH.
       const result = await this.submit({ answers }, { headers: { 'Idempotency-Key': this.key.keyFor(answers) } });
-      this.end({ kind: 'stored', result, answers, auto: this.auto });
+      this.end({ kind: 'stored', result, auto: this.auto });
     } catch (error) {
       if (isApiError(error) && error.status === 409) {
         const resultId = error.params?.['resultId'];

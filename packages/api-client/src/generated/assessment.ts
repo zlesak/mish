@@ -819,6 +819,19 @@ export type QuizResult = QuickQuizResult & {
 };
 
 /**
+ * Výsledek pokusu, který uzavřel někdo jiný než toto odevzdání (jiné okno, konec času).
+ */
+export type SubmittedResult = QuizResult & {
+  /**
+   * Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak
+   * (velikost písmen, mezery okolo, pořadí zaškrtnutí) se neuvádí; opakované odevzdání najde své odpovědi
+   * ve výsledku, takže vrátí prázdné pole.
+   * @maxItems 100
+   */
+  notCounted: QuestionId[];
+};
+
+/**
  * Metadata stránky výpisu (`PageResult` bez prvků).
  */
 export interface PageInfo {
@@ -3178,7 +3191,8 @@ export const getSubmitQuizAttemptUrl = (attemptId: string) => {
  * a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
  * už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
- * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+ * uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+ * `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
  *
  * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
@@ -3191,8 +3205,8 @@ export const submitQuizAttempt = async (
   attemptId: string,
   attemptSubmit: AttemptSubmit,
   options?: Parameters<typeof apiFetch>[1],
-): Promise<QuizResult> => {
-  return apiFetch<QuizResult>(getSubmitQuizAttemptUrl(attemptId), {
+): Promise<SubmittedResult | QuizResult> => {
+  return apiFetch<SubmittedResult | QuizResult>(getSubmitQuizAttemptUrl(attemptId), {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
@@ -3248,7 +3262,8 @@ export type SubmitQuizAttemptMutationVariables = { attemptId: string; data: Atte
  * a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
  * už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
  * (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
- * uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+ * uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+ * `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
  * nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
  *
  * **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku

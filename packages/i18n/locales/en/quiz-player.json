@@ -159,7 +159,8 @@
     "lost": {
       "title": "Some answers were not counted",
       "closed": "The attempt was closed from the answers saved on the server. Answers the server did not receive by the end of the time and the 15-second tolerance are not counted.",
-      "submitted": "The attempt was submitted elsewhere in the meantime (for example in another tab). Answers from this browser that the server had not received by then are not in it.",
+      "submitted": "The attempt had already been submitted, for example from another window or device. Answers from this browser that the server had not received by then are not in it.",
+      "refused": "The quiz was submitted when the time limit ran out, but without the answers the server had not accepted before.",
       "list": "{count, plural, one {The answer to question {numbers} was not counted.} other {The answers to questions {numbers} were not counted.}}",
       "show": "Show the result"
     },

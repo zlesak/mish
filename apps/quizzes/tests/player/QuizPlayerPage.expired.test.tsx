@@ -139,7 +139,7 @@ describe('the session ends while the quiz is filled in', () => {
   }, 20_000);
 
   it('signed in after the server closed the attempt: the answer that did not count is named', async () => {
-    const closed = result({ completion: 'expired' });
+    const closed = { ...result({ completion: 'expired' }), notCounted: ['q1'] };
     const { t } = await timeRunsOut(() =>
       json({ ...closed, items: closed.items.map((i) => (i.questionId === 'q1' ? { ...i, answer: null } : i)) }),
     );

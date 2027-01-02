@@ -18,7 +18,8 @@ export interface Ending {
   reason?: LostReason;
 }
 
-export type LostReason = 'time' | 'elsewhere';
+/** 'refused': the server had not accepted them, which the page said then. */
+export type LostReason = 'time' | 'elsewhere' | 'refused';
 
 export default function EndingDialog({ ending, onResult }: { ending: Ending; onResult: (resultId: string) => void }) {
   const { t } = useTranslation('quiz-player');
@@ -31,6 +32,10 @@ export default function EndingDialog({ ending, onResult }: { ending: Ending; onR
   const expired = ending.kind === 'expired';
   // "Answers you were still writing were included" is not true when some were not (ASM-063).
   const lost = (ending.uncounted?.length ?? 0) > 0;
+  const lostText = () => {
+    if (ending.reason === 'elsewhere') return t('player.lost.submitted');
+    return ending.reason === 'refused' ? t('player.lost.refused') : t('player.lost.closed');
+  };
   return (
     <Dialog
       role="alertdialog"
@@ -48,15 +53,7 @@ export default function EndingDialog({ ending, onResult }: { ending: Ending; onR
         ) : null
       }
     >
-      <p className={styles.text}>
-        {lost
-          ? ending.reason === 'elsewhere'
-            ? t('player.lost.submitted')
-            : t('player.lost.closed')
-          : expired
-            ? t('player.expired.text')
-            : t('player.closed.text')}
-      </p>
+      <p className={styles.text}>{lost ? lostText() : expired ? t('player.expired.text') : t('player.closed.text')}</p>
       {lost ? (
         <p className={styles.text} data-testid="uncounted">
           {t('player.lost.list', { count: ending.uncounted!.length, numbers: ending.uncounted!.join(', ') })}
