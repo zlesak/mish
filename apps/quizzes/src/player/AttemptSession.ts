@@ -146,8 +146,8 @@ export class AttemptSession {
   private restored = false;
   private signedIn: boolean;
   /**
-   * A press whose read has not ended. It outlives the phase `reading` when the time ends or the attempt closes first;
-   * what it then finds decides nothing.
+   * A press whose read has not ended. When the time ends or the attempt closes first, the phase `reading` is over before
+   * it, and what it then finds decides nothing.
    */
   private press: AbortController | null = null;
   /** What the last try that said so left behind: the server may hold a submission. */
@@ -272,13 +272,14 @@ export class AttemptSession {
     // A submission still on its way from an earlier visit goes on here.
     const earlier = Submission.running(this.initial.attemptId);
     if (earlier) this.join(earlier);
+    // A trial has no attempt that signing out could lose. Before the first tick too: what an earlier page still holds
+    // goes with an automatic submission at once.
+    if (!this.source.trial) this.speakForAttempt();
     if (this.countdown.hasLimit) {
       this.tick();
       this.stopTicks = this.options.every(() => this.tick(), TICK_MS);
     }
     this.lastCheck = Number.NEGATIVE_INFINITY;
-    // A trial has no attempt that signing out could lose.
-    if (!this.source.trial) this.speakForAttempt();
   }
 
   /**
@@ -426,8 +427,9 @@ export class AttemptSession {
     cancelLimit();
     this.press = null;
     if (pendingPresses.get(quizId) === press) pendingPresses.delete(quizId);
-    // The student opened the attempt again meanwhile: that page decides.
-    if (press.signal.reason === 'dropped') return;
+    // The student opened the attempt again meanwhile: that page decides. Or the time ended and the quiz was handed in:
+    // also when that was refused, only a new press sends again.
+    if (press.signal.reason === 'dropped' || press.signal.reason === 'overtaken') return;
     // The end of the time, or a save that found the attempt closed, came first.
     if (this.finished) return;
     const adopted = fresh?.state === 'in-progress' && this.saver.adopt(fresh.savedAnswers);
@@ -465,6 +467,7 @@ export class AttemptSession {
 
   private submit(auto: boolean): Submission | undefined {
     if (this.finished) return undefined;
+    this.press?.abort('overtaken');
     this.set({ stale: afterHandIn(this.snapshot.stale) });
     const submission = Submission.create(this.initial.attemptId, auto, this.source.submit);
     this.join(submission);

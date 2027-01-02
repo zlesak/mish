@@ -396,6 +396,20 @@ describe('the time', () => {
     expect(page.phase().kind).toBe('submitting');
   });
 
+  it('ends during the read of a press, and the submission is refused: the press is over, only a new one sends', async () => {
+    const page = started({}, timing(3));
+    void page.session.handIn();
+    await vi.advanceTimersByTimeAsync(2000);
+    await page.submits[0]!.refuse(refusal(422));
+    await page.reads[0]!.answer(attempt());
+    await vi.advanceTimersByTimeAsync(READ_BEFORE_HAND_IN_MS);
+    expect(page.submits).toHaveLength(1);
+    expect(page.phase().kind).toBe('answering');
+    expect(pendingPresses.size).toBe(0);
+    await pressed(page);
+    expect(page.submits).toHaveLength(2);
+  });
+
   it('ends during a pressed submission: no second one, and a failed try goes again by itself', async () => {
     const page = started({}, timing(3));
     await pressed(page, timing(3));
@@ -723,6 +737,25 @@ describe('leaving the page', () => {
     expect(earlier.saves).toHaveLength(1);
     expect(leftPages.size).toBe(0);
   });
+
+  it.each([
+    ['in time', 'submitted', []],
+    ['too late', 'expired', [1]],
+  ] as const)(
+    'opened again with the time up, %s: what was unsent is handed in',
+    async (_when, completion, uncounted) => {
+      const earlier = started();
+      earlier.saver.set('q1', choice('a2'));
+      await earlier.saves[0]!.refuse(offline());
+      earlier.session.stop();
+      const later = started({}, timing(0));
+      expect(later.submits.map((s) => s.args[0].answers)).toEqual([[{ questionId: 'q1', answer: choice('a2') }]]);
+      // The save beside it comes after the closing: the submission says the end.
+      await later.saves[0]!.refuse(closedElsewhere());
+      await later.submits[0]!.answer(result({ completion }));
+      expect(later.phase()).toMatchObject({ ending: { kind: 'expired', uncounted } });
+    },
+  );
 
   it('opened again during a submission: joins it and sends no second one', async () => {
     const earlier = started();
