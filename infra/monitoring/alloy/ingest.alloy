@@ -1,0 +1,42 @@
+// Receiver on the monitoring machine (compose.remote.yaml): both ports require a client certificate of our authority.
+loki.source.api "collector" {
+  http {
+    listen_address = "0.0.0.0"
+    listen_port    = 3100
+
+    tls {
+      cert_file        = "/etc/alloy/certs/server.pem"
+      key_file         = "/etc/alloy/certs/server.key"
+      client_ca_file   = "/etc/alloy/certs/ca.pem"
+      client_auth_type = "RequireAndVerifyClientCert"
+    }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+prometheus.receive_http "collector" {
+  http {
+    listen_address = "0.0.0.0"
+    listen_port    = 9090
+
+    tls {
+      cert_file        = "/etc/alloy/certs/server.pem"
+      key_file         = "/etc/alloy/certs/server.key"
+      client_ca_file   = "/etc/alloy/certs/ca.pem"
+      client_auth_type = "RequireAndVerifyClientCert"
+    }
+  }
+  forward_to = [prometheus.remote_write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+}

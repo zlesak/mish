@@ -1,0 +1,27 @@
+# Two machines: added to compose.yaml on the monitoring machine. A receiver that accepts logs and numbers only from a
+# client with a certificate of our own authority (make-certs.sh); Loki and Prometheus themselves stay unpublished.
+services:
+  ingest:
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    restart: unless-stopped
+    command:
+      - run
+      - --disable-reporting
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/tmp/alloy
+      - /etc/alloy/ingest.alloy
+    user: "473:473"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${MONITORING_INGEST_MEMORY:-256m}
+    volumes:
+      - ./alloy/ingest.alloy:/etc/alloy/ingest.alloy:ro
+      - ${MONITORING_CERTS:-./certs}:/etc/alloy/certs:ro
+    tmpfs:
+      - /tmp:mode=1777
+    ports:
+      - "${MONITORING_INGEST_BIND:?set MONITORING_INGEST_BIND to the address the collector connects to}:${MONITORING_INGEST_LOGS_PORT:-3100}:3100"
+      - "${MONITORING_INGEST_BIND}:${MONITORING_INGEST_METRICS_PORT:-9090}:9090"

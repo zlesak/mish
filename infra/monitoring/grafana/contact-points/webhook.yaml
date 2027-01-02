@@ -1,0 +1,9 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: mish
+    receivers:
+      - uid: mish-webhook
+        type: webhook
+        settings:
+          url: $MONITORING_ALERT_WEBHOOK_URL

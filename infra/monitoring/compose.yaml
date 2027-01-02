@@ -1,0 +1,120 @@
+# The monitoring machine: Grafana (dashboards and alerts), Loki (logs) and Prometheus (numbers). Optional and separate
+# from the application: no deploy script starts it. The collector that feeds it is collector.yaml, beside the app.
+# Runbook: docs/runbooks/monitoring.md.
+name: ${MONITORING_PROJECT:-mish-monitoring}
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+      labels: com.docker.compose.service,com.docker.compose.project
+
+services:
+  loki:
+    <<: *hardened
+    image: grafana/loki:3.6.24@sha256:d17f748c4d41d613de015ffff0c1625f135dd1a0c21a2df88541c7448c4b043c
+    command: ["-config.file=/etc/loki/loki.yaml", "-config.expand-env=true"]
+    mem_limit: ${MONITORING_LOKI_MEMORY:-1g}
+    environment:
+      MONITORING_LOG_RETENTION: ${MONITORING_LOG_RETENTION:-720h}
+      MONITORING_AUDIT_RETENTION: ${MONITORING_AUDIT_RETENTION:-8760h}
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    tmpfs:
+      - /tmp
+
+  prometheus:
+    <<: *hardened
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${MONITORING_METRICS_RETENTION:-30d}
+      - --storage.tsdb.retention.size=${MONITORING_METRICS_MAX_SIZE:-5GB}
+      - --web.enable-remote-write-receiver
+    mem_limit: ${MONITORING_PROMETHEUS_MEMORY:-1g}
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    tmpfs:
+      - /tmp
+
+  grafana:
+    <<: *hardened
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    # Copies the provisioning and adds the contact points that have an address (grafana/start.sh).
+    entrypoint: ["/bin/sh", "/etc/mish/start.sh"]
+    mem_limit: ${MONITORING_GRAFANA_MEMORY:-768m}
+    environment:
+      GF_SECURITY_ADMIN_USER: ${MONITORING_GRAFANA_ADMIN_USER:-admin}
+      # Required, no default. Grafana reads it on its first start only (runbook).
+      GF_SECURITY_ADMIN_PASSWORD: ${MONITORING_GRAFANA_ADMIN_PASSWORD:?set MONITORING_GRAFANA_ADMIN_PASSWORD}
+      GF_SERVER_ROOT_URL: ${MONITORING_GRAFANA_URL:-http://127.0.0.1:3000}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PLUGIN_ADMIN_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SNAPSHOT_EXTERNAL_ENABLED: "false"
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_LOG_MODE: console
+      GF_PATHS_PROVISIONING: /tmp/provisioning
+      MONITORING_ALERT_WEBHOOK_URL: ${MONITORING_ALERT_WEBHOOK_URL:-}
+      MONITORING_ALERT_EMAIL: ${MONITORING_ALERT_EMAIL:-}
+      GF_SMTP_ENABLED: ${MONITORING_SMTP_ENABLED:-false}
+      GF_SMTP_HOST: ${MONITORING_SMTP_HOST:-}
+      GF_SMTP_USER: ${MONITORING_SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${MONITORING_SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${MONITORING_SMTP_FROM:-monitoring@example.org}
+      # How long a condition has to hold before an alert is sent (against flapping), and how often it is repeated.
+      MONITORING_FOR_SHORT: ${MONITORING_FOR_SHORT:-2m}
+      MONITORING_FOR: ${MONITORING_FOR:-5m}
+      MONITORING_FOR_LONG: ${MONITORING_FOR_LONG:-15m}
+      MONITORING_EVAL_INTERVAL: ${MONITORING_EVAL_INTERVAL:-1m}
+      MONITORING_WINDOW: ${MONITORING_WINDOW:-10m}
+      MONITORING_BACKUP_MAX_AGE: ${MONITORING_BACKUP_MAX_AGE:-26h}
+      MONITORING_ERRORS_MIN: ${MONITORING_ERRORS_MIN:-10}
+      MONITORING_DISK_MIN_FREE: ${MONITORING_DISK_MIN_FREE:-0.15}
+      MONITORING_CERT_MIN_SECONDS: ${MONITORING_CERT_MIN_SECONDS:-1814400}
+      MONITORING_LOGIN_ERRORS_MAX: ${MONITORING_LOGIN_ERRORS_MAX:-30}
+      MONITORING_DENIED_MAX: ${MONITORING_DENIED_MAX:-20}
+      MONITORING_GROUP_WAIT: ${MONITORING_GROUP_WAIT:-30s}
+      MONITORING_GROUP_INTERVAL: ${MONITORING_GROUP_INTERVAL:-5m}
+      MONITORING_REPEAT_INTERVAL: ${MONITORING_REPEAT_INTERVAL:-4h}
+    volumes:
+      - ./grafana/start.sh:/etc/mish/start.sh:ro
+      - ./grafana/provisioning:/etc/mish/provisioning:ro
+      - ./grafana/contact-points:/etc/mish/contact-points:ro
+      - ./grafana/dashboards:/etc/mish/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    tmpfs:
+      - /tmp
+    ports:
+      - "${MONITORING_GRAFANA_BIND:-127.0.0.1}:${MONITORING_GRAFANA_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+networks:
+  default:
+    name: ${MONITORING_NETWORK:-mish-monitoring}
+
+volumes:
+  loki-data:
+  prometheus-data:
+  grafana-data:

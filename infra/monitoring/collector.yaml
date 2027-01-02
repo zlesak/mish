@@ -1,0 +1,55 @@
+# The collector, beside the application (same machine): reads the container log files and the backup log, measures the
+# machine and the containers, probes the site, and sends it all to the monitoring machine. It gets no docker socket and
+# publishes nothing. Same machine as compose.yaml: add collector.same-host.yaml. Runbook: docs/runbooks/monitoring.md.
+name: ${MONITORING_COLLECTOR_PROJECT:-mish-collector}
+
+services:
+  alloy:
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    restart: unless-stopped
+    command:
+      - run
+      - --disable-reporting
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/data
+      - /etc/alloy/collector.alloy
+    # uid 0 with every capability dropped: Docker's log directory is root's, and listing it takes its owner. It owns
+    # nothing else that is mounted here (runbook, "Co sběrač vidí").
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${MONITORING_ALLOY_MEMORY:-512m}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+        labels: com.docker.compose.service,com.docker.compose.project
+    environment:
+      # Set by hand: Alloy cannot read its own limit once the host's control groups are mounted over them.
+      GOMEMLIMIT: ${MONITORING_ALLOY_GOMEMLIMIT:-460MiB}
+      MONITORING_SITE_URL: ${MONITORING_SITE_URL:?set MONITORING_SITE_URL, e.g. https://mish.example.cz/api/health}
+      MONITORING_SITE_HOST: ${MONITORING_SITE_HOST:-}
+      MONITORING_SITE_INSECURE: ${MONITORING_SITE_INSECURE:-false}
+      MONITORING_LOG_FILES: ${MONITORING_LOG_FILES:-/watch/docker/*/*-json.log}
+      MONITORING_LOKI_URL: ${MONITORING_LOKI_URL:-http://loki:3100/loki/api/v1/push}
+      MONITORING_PROMETHEUS_URL: ${MONITORING_PROMETHEUS_URL:-http://prometheus:9090/api/v1/write}
+      MONITORING_TLS_CA: ${MONITORING_TLS_CA:-}
+      MONITORING_TLS_CERT: ${MONITORING_TLS_CERT:-}
+      MONITORING_TLS_KEY: ${MONITORING_TLS_KEY:-}
+      MONITORING_SCRAPE_INTERVAL: ${MONITORING_SCRAPE_INTERVAL:-30s}
+    volumes:
+      - ./alloy/collector.alloy:/etc/alloy/collector.alloy:ro
+      - ${MONITORING_DOCKER_LOGS:-/var/lib/docker/containers}:/watch/docker:ro
+      - ${MONITORING_BACKUP_LOG_DIR:-/var/log/mish}:/watch/backup:ro
+      - ${MONITORING_CGROUP:-/sys/fs/cgroup}:/sys/fs/cgroup:ro
+      - ${MONITORING_CERTS:-./certs}:/etc/alloy/certs:ro
+      - alloy-data:/data
+    tmpfs:
+      - /tmp
+
+volumes:
+  alloy-data:

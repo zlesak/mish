@@ -1,0 +1,9 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: mish
+    receivers:
+      - uid: mish-email
+        type: email
+        settings:
+          addresses: $MONITORING_ALERT_EMAIL

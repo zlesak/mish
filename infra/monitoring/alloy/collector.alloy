@@ -1,0 +1,212 @@
+// The collector (collector.yaml). Log labels: service, dataset, level and nothing else; everything else stays in the
+// line and is parsed at query time.
+
+// --- Container logs, read from Docker's json-file logs ------------------------------------------------------------
+// The service name comes from the line itself: containers started with the logging option
+// `labels: com.docker.compose.service,com.docker.compose.project` carry it in "attrs". Without the option the label
+// service is "unknown"; nothing here reads Docker's configuration files or talks to the daemon.
+local.file_match "containers" {
+  path_targets = [{ __path__ = sys.env("MONITORING_LOG_FILES") }]
+}
+
+loki.source.file "containers" {
+  targets    = local.file_match.containers.targets
+  forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  forward_to = [loki.write.default.receiver]
+
+  stage.json {
+    expressions = { log = "log", time = "time", attrs = "attrs" }
+  }
+  stage.json {
+    source      = "attrs"
+    expressions = { service = "\"com.docker.compose.service\"" }
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  stage.output {
+    source = "log"
+  }
+  // The app's ECS lines.
+  stage.json {
+    expressions = { dataset = "\"event.dataset\"", level = "\"log.level\"" }
+  }
+  stage.labels {
+    values = { service = "", dataset = "", level = "" }
+  }
+
+  // The gateway's access lines, in either format of infra/nginx: they are recognised by `[time] "request" status ` and
+  // by nothing else of the line, so a change of what stands around these three does not break it.
+  stage.match {
+    selector = "{dataset=\"\"} |~ \"\\\\[[0-9]{2}/[A-Za-z]{3}/[0-9]{4}:[^\\\\]]*\\\\] \\\"[^\\\"]*\\\" 5[0-9]{2} \""
+
+    stage.static_labels {
+      values = { dataset = "nginx.access", level = "error" }
+    }
+  }
+  stage.match {
+    selector = "{dataset=\"\"} |~ \"\\\\[[0-9]{2}/[A-Za-z]{3}/[0-9]{4}:[^\\\\]]*\\\\] \\\"[^\\\"]*\\\" [1-4][0-9]{2} \""
+
+    stage.static_labels {
+      values = { dataset = "nginx.access", level = "info" }
+    }
+  }
+  // Keycloak: "2027-01-02 10:00:00,000 WARN  [org.keycloak.events] (...) type=..."
+  stage.match {
+    selector = "{dataset=\"\"} |~ \" (INFO|WARN|ERROR) +\\\\[(org\\\\.keycloak|io\\\\.quarkus|org\\\\.infinispan|org\\\\.hibernate)\""
+
+    stage.regex {
+      expression = " (?P<kc_level>INFO|WARN|ERROR) "
+    }
+    stage.template {
+      source   = "kc_level"
+      template = "{{ ToLower .Value }}"
+    }
+    stage.labels {
+      values = { level = "kc_level" }
+    }
+    stage.static_labels {
+      values = { dataset = "keycloak" }
+    }
+  }
+  stage.match {
+    selector = "{dataset=\"\"}"
+
+    stage.static_labels {
+      values = { dataset = "other" }
+    }
+  }
+  stage.match {
+    selector = "{service=\"\"}"
+
+    stage.static_labels {
+      values = { service = "unknown" }
+    }
+  }
+  stage.label_keep {
+    values = ["dataset", "level", "service"]
+  }
+}
+
+// --- The log of the backup job (cron, runbook) ----------------------------------------------------------------------
+local.file_match "backup" {
+  path_targets = [{ __path__ = "/watch/backup/backup*.log" }]
+}
+
+loki.source.file "backup" {
+  targets    = local.file_match.backup.targets
+  forward_to = [loki.process.backup.receiver]
+}
+
+loki.process "backup" {
+  forward_to = [loki.write.default.receiver]
+
+  stage.static_labels {
+    values = { service = "backup", dataset = "backup", level = "info" }
+  }
+  stage.label_keep {
+    values = ["dataset", "level", "service"]
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = sys.env("MONITORING_LOKI_URL")
+
+    tls_config {
+      ca_file   = sys.env("MONITORING_TLS_CA")
+      cert_file = sys.env("MONITORING_TLS_CERT")
+      key_file  = sys.env("MONITORING_TLS_KEY")
+    }
+  }
+}
+
+// --- Machine: processor, memory and the disks behind the mounted directories -------------------------------------
+prometheus.exporter.unix "machine" {
+  set_collectors = ["cpu", "meminfo", "loadavg", "filesystem"]
+
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|sys|etc|tmp|data|run)($|/)"
+    fs_types_exclude     = "^(overlay|tmpfs|proc|sysfs|cgroup2?|devpts|mqueue|devtmpfs)$"
+  }
+}
+
+// --- Containers: processor and memory from the control groups (no docker socket, so no names: a short id) ----------
+prometheus.exporter.cadvisor "containers" {
+  docker_host             = "unix:///nonexistent"
+  store_container_labels  = false
+  enabled_metrics         = ["cpu", "memory"]
+  storage_duration        = "2m"
+}
+
+// --- The site: availability and certificate, as a browser would see it ----------------------------------------------
+prometheus.exporter.blackbox "site" {
+  config = "{ modules: { site: { prober: http, timeout: 10s, http: { preferred_ip_protocol: ip4, headers: { Host: '" + sys.env("MONITORING_SITE_HOST") + "' }, tls_config: { server_name: '" + sys.env("MONITORING_SITE_HOST") + "', insecure_skip_verify: " + sys.env("MONITORING_SITE_INSECURE") + " } } } } }"
+
+  target {
+    name    = "site"
+    address = sys.env("MONITORING_SITE_URL")
+    module  = "site"
+  }
+}
+
+prometheus.scrape "machine" {
+  targets         = prometheus.exporter.unix.machine.targets
+  scrape_interval = sys.env("MONITORING_SCRAPE_INTERVAL")
+  forward_to      = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.scrape "containers" {
+  targets         = prometheus.exporter.cadvisor.containers.targets
+  scrape_interval = sys.env("MONITORING_SCRAPE_INTERVAL")
+  forward_to      = [prometheus.relabel.containers.receiver]
+}
+
+// Only Docker's own control groups, each under the 12-character id `docker ps` shows.
+prometheus.relabel "containers" {
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  rule {
+    source_labels = ["id"]
+    regex         = ".*docker[-/]([0-9a-f]{12})[0-9a-f]{52}(\\.scope)?"
+    target_label  = "container"
+    replacement   = "$1"
+  }
+  rule {
+    source_labels = ["__name__", "container"]
+    regex         = "container_(cpu_usage_seconds_total|memory_working_set_bytes);[0-9a-f]{12}"
+    action        = "keep"
+  }
+  rule {
+    regex  = "id|name|image|cpu"
+    action = "labeldrop"
+  }
+}
+
+prometheus.scrape "site" {
+  targets         = prometheus.exporter.blackbox.site.targets
+  scrape_interval = sys.env("MONITORING_SCRAPE_INTERVAL")
+  forward_to      = [prometheus.remote_write.default.receiver]
+}
+
+prometheus.remote_write "default" {
+  endpoint {
+    url = sys.env("MONITORING_PROMETHEUS_URL")
+
+    // The collector's container id changes with every recreation; without this each one would start new series.
+    write_relabel_config {
+      target_label = "instance"
+      replacement  = "app-host"
+    }
+
+    tls_config {
+      ca_file   = sys.env("MONITORING_TLS_CA")
+      cert_file = sys.env("MONITORING_TLS_CERT")
+      key_file  = sys.env("MONITORING_TLS_KEY")
+    }
+  }
+}
