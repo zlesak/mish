@@ -220,7 +220,7 @@ export interface PublicModel {
 }
 
 /**
- * Veřejná ukázka (CH-077). Jen to, co čtenář bez účtu vidí.
+ * Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.
  */
 export interface PublicSample {
   name: string;
@@ -3099,7 +3099,7 @@ export const getGetPublicSampleStatusUrl = () => {
 };
 
 /**
- * Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
  * @summary Je nějaká veřejná ukázka?
  */
 export const getPublicSampleStatus = async (options?: Parameters<typeof apiFetch>[1]): Promise<PublicSampleStatus> => {
@@ -3138,7 +3138,7 @@ export type GetPublicSampleStatusQueryResult = NonNullable<Awaited<ReturnType<ty
 export type GetPublicSampleStatusQueryError = unknown;
 
 /**
- * Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
  * @summary Je nějaká veřejná ukázka?
  */
 export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPublicSampleStatus>>, TError = unknown>(
@@ -3157,7 +3157,7 @@ export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPu
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
  * @summary Je nějaká veřejná ukázka?
  */
 export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPublicSampleStatus>>, TError = unknown>(
@@ -3176,7 +3176,7 @@ export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPu
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
  * @summary Je nějaká veřejná ukázka?
  */
 export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPublicSampleStatus>>, TError = unknown>(
@@ -3187,7 +3187,7 @@ export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPu
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
  * @summary Je nějaká veřejná ukázka?
  */
 export function useGetPublicSampleStatus<TData = Awaited<ReturnType<typeof getPublicSampleStatus>>, TError = unknown>(
@@ -3211,7 +3211,7 @@ export const getGetPublicSampleUrl = () => {
 };
 
 /**
- * Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
  * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
  * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
  * @summary Veřejná ukázková kapitola
@@ -3252,7 +3252,7 @@ export type GetPublicSampleQueryResult = NonNullable<Awaited<ReturnType<typeof g
 export type GetPublicSampleQueryError = Problem;
 
 /**
- * Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
  * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
  * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
  * @summary Veřejná ukázková kapitola
@@ -3273,7 +3273,7 @@ export function useGetPublicSample<TData = Awaited<ReturnType<typeof getPublicSa
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
  * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
  * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
  * @summary Veřejná ukázková kapitola
@@ -3294,7 +3294,7 @@ export function useGetPublicSample<TData = Awaited<ReturnType<typeof getPublicSa
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
  * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
  * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
  * @summary Veřejná ukázková kapitola
@@ -3307,7 +3307,7 @@ export function useGetPublicSample<TData = Awaited<ReturnType<typeof getPublicSa
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
  * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
  * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
  * @summary Veřejná ukázková kapitola
@@ -3333,7 +3333,7 @@ export const getDownloadPublicSampleImageUrl = (imageId: Id) => {
 };
 
 /**
- * Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
  * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
  * @summary Obrázek z ukázky
  */
@@ -3379,7 +3379,7 @@ export type DownloadPublicSampleImageQueryResult = NonNullable<Awaited<ReturnTyp
 export type DownloadPublicSampleImageQueryError = Problem;
 
 /**
- * Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
  * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
  * @summary Obrázek z ukázky
  */
@@ -3403,7 +3403,7 @@ export function useDownloadPublicSampleImage<
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
  * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
  * @summary Obrázek z ukázky
  */
@@ -3427,7 +3427,7 @@ export function useDownloadPublicSampleImage<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
  * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
  * @summary Obrázek z ukázky
  */
@@ -3443,7 +3443,7 @@ export function useDownloadPublicSampleImage<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
  * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
  * @summary Obrázek z ukázky
  */
@@ -3472,7 +3472,7 @@ export const getDownloadPublicSampleModelFileUrl = (modelId: Id, fileId: Id) => 
 };
 
 /**
- * Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
  * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
  * @summary Soubor modelu z ukázky
  */
@@ -3525,7 +3525,7 @@ export type DownloadPublicSampleModelFileQueryResult = NonNullable<
 export type DownloadPublicSampleModelFileQueryError = Problem;
 
 /**
- * Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
  * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
  * @summary Soubor modelu z ukázky
  */
@@ -3550,7 +3550,7 @@ export function useDownloadPublicSampleModelFile<
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
  * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
  * @summary Soubor modelu z ukázky
  */
@@ -3575,7 +3575,7 @@ export function useDownloadPublicSampleModelFile<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
  * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
  * @summary Soubor modelu z ukázky
  */
@@ -3592,7 +3592,7 @@ export function useDownloadPublicSampleModelFile<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
  * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
  * @summary Soubor modelu z ukázky
  */

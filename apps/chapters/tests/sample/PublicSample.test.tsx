@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// CH-077: the public sample for someone without an account: only the public reads, no token, nothing recorded.
+// CH-078: the public sample for someone without an account: only the public reads, no token, nothing recorded.
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';

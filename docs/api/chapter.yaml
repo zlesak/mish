@@ -646,7 +646,7 @@ paths:
       operationId: getPublicSampleStatus
       summary: Je nějaká veřejná ukázka?
       description: |
-        Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+        Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
       x-mish-public: true
       security: []
       responses:
@@ -666,7 +666,7 @@ paths:
       operationId: getPublicSample
       summary: Veřejná ukázková kapitola
       description: |
-        Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+        Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
         Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
         `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
       x-mish-public: true
@@ -713,7 +713,7 @@ paths:
       operationId: downloadPublicSampleImage
       summary: Obrázek z ukázky
       description: |
-        Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+        Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
         `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
       x-mish-public: true
       security: []
@@ -745,7 +745,7 @@ paths:
       operationId: downloadPublicSampleModelFile
       summary: Soubor modelu z ukázky
       description: |
-        Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+        Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
         ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
       x-mish-public: true
       security: []
@@ -1472,7 +1472,7 @@ components:
 
     PublicSample:
       type: object
-      description: Veřejná ukázka (CH-077). Jen to, co čtenář bez účtu vidí.
+      description: Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.
       required: [name, description, content, mainModelId, subchapterModels, mainAreas, models]
       properties:
         name: { type: string }

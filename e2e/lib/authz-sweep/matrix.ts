@@ -111,7 +111,7 @@ const noVersion = (o: TestObject | null) => o?.kind === 'chapter' && o.versions.
 
 /** The public sample's reads: 404 where nothing of that id is shown, 200 where the stack has a sample. */
 const NO_SAMPLE: NonNullable<Row['adjust']> = {
-  source: 'CH-077: no public sample on the sweep stack',
+  source: 'CH-078: no public sample on the sweep stack',
   apply: (e) => (e.status === 'public' ? { ...e, status: 404, code: 'NOT_FOUND', alt: 200 } : e),
 };
 
@@ -190,7 +190,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   publishChapter: { kind: 'chapter', probe: 'invalid-body' },
   unpublishChapter: { kind: 'chapter', probe: 'invalid-body' },
   changeChapterOwner: { kind: 'chapter', probe: 'invalid-body' },
-  // CH-077: marking is the admin's; PUT is sent with `{}` (400), DELETE would take the sample back, so only refusals.
+  // CH-078: marking is the admin's; PUT is sent with `{}` (400), DELETE would take the sample back, so only refusals.
   getChapterPublicSample: { kind: 'chapter', probe: 'read' },
   setChapterPublicSample: { kind: 'chapter', probe: 'invalid-body' },
   deleteChapterPublicSample: { kind: 'chapter', probe: 'deny-only' },
@@ -299,7 +299,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   // flags.yaml, rum.yaml (public)
   getWebFlags: { kind: null, probe: 'read' },
   ingestRumEvents: { kind: null, probe: 'invalid-body' },
-  // chapter.yaml (public, CH-077): without a marked sample everything but the status is 404.
+  // chapter.yaml (public, CH-078): without a marked sample everything but the status is 404.
   getPublicSampleStatus: { kind: null, probe: 'read' },
   getPublicSample: { kind: null, probe: 'read', adjust: NO_SAMPLE },
   downloadPublicSampleImage: {

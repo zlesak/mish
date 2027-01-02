@@ -23,7 +23,7 @@ import { ChaptersModule } from '../../../src/modules/chapters/index';
 import { ChapterTextSearch } from '../../../src/modules/chapters/ports';
 import { PUBLIC_SAMPLE_COLLECTION } from '../../../src/modules/chapters/sample/sample';
 
-// CH-077: the one chapter someone without an account may read, with the real `models` module: what is public, what
+// CH-078: the one chapter someone without an account may read, with the real `models` module: what is public, what
 // ends it and what is refused.
 
 // The `models` module's collections, as the fixtures write them (AR-03: its insides are not imported).
@@ -233,7 +233,7 @@ async function expectNothingPublic(m: Model, imageId?: string) {
   if (imageId) expect((await http().get(imageUrl(imageId))).status).toBe(404);
 }
 
-describe('CH-077: the public sample chapter', () => {
+describe('CH-078: the public sample chapter', () => {
   it('nothing is public without a marked chapter', async () => {
     const pictureId = await image('png-bytes');
     await published(femur.id, [paragraph, picture(pictureId)]);

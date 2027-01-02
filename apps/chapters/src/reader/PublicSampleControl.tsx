@@ -1,4 +1,4 @@
-// CH-077: on a published chapter, what teachers and the admin see of the public sample: that this chapter is it, and
+// CH-078: on a published chapter, what teachers and the admin see of the public sample: that this chapter is it, and
 // for the admin the buttons that mark and unmark it. The dialog says what becomes readable without an account.
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';

@@ -1392,7 +1392,7 @@ const CHAPTER_OPS = [
   'getChapterCollaboratorImpact',
   // CH-070 (#1060): asked about linked chapters by teachers and the admin.
   'getChapterLinkReach',
-  // CH-077 (#1056): the public sample's mark; its public reads are in public-sample.test.ts (no matrix cell).
+  // CH-078 (#1056): the public sample's mark; its public reads are in public-sample.test.ts (no matrix cell).
   'getChapterPublicSample',
   'setChapterPublicSample',
   'deleteChapterPublicSample',

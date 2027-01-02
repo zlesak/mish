@@ -121,7 +121,7 @@ function ForWhom() {
   );
 }
 
-/** Whether there is a public sample chapter (CH-077). A plain request: the landing page loads no API client. */
+/** Whether there is a public sample chapter (CH-078). A plain request: the landing page loads no API client. */
 function useSample() {
   const [available, setAvailable] = useState(false);
   useEffect(() => {

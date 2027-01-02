@@ -1,4 +1,4 @@
-// CH-077: the administrator's sample chapter, read without an account on a phone, and gone once taken back. The one
+// CH-078: the administrator's sample chapter, read without an account on a phone, and gone once taken back. The one
 // spec that marks a sample on the stack; it takes it back.
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';

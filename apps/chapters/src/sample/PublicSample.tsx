@@ -1,4 +1,4 @@
-// The public sample chapter (CH-077): the reader's text and model, read-only, for someone without an account. Only the
+// The public sample chapter (CH-078): the reader's text and model, read-only, for someone without an account. Only the
 // public reads are asked: no progress, no quizzes, nothing recorded about learning, nothing stored in the browser.
 import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';

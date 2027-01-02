@@ -24,7 +24,7 @@ export interface SceneViewProps {
    * the default, off.
    */
   areaCallouts?: boolean;
-  /** The public sample (CH-077): the files from its public addresses, without a token. */
+  /** The public sample (CH-078): the files from its public addresses, without a token. */
   publicFiles?: boolean;
 }
 

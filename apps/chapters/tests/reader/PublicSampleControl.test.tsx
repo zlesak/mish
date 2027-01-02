@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// CH-077: the admin marks the public sample only after a dialog that says what becomes public, warns about missing
+// CH-078: the admin marks the public sample only after a dialog that says what becomes public, warns about missing
 // authors and licences and asks to confirm the rights; a teacher only reads that the chapter is the sample.
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

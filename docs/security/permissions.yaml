@@ -305,7 +305,7 @@ public:
   getPublicSampleStatus:
     method: GET
     path: /public-sample/status
-    basis: ['#1056', CH-077]
+    basis: ['#1056', CH-078]
     mitigations:
       - jen ano/ne, zda je veřejná ukázka
       - limit po IP (limit_req zone=sample v nginx), Cache-Control no-store
@@ -313,7 +313,7 @@ public:
   getPublicSample:
     method: GET
     path: /public-sample
-    basis: ['#1056', CH-077]
+    basis: ['#1056', CH-078]
     mitigations:
       - jen kapitola označená správcem a právě publikovaná, rozhoduje se při každém požadavku
       - vlastní úzký tvar odpovědi bez id lidí, stavu, verzí a dat; bez kvízů, konceptů a zpřístupnění
@@ -322,7 +322,7 @@ public:
   downloadPublicSampleImage:
     method: GET
     path: /public-sample/images/{imageId}
-    basis: ['#1056', CH-077]
+    basis: ['#1056', CH-078]
     mitigations:
       - jen obrázek, který obsah ukázky právě používá; jiný i neexistující id 404
       - limit po IP (zone=sample), Cache-Control no-store
@@ -330,7 +330,7 @@ public:
   downloadPublicSampleModelFile:
     method: GET
     path: /public-sample/models/{modelId}/files/{fileId}
-    basis: ['#1056', CH-077]
+    basis: ['#1056', CH-078]
     mitigations:
       - jen publikovaný model, který ukázka právě ukazuje, a jen soubor modelu pro prohlížeč a jeho textury
       - starší stromy, originál převedeného modelu, CSV soubory a cizí id 404
@@ -428,7 +428,7 @@ objects:
           admin:   { effect: allow, when: [not-owner], note: D1 }
       publish-sample:
         operations: [setChapterPublicSample, deleteChapterPublicSample]
-        basis: ['#1056', CH-077]
+        basis: ['#1056', CH-078]
         cells:
           admin: { effect: allow }
         note: >-
@@ -436,7 +436,7 @@ objects:
           Označit ji i zrušit smí jen správce, s potvrzením práv k materiálu; zapisuje se do auditu.
       read-sample-mark:
         operations: [getChapterPublicSample]
-        basis: ['#1056', CH-077]
+        basis: ['#1056', CH-078]
         cells:
           teacher: { effect: allow }
           admin: { effect: allow }

@@ -2221,7 +2221,7 @@ export const GetChapterSummaryResponse = zod
   .describe('Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.');
 
 /**
- * Bez tokenu (CH-077). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+ * Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
  * @summary Je nějaká veřejná ukázka?
  */
 export const GetPublicSampleStatusResponse = zod.object({
@@ -2229,7 +2229,7 @@ export const GetPublicSampleStatusResponse = zod.object({
 });
 
 /**
- * Bez tokenu (CH-077). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+ * Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
  * Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
  * `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
  * @summary Veřejná ukázková kapitola
@@ -2427,10 +2427,10 @@ export const GetPublicSampleResponse = zod
       }),
     ),
   })
-  .describe('Veřejná ukázka (CH-077). Jen to, co čtenář bez účtu vidí.');
+  .describe('Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.');
 
 /**
- * Bez tokenu (CH-077). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+ * Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
  * `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
  * @summary Obrázek z ukázky
  */
@@ -2450,7 +2450,7 @@ export const DownloadPublicSampleImageParams = zod.object({
 export const DownloadPublicSampleImageResponse = zod.unknown();
 
 /**
- * Bez tokenu (CH-077). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+ * Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
  * ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
  * @summary Soubor modelu z ukázky
  */

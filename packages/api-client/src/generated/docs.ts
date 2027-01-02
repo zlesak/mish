@@ -876,7 +876,7 @@ export interface PublicModel {
 }
 
 /**
- * Veřejná ukázka (CH-077). Jen to, co čtenář bez účtu vidí.
+ * Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.
  */
 export interface PublicSample {
   name: string;

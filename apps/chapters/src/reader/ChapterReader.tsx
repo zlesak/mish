@@ -61,7 +61,7 @@ const QuizAhead = lazy(() =>
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
 const ReachPanel = lazyRetry(() => import('./ReachPanel')); // AN-5, same audience
 const CollaboratorsPanel = lazyRetry(() => import('./CollaboratorsPanel')); // ADR 0010 R103, same audience
-const PublicSampleControl = lazyRetry(() => import('./PublicSampleControl')); // CH-077, teachers and the admin
+const PublicSampleControl = lazyRetry(() => import('./PublicSampleControl')); // CH-078, teachers and the admin
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
