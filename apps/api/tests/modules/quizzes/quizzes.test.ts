@@ -97,6 +97,7 @@ const fakeModels: ModelsPublicApi = {
 
 /** Chapters: existing ones with names; `ch-hidden` exists but nobody may read it (chapter-access false for every role). */
 const chapterNames = new Map<string, string>();
+/** QZ-091 is chapter-join.test.ts; here the caller may join every chapter that exists. */
 const fakeChapters = {
   iterateChaptersForIndex: async function* () {},
   getChapterForIndex: async () => null,
@@ -105,6 +106,7 @@ const fakeChapters = {
   readableQuickChapters: async () => [],
   getChapterNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (chapterNames.has(id) ? [[id, chapterNames.get(id)!] as const] : []))),
+  joinRight: async () => 'allowed',
 } as unknown as ChaptersPublicApi;
 
 const owners = { allow: true };

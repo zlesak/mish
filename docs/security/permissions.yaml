@@ -777,6 +777,9 @@ objects:
         cells:
           teacher: { effect: allow }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
+        note: >-
+          Spojit kvíz s kapitolou (createQuiz i updateQuiz) smí ukládající jen s kapitolou, kterou vlastní nebo na ní
+          má share/edit (správce, course.edit-others, s jakoukoli); pravidlo modulu, QZ-091.
       edit-own:
         operations: [updateQuiz]
         basis: [AUTH-006, AUTH-010]
