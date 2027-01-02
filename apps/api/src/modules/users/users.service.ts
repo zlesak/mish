@@ -10,6 +10,7 @@ import {
   type ListQuery,
   PEOPLE_WORDS_MAX,
   type PeopleQuery,
+  searchWords,
   type SeenUser,
   type StudentQuery,
 } from './user';
@@ -142,7 +143,7 @@ export class UsersService {
    * name or login, in any order (surname first is usual in Czech), sorted by name. A person the directory no longer knows (never signed in, or erased) is not found.
    */
   async people(query: PeopleQuery): Promise<{ total: number; page: number; elements: KnownUserDocument[] }> {
-    const words = [...new Set(nameKey(query.q).split(/\s+/u))].filter((word) => word !== '');
+    const words = searchWords(query.q);
     const where: Filter<KnownUserDocument> = {
       $and: words.slice(0, PEOPLE_WORDS_MAX).map((word) => {
         const q = literalRegex(word);

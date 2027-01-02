@@ -36,12 +36,31 @@ export function grantApplies(
   groupIds: readonly string[],
   now: Date,
 ): boolean {
-  const { target } = grant;
-  const applies =
+  return grantTargets(grant, principal, groupIds) && grantActive(grant, now);
+}
+
+/** Whom the grant is for, whenever it holds: the caller, a group of theirs, or every signed-in user. */
+export function grantTargets(
+  { target }: AccessGrantDocument,
+  principal: Principal,
+  groupIds: readonly string[],
+): boolean {
+  return (
     target.type === 'all-authenticated' ||
     (target.type === 'user' && target.userId !== undefined && target.userId === principal.sub) ||
-    (target.type === 'group' && target.groupId !== undefined && groupIds.includes(target.groupId));
-  return applies && grantActive(grant, now);
+    (target.type === 'group' && target.groupId !== undefined && groupIds.includes(target.groupId))
+  );
+}
+
+/** `grantTargets` as a condition on one element of `accessGrants`. */
+export function grantTargetFilter(principal: Principal, groupIds: readonly string[]) {
+  return {
+    $or: [
+      { 'target.type': 'all-authenticated' },
+      { 'target.type': 'user', 'target.userId': principal.sub },
+      { 'target.type': 'group', 'target.groupId': { $in: [...groupIds] } },
+    ],
+  };
 }
 
 export function hasAccessGrant(
@@ -63,13 +82,7 @@ export function accessGrantFilter(
     accessGrants: {
       $elemMatch: {
         $and: [
-          {
-            $or: [
-              { 'target.type': 'all-authenticated' },
-              { 'target.type': 'user', 'target.userId': principal.sub },
-              { 'target.type': 'group', 'target.groupId': { $in: [...groupIds] } },
-            ],
-          },
+          grantTargetFilter(principal, groupIds),
           { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
           { $or: [{ validTo: null }, { validTo: { $gte: now } }] },
         ],

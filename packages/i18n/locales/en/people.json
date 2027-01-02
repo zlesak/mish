@@ -74,5 +74,35 @@
         "search": "Searching “{text}”"
       }
     }
+  },
+  "access": {
+    "title": "What they can open",
+    "only": "Published chapters and quizzes and why they may be opened. No results, attempts, progress or reading, and no models.",
+    "byRole": "This person is a teacher or an administrator: they see more by their role than any grant says, so there is no list here.",
+    "loading": "Loading what they can open",
+    "failed": "Could not load what they can open",
+    "search": "Find a chapter or quiz by name",
+    "found": "{count, plural, one {# item found.} other {# items found.}}",
+    "notFound": "Nothing with this name is here: they cannot open it now. The owner of the chapter or an administrator can grant it on the page of the chapter, or through a course or a group; a quiz follows its chapter. A student cannot open an unpublished chapter or quiz.",
+    "searchCut": "The list is cut: only the items in it are searched.",
+    "chapters": "Chapters they can open",
+    "quizzes": "Quizzes they can open",
+    "open": "{count, plural, =0 {Nothing can be opened now.} one {# item can be opened now.} other {# items can be opened now.}}",
+    "status": {
+      "upcoming": "Starts later",
+      "ended": "Ended"
+    },
+    "course": "Course",
+    "unnamed": "unnamed",
+    "group": "Group",
+    "deletedGroup": "Deleted group",
+    "everyone": "Everyone signed in",
+    "person": "Granted to this person",
+    "noChapter": "Quiz without a chapter: everyone signed in can open it",
+    "day": {
+      "open": "until {date}",
+      "upcoming": "from {date}",
+      "ended": "ended {date}"
+    }
   }
 }

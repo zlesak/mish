@@ -85,6 +85,12 @@ const show = (url: string, client = new QueryClient()) =>
 const region = (key: string) => screen.getByRole('region', { name: i18n.t(`people:section.${key}`) });
 
 describe('search for a person', () => {
+  it('“a a” is no search: spaces and repeats do not make the minimum', async () => {
+    show('/people?q=a%20a');
+    expect(await screen.findByText(i18n.t('people:list.short'))).toBeTruthy();
+    expect(api.requests('/api/users/people')).toHaveLength(0);
+  });
+
   it('asks nothing below 3 characters and says so', async () => {
     show('/people?q=no');
     expect(await screen.findByText(i18n.t('people:list.short'))).toBeTruthy();
@@ -199,6 +205,25 @@ describe('a person’s page', () => {
     const first = await screen.findByRole('link', { name: 'Kapitola 20' });
     await waitFor(() => expect(document.activeElement).toBe(first));
     expect(more.isConnected).toBe(false);
+  });
+
+  it('while the rows up to the largest page load, it does not claim the first 80 are all it shows', async () => {
+    chapters = Array.from({ length: 101 }, (_, n) => chapter(`c${n}`, `Kapitola ${n}`));
+    chapterTotal = 101;
+    show('/people/alice-sub');
+    const section = await waitFor(() => region('chapters'));
+    const more = () =>
+      within(section).queryByRole('button', {
+        name: i18n.t('people:more', { section: i18n.t('people:section.chapters') }),
+      });
+    for (const shown of [20, 40, 60, 80]) {
+      await waitFor(() => expect(within(section).getAllByRole('listitem')).toHaveLength(shown));
+      fireEvent.click(more()!);
+    }
+    // Asked for 100, 80 still shown.
+    expect(within(section).queryByText(i18n.t('people:capped', { shown: 80, total: 101 }))).toBeNull();
+    expect(more()).toBeTruthy();
+    expect(await within(section).findByText(i18n.t('people:capped', { shown: 100, total: 101 }))).toBeTruthy();
   });
 
   it('asks for more rows when there are more', async () => {

@@ -22,6 +22,7 @@ export type TourStepId =
   | 'model3d'
   | 'quizStart'
   | 'myResults'
+  | 'adminTasks'
   | 'adminContent'
   | 'adminGroups';
 
@@ -109,11 +110,15 @@ export const student: TourPart = {
   ],
 };
 
-/** Only what an administrator has on top of the others: every chapter (and its owner), every course and group. */
+/**
+ * Only what an administrator has on top of the others: the block "Správa" of the overview, every chapter (and its
+ * owner), every course and group.
+ */
 export const admin: TourPart = {
   id: 'admin',
-  version: 1,
+  version: 2,
   steps: [
+    { id: 'adminTasks', route: paths.dashboard, target: 'admin-tasks' },
     { id: 'adminContent', route: remotes.chapters.basePath, target: 'chapters-list' },
     { id: 'adminGroups', route: groupsPath },
   ],
@@ -127,13 +132,14 @@ export interface ComposedTour {
 
 /**
  * One tour for the user's roles, without duplicates (a step id appears once, where it first appears). Every signed-in
- * user has `student` (the realm's default role, D1), so the student's part is for those who do not teach: a teacher's
- * tour is the teacher's. An administrator gets the admin part on top (D2: an admin is not a teacher by that role).
+ * user has `student` (the realm's default role, D1), so the student's part is for those who neither teach nor
+ * administer. An administrator gets the admin part, after the teacher's when they also teach (D2: an admin is not a
+ * teacher by that role).
  */
 export function composeTour(roles: readonly Role[]): ComposedTour {
   const parts: TourPart[] = [intro];
   if (roles.includes('teacher')) parts.push(teacher);
-  else if (roles.includes('student') || roles.includes('admin')) parts.push(student);
+  else if (roles.includes('student') && !roles.includes('admin')) parts.push(student);
   if (roles.includes('admin')) parts.push(admin);
   return combineParts(parts);
 }

@@ -1167,6 +1167,84 @@ export interface PersonSummary {
   roles: PersonSummaryRolesItem[];
 }
 
+export type AccessItemStatus = (typeof AccessItemStatus)[keyof typeof AccessItemStatus];
+
+export const AccessItemStatus = {
+  open: 'open',
+  upcoming: 'upcoming',
+  ended: 'ended',
+} as const;
+
+/**
+ * Komu je zpřístupnění určené; `no-chapter` = kvíz bez kapitoly (QZ-042).
+ */
+export type AccessSourceKind = (typeof AccessSourceKind)[keyof typeof AccessSourceKind];
+
+export const AccessSourceKind = {
+  everyone: 'everyone',
+  group: 'group',
+  person: 'person',
+  'no-chapter': 'no-chapter',
+} as const;
+
+export interface AccessSource {
+  /** Komu je zpřístupnění určené; `no-chapter` = kvíz bez kapitoly (QZ-042). */
+  kind: AccessSourceKind;
+  /** @nullable */
+  groupId: string | null;
+  /**
+   * `null` u `group` = skupina už neexistuje.
+   * @nullable
+   */
+  groupName: string | null;
+  /**
+   * Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.
+   * @nullable
+   */
+  courseId: string | null;
+  /** @nullable */
+  courseName: string | null;
+  /** @nullable */
+  validFrom: string | null;
+  /** @nullable */
+  validTo: string | null;
+}
+
+export interface AccessItem {
+  id: string;
+  name: string;
+  status: AccessItemStatus;
+  sources: AccessSource[];
+}
+
+export interface AccessList {
+  /**
+   * Kolik jich osoba právě může otevřít.
+   * @minimum 0
+   */
+  openTotal: number;
+  /**
+   * Kolik se jich teprve otevře nebo skončilo v posledních 90 dnech.
+   * @minimum 0
+   */
+  otherTotal: number;
+  /**
+   * Nejdřív otevřené podle názvu, pak ostatní podle názvu.
+   * @maxItems 2000
+   */
+  elements: AccessItem[];
+}
+
+/**
+ * Co osoba může otevřít (AUTH-029).
+ */
+export interface PersonAccess {
+  /** Učitel nebo správce; vidí víc díky roli a seznamy jsou prázdné. */
+  byRole: boolean;
+  chapters: AccessList;
+  quizzes: AccessList;
+}
+
 /**
  * Stránka nalezených lidí.
  */

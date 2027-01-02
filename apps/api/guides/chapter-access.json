@@ -190,6 +190,21 @@
       "data": {
         "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí jen stránku <i>Tento obsah nemůžete otevřít</i>; stejně tak obrázky a kvízy kapitoly. Skupinu, kterou ke kapitole dal přístup někdo jiný, panel jmenuje i s jejím vlastníkem (například <i>Skupina Anatomie 1. ročník (vlastní Dana Nováková)</i>); její členy ani kód nevidíte a skupinu otevřít nemůžete. Než takový přístup odeberete, okno řekne, čí skupina je: znovu ji přidat nemůžete. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů a může s ní spojit své kvízy (publikované se pak ukážou pod kapitolou), s právem <b>Upravovat</b> ji navíc upravuje. Odebráním spolupracovníka přestanou platit i jeho zpřístupnění kurzů pro tuto kapitolu: studenti, kteří ji četli jen díky nim, ji přestanou vidět. Otázka před odebráním řekne, kterých kurzů se to týká a kolik studentů o kapitolu přijde, i o přístup, který teprve začne; kdo ji jinak otevře po celou tu dobu, se nepočítá."
       }
+    },
+    {
+      "id": "h-why",
+      "type": "header",
+      "data": {
+        "text": "Student píše, že kapitolu nevidí (správce)",
+        "level": 2
+      }
+    },
+    {
+      "id": "p-why",
+      "type": "paragraph",
+      "data": {
+        "text": "Na <b>Přehledu</b> v bloku <b>Správa</b> zvolte u <b>Najít osobu</b> <b>Otevřít</b> a otevřete stránku studenta. Část <b>Co může otevřít</b> ukazuje publikované kapitoly a kvízy a proč je smí otevřít: všichni přihlášení, skupina, kurz nebo zpřístupnění přímo jemu, s datem, do kdy platí. Ukazuje i to, co se teprve otevře a co skončilo v posledních 90 dnech. Pole <b>Najít kapitolu nebo kvíz podle názvu</b> odpoví na jednu konkrétní kapitolu. Když v seznamu není, student ji teď neotevře: buď není publikovaná, nebo mu ji nikdo nezpřístupnil, a to může udělat vlastník kapitoly nebo správce. Odebrané zpřístupnění ani členství ve skupině po sobě stopu nenechá. Výsledky, pokusy ani čtení tu nejsou, modely také ne. Zobrazení cizí osoby se zapisuje do auditu."
+      }
     }
   ]
 }

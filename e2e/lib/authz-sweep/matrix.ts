@@ -48,7 +48,7 @@ export interface SweepFixture {
     readonly anyQuiz: string;
     /** A published model (listModelsByIds). */
     readonly anyModel: string;
-    /** The `sub` of a user the app has recorded (getPerson). */
+    /** The `sub` of a user the app has recorded (getPerson, getPersonAccess). */
     readonly anyPerson: string;
   };
   /** The result filters (listQuizResults, listQuizResultStudents, getQuizResultsOverview): the quiz each identity filters, groups, courses. */
@@ -370,6 +370,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   searchPeople: { kind: null, probe: 'read', query: () => ({ q: 'bart' }) },
   getUseSummary: { kind: null, probe: 'read' },
   getPerson: { kind: null, probe: 'read', fixturePathParams: (f) => ({ userId: f.params.anyPerson }) },
+  getPersonAccess: { kind: null, probe: 'read', fixturePathParams: (f) => ({ userId: f.params.anyPerson }) },
 };
 
 /** Contract operations without a row, and rows whose operation is not in the contracts. */

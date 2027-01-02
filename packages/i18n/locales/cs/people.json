@@ -74,5 +74,35 @@
         "search": "Hledá se „{text}“"
       }
     }
+  },
+  "access": {
+    "title": "Co může otevřít",
+    "only": "Publikované kapitoly a kvízy a proč je smí otevřít. Výsledky, pokusy, postup ani čtení tu nejsou, modely také ne.",
+    "byRole": "Tato osoba je učitel nebo správce: díky roli vidí víc, než říkají zpřístupnění, proto tu seznam není.",
+    "loading": "Načítám, co může otevřít",
+    "failed": "Nepodařilo se načíst, co může otevřít",
+    "search": "Najít kapitolu nebo kvíz podle názvu",
+    "found": "{count, plural, one {Nalezena # položka.} few {Nalezeny # položky.} many {Nalezeno # položky.} other {Nalezeno # položek.}}",
+    "notFound": "Nic s tímto názvem tu není: teď to otevřít nemůže. Zpřístupnit to může vlastník kapitoly nebo správce na stránce kapitoly, případně přes kurz nebo skupinu; kvíz se řídí svou kapitolou. Nepublikovanou kapitolu ani kvíz student neotevře.",
+    "searchCut": "Seznam je zkrácený, hledá se jen v zobrazených položkách.",
+    "chapters": "Kapitoly, které může otevřít",
+    "quizzes": "Kvízy, které může otevřít",
+    "open": "{count, plural, =0 {Teď nemůže otevřít nic.} one {Teď může otevřít # položku.} few {Teď může otevřít # položky.} many {Teď může otevřít # položky.} other {Teď může otevřít # položek.}}",
+    "status": {
+      "upcoming": "Teprve začne",
+      "ended": "Skončilo"
+    },
+    "course": "Kurz",
+    "unnamed": "bez názvu",
+    "group": "Skupina",
+    "deletedGroup": "Smazaná skupina",
+    "everyone": "Všichni přihlášení",
+    "person": "Zpřístupněno přímo této osobě",
+    "noChapter": "Kvíz bez kapitoly: otevře ho každý přihlášený",
+    "day": {
+      "open": "do {date}",
+      "upcoming": "od {date}",
+      "ended": "skončilo {date}"
+    }
   }
 }

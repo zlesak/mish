@@ -153,7 +153,7 @@
         "meta": {},
         "items": [
           {
-            "content": "<b>Správa</b> (nahoře): <b>Najít osobu</b> (hledání podle jména nebo loginu, údaje osoby a co vlastní), <b>Odchod učitele</b> (návod, co a komu předat), <b>Souhrn užívání</b> a <b>Skupiny</b>; pod nimi odkazy na všechny modely, kapitoly, kvízy a kurzy.",
+            "content": "<b>Správa</b> (nahoře): <b>Najít osobu</b> (hledání podle jména nebo loginu, údaje osoby, co může otevřít a co vlastní), <b>Odchod učitele</b> (návod, co a komu předat), <b>Souhrn užívání</b> a <b>Skupiny</b>; pod nimi odkazy na všechny modely, kapitoly, kvízy a kurzy.",
             "meta": {},
             "items": []
           },
@@ -269,7 +269,12 @@
             "items": []
           },
           {
-            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, skupina, kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky; správce navíc to, co smí jen on. Na telefonu a tabletu bez myši popisuje prohlídka ovládání dotykem.",
+            "content": "Správce, který neučí, dostane po úvodu jen svou část: blok <b>Správa</b>, všechny kapitoly a všechny skupiny. Kdo i učí, ji má po části pro učitele.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, skupina, kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky. Na telefonu a tabletu bez myši popisuje prohlídka ovládání dotykem.",
             "meta": {},
             "items": []
           },

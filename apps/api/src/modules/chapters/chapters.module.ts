@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
+import { ChapterAccessSources } from './access-sources';
 import { ChapterListing } from './chapter-listing';
 import { ChapterLoader } from './chapter.loader';
 import { PublicSampleController, PublicSampleMarkController } from './sample/sample.controller';
@@ -64,6 +65,7 @@ import { ChapterUseSource, ChapterUseSourceImpl } from './use-source';
     { provide: ChapterUseSource, useClass: ChapterUseSourceImpl },
     ChaptersService,
     ChapterListing,
+    ChapterAccessSources,
     PublicSampleService,
     ChapterLinkReach,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
@@ -112,6 +114,6 @@ import { ChapterUseSource, ChapterUseSourceImpl } from './use-source';
     // PV-8: model events → the stored issueCount of the chapters over the model (CH-039).
     ChapterIssuesConsumer,
   ],
-  exports: [ChaptersPublicApi, ChapterOutlineSource, ReadingSummarySource, ChapterUseSource],
+  exports: [ChaptersPublicApi, ChapterAccessSources, ChapterOutlineSource, ReadingSummarySource, ChapterUseSource],
 })
 export class ChaptersModule {}

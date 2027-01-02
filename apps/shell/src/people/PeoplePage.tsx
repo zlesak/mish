@@ -28,7 +28,8 @@ export function PeoplePage() {
   // No search the API would refuse: a long text is cut after its last whole word, and the page says so.
   const { text: wanted, shortened } = shortenQuery(q, MAX_USER_QUERY);
   const shortenedText = useSearchShortenedText();
-  const ready = [...wanted].length >= MIN;
+  // As the API counts it: different words without the spaces.
+  const ready = [...new Set(wanted.toLocaleLowerCase().split(/\s+/u))].join('').length >= MIN;
   const people = useSearchPeople(
     { q: wanted, page: page - 1, size: SIZE },
     { query: { enabled: ready, retry: false, placeholderData: keepPreviousData } },

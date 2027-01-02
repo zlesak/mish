@@ -37,3 +37,8 @@
 .text {
   margin: 0;
 }
+
+/* Why something can be opened: a long name of a group or a course breaks inside the row. */
+.source {
+  overflow-wrap: anywhere;
+}

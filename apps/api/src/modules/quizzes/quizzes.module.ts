@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ChaptersModule } from '../chapters';
 import { ModelsModule } from '../models';
 import { UsersModule, UsersPublicApi } from '../users';
+import { QuizAccessSources } from './access-sources';
 import { ChapterDeletedConsumer } from './chapter-deleted.consumer';
 import { IssuesListing } from './issues-listing';
 import { QuizIssueProjection } from './issue-projection';
@@ -26,6 +27,7 @@ import { QuizUseSource, QuizUseSourceImpl } from './use-source';
   providers: [
     { provide: QuizUseSource, useClass: QuizUseSourceImpl },
     QuizzesService,
+    QuizAccessSources,
     IssuesListing,
     QuizLoader,
     ChapterDeletedConsumer,
@@ -39,6 +41,6 @@ import { QuizUseSource, QuizUseSourceImpl } from './use-source';
       useFactory: (users: UsersPublicApi): QuizOwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
   ],
-  exports: [QuizzesPublicApi, QuizUseSource],
+  exports: [QuizzesPublicApi, QuizAccessSources, QuizUseSource],
 })
 export class QuizzesModule {}
