@@ -853,6 +853,41 @@ describe('CH-080: naming a version', () => {
     expect((await named(id, 1, 'x', dana)).status).toBe(200);
   });
 
+  it('control and invisible characters are left out as in display names; a name of nothing else → 400', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    const res = await named(id, 1, '\u202EPřed\u0000\n\tzkouškou\u2066\u200B');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.label).toBe('Před zkouškou');
+    for (const label of ['\u200B', '\u0000', '\u202E\u2066', ' \n\t ']) {
+      expect((await named(id, 1, label)).status, JSON.stringify(label)).toBe(400);
+    }
+    expect((await list(id)).body.elements[0].label).toBe('Před zkouškou');
+  });
+
+  it('T-B7-15: the right taken away between the guard and the naming → 403, nothing named, audited as denied', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right: 'edit' }] } });
+    const original = Collection.prototype.findOneAndUpdate;
+    const revoking = vi.spyOn(Collection.prototype, 'findOneAndUpdate').mockImplementationOnce(async function (
+      this: Collection,
+      ...args: unknown[]
+    ) {
+      await chapters().updateOne({ _id: id }, { $set: { collaborators: [] } });
+      return (original as (...a: unknown[]) => Promise<never>).apply(this, args);
+    });
+    const res = await named(id, 1, 'x', dana);
+    revoking.mockRestore();
+    expect(res.status, JSON.stringify(res.body)).toBe(403);
+    expect(res.body.code).toBe('NOT_PERMITTED');
+    expect((await versions().findOne({ chapterId: id, version: 1 }))!.label).toBeNull();
+    const audit = log
+      .lines()
+      .filter((l) => l['event.action'] === 'chapter.version-label' && l['mish.entity.id'] === id);
+    expect(audit.map((l) => l['event.outcome'])).toEqual(['denied']);
+  });
+
   /** A chapter at version 12 (history 1…11) with versions 1…9 and the current one named. */
   async function full(): Promise<string> {
     const id = await create();
@@ -874,6 +909,8 @@ describe('CH-080: naming a version', () => {
     expect((await named(id, 12, null)).status).toBe(200);
     expect((await named(id, 10, 'x')).status).toBe(200);
     expect((await named(id, 12, 'x')).status).toBe(422);
+    // a version the chapter does not have is not found, limit reached or not
+    expect((await named(id, 99, 'x')).status).toBe(404);
   });
 
   it('namings at the same time do not pass the limit', async () => {

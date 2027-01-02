@@ -2,32 +2,44 @@
 // counted by how often each word occurs on the two sides, which misses a change of order.
 import { blockTexts } from '@mish/content';
 import { MAX_CELLS } from './align.js';
-import { blockDetail } from './detail.js';
+import { blockDetail, items, rows } from './detail.js';
 import type { BlockEntry, ChapterDiff, DiffSummary } from './types.js';
-import { canonical, dataOf, list } from './value.js';
+import { canonical, dataOf, str } from './value.js';
 
 /** In table cells: a few tenths of a second; a chapter of ordinary text stays well below it. */
 const BUDGET = 200_000_000;
 const ROUGH_TOKEN = /[\p{L}\p{N}_\p{M}]+|[^\s\p{L}\p{N}_\p{M}]/gu;
 const ROUGH_WORD = /(?:[\p{L}\p{N}_]\p{M}*)+/gu;
 
-const size = (block: unknown): number => (block === undefined ? 0 : (canonical(block).match(ROUGH_TOKEN)?.length ?? 0));
+const tokenCount = (text: string): number => text.match(ROUGH_TOKEN)?.length ?? 0;
+const size = (block: unknown): number => (block === undefined ? 0 : tokenCount(canonical(block)));
 
-/** The cells of a table and the items of a list are compared one with one, not the block as a whole. */
-function parts(block: unknown): number {
-  const { content, items } = dataOf(block);
-  const cells = list(content).reduce<number>((n, row) => n + list(row).length, 0);
-  const entries = items === undefined ? 0 : canonical(items).split('"content":').length - 1;
-  return Math.max(1, cells, entries);
+/**
+ * The sizes of the texts that are compared one with one, the longest first: the cells and caption of a table, the items
+ * of a list, otherwise the block as a whole.
+ */
+function parts(block: unknown, whole: number): number[] {
+  const data = dataOf(block);
+  const cells = rows(data).flat();
+  const texts = cells.length > 0 ? [...cells, str(data['caption'])] : items(data['items']).map((item) => item.content);
+  return texts.length > 0 ? texts.map(tokenCount).sort((a, b) => b - a) : [whole];
 }
 
-/** What comparing the words of a block costs, about. Beyond MAX_CELLS the search for a few edits costs more. */
+/**
+ * What comparing the words of a block costs, about: the longest texts of one side taken with the longest of the other,
+ * the most any pairing can cost. Beyond MAX_CELLS the search for a few edits costs more.
+ */
 function cost({ older, newer }: BlockEntry): number {
   const a = size(older);
   const b = size(newer);
-  const count = Math.max(parts(older), parts(newer));
-  const cells = (a / count) * (b / count);
-  return count * (cells > MAX_CELLS ? 4 * MAX_CELLS : cells) + 20 * (a + b);
+  const over = parts(newer, b);
+  return parts(older, a).reduce(
+    (sum, length, i) => {
+      const cells = length * (over[i] ?? 0);
+      return sum + (cells > MAX_CELLS ? 4 * MAX_CELLS : cells);
+    },
+    20 * (a + b),
+  );
 }
 
 function bag(block: unknown): Map<string, number> {

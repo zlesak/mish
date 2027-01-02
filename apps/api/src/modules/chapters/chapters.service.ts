@@ -356,18 +356,21 @@ export class ChaptersService {
       if (refused !== null) throw new TransactionAbort(refused);
       const db = this.mongo.db();
       const now = currentFacts(chapter);
+      let named: VersionFacts | null;
+      if (versionNumber === chapter.version) {
+        await this.collection.updateOne({ _id: chapter._id }, { $set: { savedLabel: label } }, { session });
+        named = { ...now, label };
+      } else {
+        named = await labelVersion(db, session, chapter._id, versionNumber, label);
+      }
+      // Not found before the limit; either way the abort takes the write back.
+      if (named === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
       if (label !== null) {
         const here = now.version !== versionNumber && now.label !== null ? 1 : 0;
         const others = here + (await countNamedVersions(db, chapter._id, versionNumber, session));
         if (others >= MAX_NAMED_VERSIONS) throw new TransactionAbort(LABEL_LIMIT);
       }
-      if (versionNumber === chapter.version) {
-        await this.collection.updateOne({ _id: chapter._id }, { $set: { savedLabel: label } }, { session });
-        return { ...now, label };
-      }
-      const version = await labelVersion(db, session, chapter._id, versionNumber, label);
-      if (version === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-      return version;
+      return named;
     });
     const entity = { type: 'chapter', id: current._id, name: current.name };
     if (result.ok) this.audit.record({ action: 'chapter.version-label', outcome: 'success', entity });

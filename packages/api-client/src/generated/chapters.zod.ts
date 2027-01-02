@@ -3825,7 +3825,7 @@ export const ListChapterVersionsResponse = zod
 
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
  * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
  * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
@@ -4003,7 +4003,7 @@ export const GetChapterVersionResponse = zod
 
 /**
  * Dá jméno verzi z historie nebo současnému stavu (`versionNumber` = `version` kapitoly), `label: null` ho zruší.
- * Jméno se ořízne o okrajové mezery a má 1–80 znaků. Kapitola má nejvýš 10 pojmenovaných verzí včetně současné,
+ * Z jména se odstraní řídicí a neviditelné znaky, mezery se sjednotí a musí zbýt 1–80 znaků. Kapitola má nejvýš 10 pojmenovaných verzí včetně současné,
  * další je `422` s `errors[].code` `VERSION_LABEL_LIMIT_REACHED` (`params.maxNamedVersions`). Pojmenovaná verze se
  * sama neodstraní a nepočítá se do 20; po zrušení jména pro ni zase platí obě meze (180 dní od nahrazení hned,
  * 20 verzí při dalším uložení). Není to uložení: `version` ani `updated` kapitoly se nemění. Smí, kdo smí historii
@@ -4029,7 +4029,11 @@ export const SetChapterVersionLabelParams = zod.object({
 });
 
 export const SetChapterVersionLabelBody = zod.object({
-  label: zod.string().min(1).nullable().describe('1–80 znaků po oříznutí okrajových mezer; `null` jméno zruší.'),
+  label: zod
+    .string()
+    .min(1)
+    .nullable()
+    .describe('Řídicí a neviditelné znaky se odstraní a mezery sjednotí, potom 1–80 znaků; `null` jméno zruší.'),
 });
 
 export const setChapterVersionLabelResponseLabelMax = 80;
@@ -4090,8 +4094,8 @@ export const SetChapterVersionLabelResponse = zod
  * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber`
  * přes stejnou validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly,
  * CH-*); stav, popis, výchozí model a zpřístupnění se nemění; model podkapitoly zůstane u každého nadpisu,
- * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a historie je nevrátí (verze drží jen název
- * a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
+ * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a obnova je z historie nevrací (vrací jen
+ * název a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
  * kapitoly, kterou uživatel viděl (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě
  * `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí název a obsah zůstanou
  * v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:

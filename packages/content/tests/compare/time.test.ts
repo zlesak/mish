@@ -54,4 +54,23 @@ describe('time of the largest chapter', () => {
     const [, ms] = timed('200 rows all different', () => blockDetail(diff.blocks[0]!));
     expect(ms).toBeLessThan(ciMs(2000));
   });
+
+  // A save asks for a smaller budget (the API holds still while it counts): the estimate goes by the texts compared one
+  // with one, so one long cell among many empty ones is not taken for two hundred short ones.
+  it('500 tables with one long cell of punctuation among empty ones', () => {
+    let seed = 1;
+    const mark = () => '.,;:!?-()'[(seed = (seed * 48271) % 2147483647) % 9]!;
+    const tables = () =>
+      doc(
+        ...Array.from({ length: 500 }, (_, i) => {
+          const long = Array.from({ length: 2000 }, mark).join('');
+          const row = (r: number) => Array.from({ length: 10 }, (_, c) => (r === 0 && c === 0 ? long : ''));
+          return table(`t${i}`, { content: Array.from({ length: 20 }, (_, r) => row(r)) });
+        }),
+      );
+    const diff = compareChapters({ content: tables() }, { content: tables() });
+    const [summary, ms] = timed('500 tables, one long cell each: words', () => summarize(diff, 20_000_000));
+    expect(summary.wordsApproximate).toBe(true);
+    expect(ms).toBeLessThan(ciMs(1500));
+  });
 });

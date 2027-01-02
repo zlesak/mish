@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ChapterContent, MainArea } from '@mish/content';
 import type { DiffSummary } from '@mish/content/compare';
 import type { ChapterDocument, SubchapterModel } from '../chapter';
+import { cleanName } from '../../users';
 
 /**
  * The version history of a chapter (PV-13, #54, ADR 0009 R92, CH-042…045). One document per earlier state of a
@@ -107,9 +108,13 @@ export const versionListQuerySchema = z.object({
   size: z.coerce.number().int().min(1).max(100).default(10),
 });
 
-/** setChapterVersionLabel: the name is trimmed; null takes it away. */
+/** setChapterVersionLabel: the name is cleaned as display names are, then 1–80 characters; null takes it away. */
 export const versionLabelSchema = z.object({
-  label: z.string().trim().min(1).max(MAX_VERSION_LABEL_LENGTH).nullable(),
+  label: z
+    .string()
+    .transform((value) => cleanName(value) ?? '')
+    .pipe(z.string().min(1).max(MAX_VERSION_LABEL_LENGTH))
+    .nullable(),
 });
 export type VersionLabelInput = z.output<typeof versionLabelSchema>;
 

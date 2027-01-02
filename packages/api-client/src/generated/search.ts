@@ -1120,7 +1120,7 @@ export interface ChapterVersionSummary {
 
 export interface ChapterVersionLabelInput {
   /**
-   * 1–80 znaků po oříznutí okrajových mezer; `null` jméno zruší.
+   * Řídicí a neviditelné znaky se odstraní a mezery sjednotí, potom 1–80 znaků; `null` jméno zruší.
    * @minLength 1
    * @nullable
    */
