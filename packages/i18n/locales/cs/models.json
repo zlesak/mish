@@ -37,7 +37,7 @@
     "state": {
       "label": "Stav"
     },
-    "author": "Kdo nahrál",
+    "owner": "Vlastník",
     "usage": {
       "label": "Použití",
       "any": "Všechny modely",
@@ -56,7 +56,8 @@
       "search": "Hledá se „{text}“",
       "draft": "Jen koncepty",
       "published": "Jen publikované",
-      "author": "Nahrál(a): {name}",
+      "owner": "Vlastník: {name}",
+      "ownerUnnamed": "Vlastník: jméno není k dispozici",
       "used": "Používané",
       "unused": "Nepoužívané",
       "from": "Upraveno od {date}",
@@ -72,7 +73,8 @@
     "error": "Modely se nepodařilo načíst",
     "meta": {
       "textures": "Textury:",
-      "author": "Nahrál(a):",
+      "owner": "Vlastník:",
+      "unknownOwner": "neznámý uživatel",
       "updated": "Upraveno:"
     },
     "empty": {
@@ -102,7 +104,8 @@
     "error": "Model se nepodařilo načíst",
     "breadcrumb": "Drobečková navigace",
     "summary": "{textures, plural, one {# textura} few {# textury} other {# textur}} · {areas, plural, one {# pojmenovaná oblast} few {# pojmenované oblasti} other {# pojmenovaných oblastí}}",
-    "author": "nahrál(a) {name}",
+    "owner": "vlastník: {name}",
+    "creator": "založil(a) {name}",
     "updated": "upraveno {date}",
     "processing": "Model se zpracovává",
     "processingText": "Zpracováváme soubory modelu (oblasti a textury). Publikovat půjde, až zpracování skončí.",
@@ -222,7 +225,8 @@
     "title": "Upravit model",
     "titleOf": "Upravit model {name}",
     "notOwner": {
-      "title": "Model nahrál(a) {author}",
+      "title": "Vlastníkem modelu je {owner}",
+      "unnamed": "Tento model patří jinému uživateli",
       "text": "Upravit ho může jen jeho vlastník nebo správce."
     },
     "backToDetail": "Zpět na detail modelu"

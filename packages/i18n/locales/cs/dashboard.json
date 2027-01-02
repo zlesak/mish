@@ -48,6 +48,8 @@
     "chapter": "Kapitola: {name}",
     "quiz": "Kvíz: {name}",
     "updated": "Změněno {when}",
+    "owner": "Vlastník: {name}",
+    "unknownOwner": "neznámý uživatel",
     "readChapter": "Číst",
     "openQuiz": "Otevřít"
   },

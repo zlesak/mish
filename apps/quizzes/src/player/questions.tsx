@@ -21,6 +21,7 @@ import type {
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import { SceneWait, useNoModel, useSceneBox } from './sceneStage';
+import { TrialContext } from './source';
 import { FullscreenTimeWarning, TimeWarningContext } from './timeWarning';
 import { loadTextureScene } from './sceneCode';
 import { useViewerFailed } from './viewerFailed';
@@ -279,7 +280,8 @@ export function TextureInput({
   const { t } = useTranslation('quiz-player');
   const nameId = useId();
   // The attempt page `/:quizId/attempt`: the quiz of a click on the model in T2 (AN-7).
-  const { quizId } = useParams();
+  const params = useParams();
+  const quizId = use(TrialContext) ? undefined : params.quizId;
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
   // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.

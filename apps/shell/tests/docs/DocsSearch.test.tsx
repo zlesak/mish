@@ -248,7 +248,7 @@ describe('search in the text of the guides', () => {
     expect(screen.getByText('Oddíl jedna')).toBeTruthy();
     expect(link.getAttribute('href')).toBe('/help/open#content-h');
     fireEvent.click(link);
-    const heading = await screen.findByRole('heading', { level: 3, name: 'Oddíl jedna' });
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Oddíl jedna' });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     expect(screen.getByTestId('where').textContent).toBe('/help/open#content-h');
   });

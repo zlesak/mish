@@ -111,6 +111,14 @@
   max-inline-size: none;
 }
 
+/* The sections of a guide are `h2` (no level skipped under the title, #882) in the size of a smaller heading. */
+.guide.guide > h2 {
+  font-family: var(--mish-text-h3-family);
+  font-size: min(var(--mish-text-h3-size), 11vw);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
 .guide > :is(p, ol, ul, h2, h3) {
   /* About 70 characters of the reading font. */
   max-inline-size: calc(var(--mish-text-reading-size) * 37);

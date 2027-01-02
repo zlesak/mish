@@ -101,6 +101,22 @@ const saying = async (key: string) =>
 const requests = (p: string, method = 'GET') => calls.filter((c) => c.path === p && c.method === method);
 
 describe('Data o mém učení in the profile (AN-8)', () => {
+  it('CH-076: the profile says where a model is counted and that the one in a chapter is not', async () => {
+    await renderProfile();
+    const panel = await section();
+    const table = await within(panel).findByRole('table', { name: t('records.caption') });
+    const kinds = within(table)
+      .getAllByRole('rowheader')
+      .map((cell) => cell.textContent);
+    expect(kinds[5]).toBe(
+      'Prohlížení modelu na jeho stránce (doba, počet otočení, přiblížení a přepnutí textury); model v kapitole se nepočítá',
+    );
+    expect(kinds[6]).toBe('Kliknutí na texturu modelu (na stránce modelu a v kvízu; v kapitole se nepočítá)');
+    expect(within(panel).getByText(t('collection', { state: 'all' })).textContent).toContain(
+      'prohlížení modelů na jejich stránkách',
+    );
+  });
+
   it('AN-051: a student sees why, a link to Informace, the collection state and a table of record kinds with counts', async () => {
     await renderProfile();
     const panel = await section();

@@ -10,7 +10,7 @@ import {
 } from '@mish/service-kit';
 import { attemptFacts } from './access';
 import { ATTEMPTS_COLLECTION, idSchema, type AttemptDocument } from './attempt';
-import { QuizzesForAssessment } from './ports';
+import { QuizzesForAssessment, type QuizForAttempt } from './ports';
 import { ResultsService } from './results.service';
 
 // checkOrder step "load" (AUTH-021) for the assessment routes. Each loader reads only an id (path, query or the one
@@ -38,18 +38,38 @@ export class QuizTakeLoader implements ResourceLoader {
     const body = request.body as { quizId?: unknown } | undefined;
     const quizId = idOf(body?.quizId, { pointer: '/quizId' });
     const quiz = await this.quizzes.getQuizForAttempt(quizId, principal);
-    if (quiz === null) return undefined;
-    return {
-      entity: quiz,
-      ownerId: quiz.ownerId,
-      conditions: {
-        published: quiz.state === 'published',
-        draft: quiz.state === 'draft',
-        'chapter-access': quiz.chapterAccess,
-      },
-      audit: { type: 'quiz', id: quiz.quizId, name: quiz.name },
-    };
+    return quiz === null ? undefined : takeFacts(quiz);
   }
+}
+
+/**
+ * startQuizTrial and scoreQuizTrial: the quiz as the trial reads it and the facts of `quiz.try-own` / `quiz.try-others`.
+ * The guard refuses a student before this (she has no cell of either action).
+ */
+@Injectable()
+export class QuizTrialLoader implements ResourceLoader {
+  constructor(private readonly quizzes: QuizzesForAssessment) {}
+
+  async load(request: Request, principal: Principal): Promise<ResourceFacts | undefined> {
+    const body = request.body as { quizId?: unknown } | undefined;
+    const quizId = idOf(body?.quizId, { pointer: '/quizId' });
+    const quiz = await this.quizzes.getQuizForAttempt(quizId, principal, { anyModel: true });
+    return quiz === null ? undefined : takeFacts(quiz);
+  }
+}
+
+/** The matrix facts of a quiz as the port gives it. */
+function takeFacts(quiz: QuizForAttempt): ResourceFacts {
+  return {
+    entity: quiz,
+    ownerId: quiz.ownerId,
+    conditions: {
+      published: quiz.state === 'published',
+      draft: quiz.state === 'draft',
+      'chapter-access': quiz.chapterAccess,
+    },
+    audit: { type: 'quiz', id: quiz.quizId, name: quiz.name },
+  };
 }
 
 /** /attempts/{attemptId}/**: the attempt; a foreign one is 404 for every role (attempt.access-others, S6). */

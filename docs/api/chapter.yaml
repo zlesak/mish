@@ -117,6 +117,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
     post:
       tags: [chapters]
       operationId: createChapter
@@ -1263,6 +1265,12 @@ components:
         - $ref: './common.yaml#/components/schemas/EntityBase'
         - type: object
           properties:
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+                uživateli.
             ownerId:
               type: [string, 'null']
               readOnly: true

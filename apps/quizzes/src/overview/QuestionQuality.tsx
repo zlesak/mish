@@ -1,15 +1,14 @@
 import { Fragment, useId, useState } from 'react';
-import { useGetQuiz, type Question } from '@mish/api-client/quizzes';
 import type { QuizResultsOverview, QuizResultsOverviewQuestionsItem } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { ScrollRegion } from '@mish/ui/scroll-region';
-import { DETAIL_MIN_STUDENTS, DISCRIMINATION_MIN_STUDENTS, discriminationLevel } from './quality';
+import { EarlierMark } from './EarlierMark';
+import { DETAIL_MIN_STUDENTS, DISCRIMINATION_MIN_STUDENTS, discriminationLevel, numbered } from './quality';
 import styles from './Overview.module.css';
 
-/** The text of a chosen option of a choice question, from the quiz the teacher owns; undefined when not known. */
-function optionText(question: Question | undefined, itemId: string): string | undefined {
-  if (question?.type !== 'SINGLE_CHOICE' && question?.type !== 'MULTIPLE_CHOICE') return undefined;
-  return question.options.find((o) => o.itemId === itemId)?.text;
+/** The text of a chosen option, as the students of this wording read it (ASM-080); undefined when not known. */
+function optionText(question: QuizResultsOverviewQuestionsItem, itemId: string): string | undefined {
+  return question.options?.find((o) => o.itemId === itemId)?.text;
 }
 
 /**
@@ -19,13 +18,11 @@ function optionText(question: Question | undefined, itemId: string): string | un
  * and withheld there below 5 (details) and 10 (discrimination) students; this only says why a figure is missing. Tables
  * first, colour only beside its text, the bars `aria-hidden`. A trend of the group, never an assessment of a student.
  */
-export default function QuestionQuality({ overview, quizId }: { overview: QuizResultsOverview; quizId: string }) {
+export default function QuestionQuality({ overview }: { overview: QuizResultsOverview }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const captionId = useId();
-  // The options' texts only when a detail is open: the overview carries option ids, not their words.
-  const quiz = useGetQuiz(quizId, { query: { enabled: open.size > 0, retry: false } });
   const toggle = (id: string) =>
     setOpen((current) => {
       const next = new Set(current);
@@ -73,14 +70,28 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {overview.questions.map((question, index) => {
-              const isOpen = open.has(question.questionId);
+            {numbered(overview.questions).map(({ question, key, earlier, version }, index) => {
+              const { number } = question;
+              // Nothing to open where nobody met the wording in a first attempt, or the type has no detail.
+              const detailed =
+                question.firstCorrectShare !== undefined &&
+                question.type !== 'MATCHING' &&
+                question.type !== 'ORDERING';
+              const isOpen = detailed && open.has(key);
               const panelId = `quality-detail-${index}`;
+              const analysed = question.analysedStudents ?? students;
+              // One name of an earlier wording for the row, its button and the captions of its details.
+              const wording = !earlier
+                ? undefined
+                : version
+                  ? t('overview.questions.earlierNumbered', { version })
+                  : t('overview.questions.earlier');
               return (
-                <Fragment key={question.questionId}>
+                <Fragment key={key}>
                   <tr role="row">
                     <th role="rowheader" scope="row">
-                      <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
+                      <span className={styles.questionNumber}>{number}.</span> {question.questionText}
+                      {wording ? <EarlierMark name={wording} changed={question.changed} /> : null}
                     </th>
                     <td role="cell" className={styles.number}>
                       <span className={styles.cellLabel} aria-hidden="true">
@@ -94,7 +105,7 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                       </span>
                       {question.discrimination == null ? (
                         <span>
-                          {students < DISCRIMINATION_MIN_STUDENTS
+                          {analysed < DISCRIMINATION_MIN_STUDENTS
                             ? t('overview.quality.needsStudents', { count: DISCRIMINATION_MIN_STUDENTS })
                             : t('overview.quality.notEnough')}
                         </span>
@@ -121,33 +132,32 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                       {share(question.timedOutShare)}
                     </td>
                     <td role="cell">
-                      <button
-                        type="button"
-                        className={styles.toggle}
-                        aria-expanded={isOpen}
-                        aria-controls={isOpen ? panelId : undefined}
-                        aria-label={
-                          isOpen
-                            ? t('overview.quality.collapse', { number: index + 1 })
-                            : t('overview.quality.expand', { number: index + 1 })
-                        }
-                        onClick={() => toggle(question.questionId)}
-                      >
-                        {t('overview.quality.details')}
-                      </button>
+                      {detailed ? (
+                        <button
+                          type="button"
+                          className={styles.toggle}
+                          aria-expanded={isOpen}
+                          aria-controls={isOpen ? panelId : undefined}
+                          aria-label={
+                            wording
+                              ? isOpen
+                                ? t('overview.quality.collapseEarlier', { number, wording })
+                                : t('overview.quality.expandEarlier', { number, wording })
+                              : isOpen
+                                ? t('overview.quality.collapse', { number })
+                                : t('overview.quality.expand', { number })
+                          }
+                          onClick={() => toggle(key)}
+                        >
+                          {t('overview.quality.details')}
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                   {isOpen ? (
                     <tr role="row" id={panelId}>
                       <td role="cell" colSpan={6} className={styles.detail}>
-                        <QuestionDetail
-                          question={question}
-                          number={index + 1}
-                          students={students}
-                          quizQuestion={quiz.data?.questions.find(
-                            (q) => 'questionId' in q && q.questionId === question.questionId,
-                          )}
-                        />
+                        <QuestionDetail question={question} number={number} students={analysed} wording={wording} />
                       </td>
                     </tr>
                   ) : null}
@@ -178,12 +188,12 @@ function QuestionDetail({
   question,
   number,
   students,
-  quizQuestion,
+  wording,
 }: {
   question: QuizResultsOverviewQuestionsItem;
   number: number;
   students: number;
-  quizQuestion: Question | undefined;
+  wording: string | undefined;
 }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
@@ -202,7 +212,11 @@ function QuestionDetail({
             <p className={styles.note}>{t('overview.quality.wrong.none')}</p>
           ) : (
             <table className={styles.table}>
-              <caption className={styles.caption}>{t('overview.quality.wrong.caption', { number })}</caption>
+              <caption className={styles.caption}>
+                {wording
+                  ? t('overview.quality.wrong.captionEarlier', { number, wording })
+                  : t('overview.quality.wrong.caption', { number })}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{t('overview.quality.wrong.answer')}</th>
@@ -217,8 +231,8 @@ function QuestionDetail({
                     <th scope="row">
                       {w.kind === 'text'
                         ? t('overview.quality.wrong.text', { text: w.text ?? '' })
-                        : optionText(quizQuestion, w.itemId ?? '') !== undefined
-                          ? t('overview.quality.wrong.item', { text: optionText(quizQuestion, w.itemId ?? '') })
+                        : optionText(question, w.itemId ?? '') !== undefined
+                          ? t('overview.quality.wrong.item', { text: optionText(question, w.itemId ?? '') })
                           : t('overview.quality.wrong.itemUnknown', { id: (w.itemId ?? '').slice(-6) })}
                     </th>
                     <td className={styles.number}>{format.number(w.count)}</td>
@@ -238,7 +252,11 @@ function QuestionDetail({
             <p className={styles.note}>{t('overview.quality.confusion.none')}</p>
           ) : (
             <table className={styles.table}>
-              <caption className={styles.caption}>{t('overview.quality.confusion.caption', { number })}</caption>
+              <caption className={styles.caption}>
+                {wording
+                  ? t('overview.quality.confusion.captionEarlier', { number, wording })
+                  : t('overview.quality.confusion.caption', { number })}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{t('overview.quality.confusion.area')}</th>

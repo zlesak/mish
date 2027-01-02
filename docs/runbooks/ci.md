@@ -17,7 +17,8 @@ repozitáře omezený počet):
 
 Pravidla cest jsou na jednom místě: `tools/ci/full-ci-plan.mjs`; `tools/ci/expected-checks.mjs` z nich (a z
 `paths:` a názvů jobů ve workflow) odvodí kontroly, které musí PR hlásit zelené. Testy v `tools/ci/tests/` hlídají, že
-filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a že image staví jen `e2e.yml`.
+filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a že mezi kontrolami PR staví image jen `e2e.yml`
+(po vydání je z tagovaného commitu staví znovu `release.yml` kvůli SBOM, nikam je nenahrává).
 
 ## Co běží kdy
 

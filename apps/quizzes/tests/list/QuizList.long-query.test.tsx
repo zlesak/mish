@@ -30,6 +30,7 @@ const quiz = {
   hasTextureQuestion: false,
   creatorId: 'alice-sub',
   creatorName: 'Alice Nováková',
+  ownerName: 'Alice Nováková',
 };
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');

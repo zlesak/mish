@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import {
   CurrentPrincipal,
@@ -33,6 +46,7 @@ import { courseFacts, coursePermissionCheck } from './access';
 import { CourseLoader, type LoadedCourse } from './course.loader';
 import { CoursesService, type OwnersShown } from './courses.service';
 import { accessGrantInputSchema, type AccessGrantInput } from '../../shared/grant-input';
+import { OwnerNamesInterceptor } from '../users';
 
 const loaded = (resource: ResourceFacts) => resource.entity as LoadedCourse;
 
@@ -40,6 +54,7 @@ const loaded = (resource: ResourceFacts) => resource.entity as LoadedCourse;
  * docs/api/course.yaml, courses (ADR 0009 R85, R86; PV-3). Enrollments stay `x-mish-status: planned` (R85, no route).
  * Every route is a matrix operation; the loader feeds published, course-visible and course-owner.
  */
+@UseInterceptors(OwnerNamesInterceptor)
 @Controller('courses')
 export class CoursesController {
   constructor(

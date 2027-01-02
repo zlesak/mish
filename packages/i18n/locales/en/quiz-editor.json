@@ -406,5 +406,9 @@
   "steps": {
     "previousOf": "Previous: {name}",
     "nextOf": "Next: {name}"
+  },
+  "handedIn": {
+    "title": "{count, plural, one {Students have handed in # attempt} other {Students have handed in # attempts}}",
+    "text": "If you change the wording, options or correct answer of a question, the results overview shows the earlier and the new wording separately. Handed-in attempts stay as they are and are not graded again."
   }
 }

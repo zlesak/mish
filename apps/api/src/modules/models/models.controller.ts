@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Post,
+  Put,
+  Query,
+  Req,
+  Res,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
@@ -38,6 +51,7 @@ import { ModelLoader } from './model.loader';
 import { ModelsService } from './models.service';
 import { PicturesService } from './pictures/pictures.service';
 import { UploadsService } from './uploads.service';
+import { OwnerNamesInterceptor } from '../users';
 
 const invalid = (issues: readonly z.core.$ZodIssue[]) =>
   new ProblemException({
@@ -49,6 +63,7 @@ export const idsSchema = z.array(idSchema).min(1).max(20);
 export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1) });
 
 /** docs/api/model.yaml. Static paths (`uploads`, `pictures`, `batch`) are declared before `:modelId` (Nest matches in order). */
+@UseInterceptors(OwnerNamesInterceptor)
 @Controller('models')
 export class ModelsController {
   constructor(

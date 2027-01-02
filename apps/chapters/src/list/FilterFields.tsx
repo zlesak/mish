@@ -10,7 +10,7 @@ import type { ChapterFilters } from './filters';
 export interface FilterFieldsProps {
   values: ChapterFilters;
   teacher: boolean;
-  authors: readonly FilterOption[];
+  owners: readonly FilterOption[];
   /** The name of a model chosen in a shared link, when the listing already knows it. */
   modelName: (id: string) => string | undefined;
   onChange: (patch: Partial<ChapterFilters>) => void;
@@ -33,11 +33,11 @@ function DayField(props: {
 
 /**
  * Fields of the "Filtry" panel (board Filtry, #91, #253): every tick applies at once, several values per criterion.
- * Teachers: Stav, Autor, Obsahuje model, Upraveno od–do; a student only Autor and Obsahuje model (compact). Its own
+ * Teachers: Stav, Vlastník, Obsahuje model, Upraveno od–do; a student only Vlastník and Obsahuje model (compact). Its own
  * chunk (React.lazy in ChapterList): `date-field` and the model query load on the first open of the panel, never with
  * the listing (nfr.md listing budget, M2-3).
  */
-export default function FilterFields({ values, teacher, authors, modelName, onChange }: FilterFieldsProps) {
+export default function FilterFields({ values, teacher, owners, modelName, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('chapters');
   const partialNote = usePartialNote();
   // #283: the model options are searched on the server as the user types (one request per pause), not loaded whole.
@@ -46,7 +46,7 @@ export default function FilterFields({ values, teacher, authors, modelName, onCh
   const modelTyped = shortenQuery(modelText, MAX_SEARCH_TEXT).text;
   const modelSearch = useDebouncedValue(modelTyped, 250);
   const models = useListModels({ ...MODEL_OPTIONS, ...(modelSearch ? { searchText: modelSearch } : {}) });
-  const authorTexts = useFilterComboTexts(t('list.filters.author'));
+  const ownerTexts = useFilterComboTexts(t('list.filters.owner'));
   const stateTexts = useFilterComboTexts(t('list.filters.state.label'));
   const modelTexts = useFilterComboTexts(t('list.filters.model'));
   const modelOptions = (models.data?.elements ?? []).flatMap((m) =>
@@ -70,10 +70,10 @@ export default function FilterFields({ values, teacher, authors, modelName, onCh
         />
       ) : null}
       <FilterComboBox
-        {...authorTexts}
-        values={values.author}
-        onChange={(author) => onChange({ author })}
-        options={authors}
+        {...ownerTexts}
+        values={values.owner}
+        onChange={(owner) => onChange({ owner })}
+        options={owners}
       />
       <FilterComboBox
         {...modelTexts}

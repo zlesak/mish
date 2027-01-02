@@ -37,7 +37,7 @@
     "state": {
       "label": "⟦Šťááv⟧"
     },
-    "author": "⟦Kďóó ňáhřáál⟧",
+    "owner": "⟦Vláášťňík⟧",
     "usage": {
       "label": "⟦Póóůžííťí⟧",
       "any": "⟦Všěěčhňý móóďělýý⟧",
@@ -56,7 +56,8 @@
       "search": "⟦Hlěěďá šěě „{text}“⟧",
       "draft": "⟦Jěěň kóňčěěpťý⟧",
       "published": "⟦Jěěň půblííkóvááňé⟧",
-      "author": "⟦Ňááhřál(áá): {name}⟧",
+      "owner": "⟦Vláášťňík: {name}⟧",
+      "ownerUnnamed": "⟦Vláášťňík: jmééňó ňěěňí k ďííšpóžííčí⟧",
       "used": "⟦Póóůžííváňéé⟧",
       "unused": "⟦Ňěěpóůůžívááňé⟧",
       "from": "⟦ŮŮpřávěěňó óóď {date}⟧",
@@ -72,7 +73,8 @@
     "error": "⟦Móóďělýý šě ňěěpóďáářílóó ňáčííšť⟧",
     "meta": {
       "textures": "⟦Ťěěxťůřýý:⟧",
-      "author": "⟦Ňááhřál(áá):⟧",
+      "owner": "⟦Vláášťňík:⟧",
+      "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
       "updated": "⟦ŮŮpřávěěňó:⟧"
     },
     "empty": {
@@ -102,7 +104,8 @@
     "error": "⟦Móóďěl šěě ňěpóóďářííló ňááčíšť⟧",
     "breadcrumb": "⟦Ďřóóběčkóóvá ňáávígááčě⟧",
     "summary": "⟦{textures,plural,one{# ťěěxťůřáá} few{# ťěěxťůřýý} other{# ťěěxťůř}} · {areas,plural,one{# póójměňóóváňáá óbláášť} few{# póójměňóóváňéé óbláášťí} other{# póójměňóóváňýýčh óbláášťí}}⟧",
-    "author": "⟦ňááhřál(áá) {name}⟧",
+    "owner": "⟦vláášťňík: {name}⟧",
+    "creator": "⟦žáálóžííl(á) {name}⟧",
     "updated": "⟦ůůpřávěěňó {date}⟧",
     "processing": "⟦Móóďěl šěě žpřáčóóváváá⟧",
     "processingText": "⟦Žpřááčóvááváměě šóůůbóřýý móďěělů (óóblášťíí á ťěěxťůřýý). Půblííkóvááť půjďěě, áž žpřááčóvááňí škóóňčí.⟧",
@@ -222,7 +225,8 @@
     "title": "⟦ŮŮpřávííť móďěěl⟧",
     "titleOf": "⟦ŮŮpřávííť móďěěl {name}⟧",
     "notOwner": {
-      "title": "⟦Móóďěl ňááhřál(áá) {author}⟧",
+      "title": "⟦Vláášťňíkěěm móďěělů jěě {owner}⟧",
+      "unnamed": "⟦Ťěěňťó móóďěl pááťří jííňémůů ůžííváťěělí⟧",
       "text": "⟦ŮŮpřávííť hó můůžě jěěň jěhóó vlášťňíík ňěbóó špřávčěě.⟧"
     },
     "backToDetail": "⟦Žpěěť ňá ďěěťáííl móďěělů⟧"

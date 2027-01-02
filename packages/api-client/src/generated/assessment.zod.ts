@@ -784,6 +784,1223 @@ export const GetQuizAttemptStateResponse = zod
   .describe('Moje pokusy o jeden kvíz.');
 
 /**
+ * Otázky kvízu ve studentském tvaru (bez klíče, R41, R50) z jeho uloženého stavu, i konceptu. **Nic nezapíše**:
+ * žádný pokus, výsledek, úlohu ani událost (ASM-090). Akce `quiz.try-own` (vlastník a správce jakýkoli svůj
+ * stav), `quiz.try-others` (jiný učitel jen publikovaný kvíz, který smí spustit; správce jakýkoli); student
+ * `403`. Otázky, které teď položit nejde (nedokončené, model nebo oblast chybí), vynechá a jejich čísla uvede
+ * v `leftOut` (QZ-081). Publikovaný kvíz, který studenti nespustí (R43), zkusí jen vlastník a správce
+ * (`startable: false`); jiný učitel dostane `422 QUIZ_NEEDS_REPAIR` jako při startu pokusu, i u vyhodnocení.
+ * Pro limit brány platí totéž co pro pokusy.
+ * @summary Zkouška kvízu (nic se neukládá)
+ */
+export const startQuizTrialBodyQuizIdMax = 64;
+
+export const startQuizTrialBodyQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const StartQuizTrialBody = zod
+  .object({
+    quizId: zod
+      .string()
+      .min(1)
+      .max(startQuizTrialBodyQuizIdMax)
+      .regex(startQuizTrialBodyQuizIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+  })
+  .describe('Kvíz, o který se student pokouší.');
+
+export const startQuizTrialResponseQuizIdMax = 64;
+
+export const startQuizTrialResponseQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const startQuizTrialResponseTimeLimitMin = 0;
+
+export const startQuizTrialResponsePassPercentMax = 100;
+
+export const startQuizTrialResponseQuestionsItemOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const startQuizTrialResponseQuestionsItemOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const startQuizTrialResponseQuestionsItemOneTwoOptionsItemTextMax = 500;
+
+export const startQuizTrialResponseQuestionsItemTwoOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const startQuizTrialResponseQuestionsItemTwoTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const startQuizTrialResponseQuestionsItemTwoTwoOptionsItemTextMax = 500;
+
+export const startQuizTrialResponseQuestionsItemThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const startQuizTrialResponseQuestionsItemFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const startQuizTrialResponseQuestionsItemFourTwoLeftItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const startQuizTrialResponseQuestionsItemFourTwoLeftItemsItemTextMax = 500;
+
+export const startQuizTrialResponseQuestionsItemFourTwoRightItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const startQuizTrialResponseQuestionsItemFourTwoRightItemsItemTextMax = 500;
+
+export const startQuizTrialResponseQuestionsItemFiveOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const startQuizTrialResponseQuestionsItemFiveTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const startQuizTrialResponseQuestionsItemFiveTwoItemsItemTextMax = 500;
+
+export const startQuizTrialResponseQuestionsItemSixOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const startQuizTrialResponseQuestionsItemSixTwoTextureIdMax = 64;
+
+export const startQuizTrialResponseQuestionsItemSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const startQuizTrialResponseQuestionsItemSixTwoModelModelIdMax = 64;
+
+export const startQuizTrialResponseQuestionsItemSixTwoModelModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const startQuizTrialResponseQuestionsItemSixTwoModelFileIdMax = 64;
+
+export const startQuizTrialResponseQuestionsItemSixTwoModelFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureIdMax = 64;
+
+export const startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureFileIdMax = 64;
+
+export const startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureFileIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]+$',
+);
+export const startQuizTrialResponseQuestionsItemSixTwoLettersItemLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+export const startQuizTrialResponseQuestionsItemSixTwoLettersItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const startQuizTrialResponseQuestionsMax = 100;
+
+export const startQuizTrialResponseLeftOutMax = 100;
+
+export const StartQuizTrialResponse = zod
+  .object({
+    quizId: zod
+      .string()
+      .min(1)
+      .max(startQuizTrialResponseQuizIdMax)
+      .regex(startQuizTrialResponseQuizIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    quizVersion: zod.int().min(1).describe('Verze kvízu, ze které jsou otázky; vrací se s vyhodnocením.'),
+    quizName: zod.string(),
+    chapterId: zod.string().nullable(),
+    chapterName: zod.string().nullable(),
+    timeLimit: zod
+      .int()
+      .min(startQuizTrialResponseTimeLimitMin)
+      .describe('Limit v minutách, `0` bez limitu; hlídá ho jen prohlížeč.'),
+    passPercent: zod.int().min(1).max(startQuizTrialResponsePassPercentMax),
+    scored: zod.boolean().describe('Zda zkouška skončí vyhodnocením (ASM-091).'),
+    startable: zod
+      .boolean()
+      .describe('`false` = publikovaný kvíz teď studenti nespustí (R43); zkouší ho jen vlastník a správce (QZ-080).\n'),
+    questions: zod
+      .array(
+        zod
+          .union([
+            zod
+              .object({
+                questionId: zod
+                  .string()
+                  .regex(startQuizTrialResponseQuestionsItemOneOneQuestionIdRegExp)
+                  .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+                number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                type: zod
+                  .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                  .describe(
+                    'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                  ),
+                questionText: zod.string().describe('Znění otázky, prostý text.'),
+                points: zod.int().min(1).describe('Body za správnou odpověď.'),
+              })
+              .and(
+                zod.object({
+                  type: zod.literal('SINGLE_CHOICE'),
+                  options: zod
+                    .array(
+                      zod
+                        .object({
+                          itemId: zod
+                            .string()
+                            .regex(startQuizTrialResponseQuestionsItemOneTwoOptionsItemItemIdRegExp)
+                            .describe(
+                              'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                            ),
+                          text: zod
+                            .string()
+                            .max(startQuizTrialResponseQuestionsItemOneTwoOptionsItemTextMax)
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                        })
+                        .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                    )
+                    .describe('Možnosti v pořadí autora (nemíchají se, R41).'),
+                }),
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['SINGLE_CHOICE']),
+                }),
+              ),
+            zod
+              .object({
+                questionId: zod
+                  .string()
+                  .regex(startQuizTrialResponseQuestionsItemTwoOneQuestionIdRegExp)
+                  .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+                number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                type: zod
+                  .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                  .describe(
+                    'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                  ),
+                questionText: zod.string().describe('Znění otázky, prostý text.'),
+                points: zod.int().min(1).describe('Body za správnou odpověď.'),
+              })
+              .and(
+                zod.object({
+                  type: zod.literal('MULTIPLE_CHOICE'),
+                  options: zod
+                    .array(
+                      zod
+                        .object({
+                          itemId: zod
+                            .string()
+                            .regex(startQuizTrialResponseQuestionsItemTwoTwoOptionsItemItemIdRegExp)
+                            .describe(
+                              'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                            ),
+                          text: zod
+                            .string()
+                            .max(startQuizTrialResponseQuestionsItemTwoTwoOptionsItemTextMax)
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                        })
+                        .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                    )
+                    .describe('Možnosti v pořadí autora (nemíchají se, R41).'),
+                }),
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['MULTIPLE_CHOICE']),
+                }),
+              ),
+            zod
+              .object({
+                questionId: zod
+                  .string()
+                  .regex(startQuizTrialResponseQuestionsItemThreeOneQuestionIdRegExp)
+                  .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+                number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                type: zod
+                  .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                  .describe(
+                    'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                  ),
+                questionText: zod.string().describe('Znění otázky, prostý text.'),
+                points: zod.int().min(1).describe('Body za správnou odpověď.'),
+              })
+              .and(
+                zod.object({
+                  type: zod.literal('OPEN_TEXT'),
+                  placeholder: zod
+                    .string()
+                    .optional()
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                    ),
+                }),
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['OPEN_TEXT']),
+                }),
+              ),
+            zod
+              .object({
+                questionId: zod
+                  .string()
+                  .regex(startQuizTrialResponseQuestionsItemFourOneQuestionIdRegExp)
+                  .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+                number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                type: zod
+                  .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                  .describe(
+                    'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                  ),
+                questionText: zod.string().describe('Znění otázky, prostý text.'),
+                points: zod.int().min(1).describe('Body za správnou odpověď.'),
+              })
+              .and(
+                zod.object({
+                  type: zod.literal('MATCHING'),
+                  leftItems: zod
+                    .array(
+                      zod
+                        .object({
+                          itemId: zod
+                            .string()
+                            .regex(startQuizTrialResponseQuestionsItemFourTwoLeftItemsItemItemIdRegExp)
+                            .describe(
+                              'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                            ),
+                          text: zod
+                            .string()
+                            .max(startQuizTrialResponseQuestionsItemFourTwoLeftItemsItemTextMax)
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                        })
+                        .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                    )
+                    .describe('Levý sloupec v pořadí autora.'),
+                  rightItems: zod
+                    .array(
+                      zod
+                        .object({
+                          itemId: zod
+                            .string()
+                            .regex(startQuizTrialResponseQuestionsItemFourTwoRightItemsItemItemIdRegExp)
+                            .describe(
+                              'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                            ),
+                          text: zod
+                            .string()
+                            .max(startQuizTrialResponseQuestionsItemFourTwoRightItemsItemTextMax)
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                        })
+                        .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                    )
+                    .describe('Pravý sloupec zamíchaný pro tento pokus (ASM-050).'),
+                }),
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['MATCHING']),
+                }),
+              ),
+            zod
+              .object({
+                questionId: zod
+                  .string()
+                  .regex(startQuizTrialResponseQuestionsItemFiveOneQuestionIdRegExp)
+                  .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+                number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                type: zod
+                  .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                  .describe(
+                    'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                  ),
+                questionText: zod.string().describe('Znění otázky, prostý text.'),
+                points: zod.int().min(1).describe('Body za správnou odpověď.'),
+              })
+              .and(
+                zod.object({
+                  type: zod.literal('ORDERING'),
+                  items: zod
+                    .array(
+                      zod
+                        .object({
+                          itemId: zod
+                            .string()
+                            .regex(startQuizTrialResponseQuestionsItemFiveTwoItemsItemItemIdRegExp)
+                            .describe(
+                              'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                            ),
+                          text: zod
+                            .string()
+                            .max(startQuizTrialResponseQuestionsItemFiveTwoItemsItemTextMax)
+                            .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                        })
+                        .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                    )
+                    .describe('Položky zamíchané pro tento pokus, nikdy ve správném pořadí bez zamíchání (ASM-050).'),
+                }),
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['ORDERING']),
+                }),
+              ),
+            zod
+              .object({
+                questionId: zod
+                  .string()
+                  .regex(startQuizTrialResponseQuestionsItemSixOneQuestionIdRegExp)
+                  .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+                number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                type: zod
+                  .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                  .describe(
+                    'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                  ),
+                questionText: zod.string().describe('Znění otázky, prostý text.'),
+                points: zod.int().min(1).describe('Body za správnou odpověď.'),
+              })
+              .and(
+                zod.object({
+                  type: zod.literal('TEXTURE_CLICK'),
+                  textureId: zod
+                    .string()
+                    .min(1)
+                    .max(startQuizTrialResponseQuestionsItemSixTwoTextureIdMax)
+                    .regex(startQuizTrialResponseQuestionsItemSixTwoTextureIdRegExp)
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
+                  model: zod
+                    .object({
+                      modelId: zod
+                        .string()
+                        .min(1)
+                        .max(startQuizTrialResponseQuestionsItemSixTwoModelModelIdMax)
+                        .regex(startQuizTrialResponseQuestionsItemSixTwoModelModelIdRegExp)
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
+                      version: zod.int().min(1).describe('Verze modelu ve snímku.'),
+                      fileId: zod
+                        .string()
+                        .min(1)
+                        .max(startQuizTrialResponseQuestionsItemSixTwoModelFileIdMax)
+                        .regex(startQuizTrialResponseQuestionsItemSixTwoModelFileIdRegExp)
+                        .describe(
+                          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                        ),
+                      textures: zod.array(
+                        zod.object({
+                          textureId: zod
+                            .string()
+                            .min(1)
+                            .max(startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureIdMax)
+                            .regex(startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureIdRegExp)
+                            .describe(
+                              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                            ),
+                          textureFileId: zod
+                            .string()
+                            .min(1)
+                            .max(startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureFileIdMax)
+                            .regex(startQuizTrialResponseQuestionsItemSixTwoModelTexturesItemTextureFileIdRegExp)
+                            .describe(
+                              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                            ),
+                          isPrimary: zod.boolean(),
+                        }),
+                      ),
+                    })
+                    .describe(
+                      'Soubory modelu pro prohlížeč ze snímku pokusu (`ModelsPublicApi.getModelForQuiz`, R43): bez CSV a bez\nnázvů oblastí i textur. Soubory se stahují přes `downloadModelFile` (FILE-019).\n',
+                    ),
+                  letters: zod
+                    .array(
+                      zod.object({
+                        letter: zod
+                          .string()
+                          .regex(startQuizTrialResponseQuestionsItemSixTwoLettersItemLetterRegExp)
+                          .describe('Písmeno oblasti v pokusu (R50).'),
+                        color: zod.string().regex(startQuizTrialResponseQuestionsItemSixTwoLettersItemColorRegExp),
+                      }),
+                    )
+                    .describe(
+                      'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé\n`areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,\npoložka nese jen `letter` a `color` (R50, ASM-068).\n',
+                    ),
+                }),
+              )
+              .and(
+                zod.object({
+                  type: zod.enum(['TEXTURE_CLICK']),
+                }),
+              ),
+          ])
+          .describe('Otázka v pokusu (a ve snímku výsledku) ve studentském tvaru, polymorfní podle `type`.'),
+      )
+      .max(startQuizTrialResponseQuestionsMax),
+    leftOut: zod
+      .array(zod.int().min(1))
+      .max(startQuizTrialResponseLeftOutMax)
+      .describe('Čísla otázek kvízu, které zkouška vynechala (QZ-081).'),
+  })
+  .describe('Zkouška kvízu (ASM-090); nikde se neukládá.');
+
+/**
+ * Ohodnotí odpovědi zkoušky proti kvízu, jak je uložený teď, a nic nezapíše (ASM-090). Klient vrací, co mu
+ * bylo ukázáno (`presentation`: pořadí položek a písmena oblastí); server z ní přijme jen rozmístění, které
+ * odpovídá otázkám. Změněný kvíz nebo model → `409 VERSION_CONFLICT` (ASM-092). Vlastník a správce dostanou
+ * vyhodnocení se správnými odpověďmi vždy, jiný učitel jen u kvízu s `showCorrectAnswers`; jinak `403` bez
+ * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem). Tělo smí mít 1 MiB (celá zkouška
+ * jde najednou), jen pro učitele a správce.
+ * @summary Vyhodnocení zkoušky (nic se neukládá)
+ */
+export const scoreQuizTrialBodyQuizIdMax = 64;
+
+export const scoreQuizTrialBodyQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const scoreQuizTrialBodyPresentationItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialBodyPresentationItemOrderItemMax = 64;
+
+export const scoreQuizTrialBodyPresentationItemOrderMax = 100;
+
+export const scoreQuizTrialBodyPresentationItemColorsMax = 127946;
+
+export const scoreQuizTrialBodyPresentationMax = 100;
+
+export const scoreQuizTrialBodyAnswersItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialBodyAnswersItemAnswerOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialBodyAnswersItemAnswerTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialBodyAnswersItemAnswerTwoItemIdsMax = 20;
+
+export const scoreQuizTrialBodyAnswersItemAnswerThreeTextMax = 1000;
+
+export const scoreQuizTrialBodyAnswersItemAnswerFourMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialBodyAnswersItemAnswerFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialBodyAnswersItemAnswerFiveOrderMax = 20;
+
+export const scoreQuizTrialBodyAnswersItemAnswerSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+export const scoreQuizTrialBodyAnswersMax = 100;
+
+export const ScoreQuizTrialBody = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(scoreQuizTrialBodyQuizIdMax)
+    .regex(scoreQuizTrialBodyQuizIdRegExp)
+    .describe(
+      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+    ),
+  quizVersion: zod.int(),
+  presentation: zod
+    .array(
+      zod
+        .object({
+          questionId: zod
+            .string()
+            .regex(scoreQuizTrialBodyPresentationItemQuestionIdRegExp)
+            .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+          order: zod
+            .array(zod.string().max(scoreQuizTrialBodyPresentationItemOrderItemMax))
+            .max(scoreQuizTrialBodyPresentationItemOrderMax)
+            .optional()
+            .describe('Seřazování a přiřazování – pořadí ukázaných položek.'),
+          colors: zod
+            .string()
+            .max(scoreQuizTrialBodyPresentationItemColorsMax)
+            .optional()
+            .describe('Otázka na texturu – barvy ukázaných písmen v pořadí od A, bez oddělovače (`#rrggbb#rrggbb…`).'),
+        })
+        .describe('Jak byla otázka ukázána.'),
+    )
+    .max(scoreQuizTrialBodyPresentationMax),
+  answers: zod
+    .array(
+      zod.object({
+        questionId: zod
+          .string()
+          .regex(scoreQuizTrialBodyAnswersItemQuestionIdRegExp)
+          .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+        answer: zod
+          .union([
+            zod.object({
+              type: zod.enum(['SINGLE_CHOICE']),
+              itemId: zod
+                .string()
+                .regex(scoreQuizTrialBodyAnswersItemAnswerOneItemIdRegExp)
+                .describe(
+                  'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                ),
+            }),
+            zod.object({
+              type: zod.enum(['MULTIPLE_CHOICE']),
+              itemIds: zod
+                .array(
+                  zod
+                    .string()
+                    .regex(scoreQuizTrialBodyAnswersItemAnswerTwoItemIdsItemRegExp)
+                    .describe(
+                      'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                    ),
+                )
+                .max(scoreQuizTrialBodyAnswersItemAnswerTwoItemIdsMax),
+            }),
+            zod.object({
+              type: zod.enum(['OPEN_TEXT']),
+              text: zod
+                .string()
+                .max(scoreQuizTrialBodyAnswersItemAnswerThreeTextMax)
+                .describe('Text odpovědi, nejvýš 1000 znaků (R42).'),
+            }),
+            zod.object({
+              type: zod.enum(['MATCHING']),
+              matches: zod
+                .record(
+                  zod.string(),
+                  zod
+                    .string()
+                    .regex(scoreQuizTrialBodyAnswersItemAnswerFourMatchesRegExpOne)
+                    .describe(
+                      'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                    ),
+                )
+                .describe('`{ levé itemId → pravé itemId }`, jen vybrané dvojice (ASM-027).'),
+            }),
+            zod.object({
+              type: zod.enum(['ORDERING']),
+              order: zod
+                .array(
+                  zod
+                    .string()
+                    .regex(scoreQuizTrialBodyAnswersItemAnswerFiveOrderItemRegExp)
+                    .describe(
+                      'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                    ),
+                )
+                .max(scoreQuizTrialBodyAnswersItemAnswerFiveOrderMax)
+                .describe('`itemId` v pořadí, které student určil (ASM-026).'),
+            }),
+            zod.object({
+              type: zod.enum(['TEXTURE_CLICK']),
+              letter: zod
+                .string()
+                .regex(scoreQuizTrialBodyAnswersItemAnswerSixLetterRegExp)
+                .describe('Písmeno oblasti v pokusu (R50).'),
+            }),
+          ])
+          .describe(
+            'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
+          ),
+      }),
+    )
+    .max(scoreQuizTrialBodyAnswersMax),
+});
+
+export const scoreQuizTrialResponseTotalScoreMin = 0;
+
+export const scoreQuizTrialResponseMaxScoreMin = 0;
+
+export const scoreQuizTrialResponsePercentageMin = 0;
+export const scoreQuizTrialResponsePercentageMax = 100;
+
+export const scoreQuizTrialResponsePassPercentMax = 100;
+
+export const scoreQuizTrialResponseItemsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemPointsMin = 0;
+
+export const scoreQuizTrialResponseItemsItemQuestionOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const scoreQuizTrialResponseItemsItemQuestionOneTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemQuestionOneTwoOptionsItemTextMax = 500;
+
+export const scoreQuizTrialResponseItemsItemQuestionTwoOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const scoreQuizTrialResponseItemsItemQuestionTwoTwoOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemQuestionTwoTwoOptionsItemTextMax = 500;
+
+export const scoreQuizTrialResponseItemsItemQuestionThreeOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const scoreQuizTrialResponseItemsItemQuestionFourOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const scoreQuizTrialResponseItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const scoreQuizTrialResponseItemsItemQuestionFourTwoLeftItemsItemTextMax = 500;
+
+export const scoreQuizTrialResponseItemsItemQuestionFourTwoRightItemsItemItemIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]{1,64}$',
+);
+export const scoreQuizTrialResponseItemsItemQuestionFourTwoRightItemsItemTextMax = 500;
+
+export const scoreQuizTrialResponseItemsItemQuestionFiveOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const scoreQuizTrialResponseItemsItemQuestionFiveTwoItemsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemQuestionFiveTwoItemsItemTextMax = 500;
+
+export const scoreQuizTrialResponseItemsItemQuestionSixOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoTextureIdMax = 64;
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoTextureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelModelIdMax = 64;
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelFileIdMax = 64;
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureIdMax = 64;
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]+$',
+);
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureFileIdMax = 64;
+
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureFileIdRegExp = new RegExp(
+  '^[A-Za-z0-9_-]+$',
+);
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoLettersItemLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+export const scoreQuizTrialResponseItemsItemQuestionSixTwoLettersItemColorRegExp = new RegExp('^#[0-9A-Fa-f]{6}$');
+export const scoreQuizTrialResponseItemsItemAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemAnswerOneTwoItemIdsMax = 20;
+
+export const scoreQuizTrialResponseItemsItemAnswerOneThreeTextMax = 1000;
+
+export const scoreQuizTrialResponseItemsItemAnswerOneFourMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemAnswerOneFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemAnswerOneFiveOrderMax = 20;
+
+export const scoreQuizTrialResponseItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsMax = 20;
+
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax = 200;
+
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneThreeAcceptableAnswersMax = 20;
+
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneFourMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneFiveOrderMax = 20;
+
+export const scoreQuizTrialResponseItemsItemCorrectAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
+export const ScoreQuizTrialResponse = zod
+  .object({
+    totalScore: zod.int().min(scoreQuizTrialResponseTotalScoreMin),
+    maxScore: zod.int().min(scoreQuizTrialResponseMaxScoreMin),
+    percentage: zod.number().min(scoreQuizTrialResponsePercentageMin).max(scoreQuizTrialResponsePercentageMax),
+    passPercent: zod.int().min(1).max(scoreQuizTrialResponsePassPercentMax),
+    studentsSeeAnswers: zod.boolean().describe('Nastavení kvízu `showCorrectAnswers`.'),
+    items: zod.array(
+      zod
+        .object({
+          questionId: zod
+            .string()
+            .regex(scoreQuizTrialResponseItemsItemQuestionIdRegExp)
+            .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+          outcome: zod
+            .enum(['correct', 'incorrect', 'unanswered'])
+            .describe(
+              'Hodnocení odpovědi studenta (ASM-052): `unanswered` = k otázce nebyla uložena ani odeslána odpověď,\nnebo je uložená odpověď prázdná (smazaná, #250).\nJe to hodnocení jeho vlastní odpovědi, ne klíč: proto `x-mish-answer-key: false` (výjimka ze seznamu\n`scripts/api/spectral-functions/answerKeyAllowList.js`, AUTH-025).\n',
+            ),
+          points: zod
+            .int()
+            .min(scoreQuizTrialResponseItemsItemPointsMin)
+            .describe(
+              'Získané body (0 nebo `maxPoints`, ASM-029); hodnocení vlastní odpovědi, ne klíč (výjimka jako `outcome`).',
+            ),
+          maxPoints: zod.int().min(1),
+          question: zod
+            .union([
+              zod
+                .object({
+                  questionId: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemQuestionOneOneQuestionIdRegExp)
+                    .describe(
+                      'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
+                    ),
+                  number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                  type: zod
+                    .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                    .describe(
+                      'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                    ),
+                  questionText: zod.string().describe('Znění otázky, prostý text.'),
+                  points: zod.int().min(1).describe('Body za správnou odpověď.'),
+                })
+                .and(
+                  zod.object({
+                    type: zod.literal('SINGLE_CHOICE'),
+                    options: zod
+                      .array(
+                        zod
+                          .object({
+                            itemId: zod
+                              .string()
+                              .regex(scoreQuizTrialResponseItemsItemQuestionOneTwoOptionsItemItemIdRegExp)
+                              .describe(
+                                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                              ),
+                            text: zod
+                              .string()
+                              .max(scoreQuizTrialResponseItemsItemQuestionOneTwoOptionsItemTextMax)
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                          })
+                          .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                      )
+                      .describe('Možnosti v pořadí autora (nemíchají se, R41).'),
+                  }),
+                )
+                .and(
+                  zod.object({
+                    type: zod.enum(['SINGLE_CHOICE']),
+                  }),
+                ),
+              zod
+                .object({
+                  questionId: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemQuestionTwoOneQuestionIdRegExp)
+                    .describe(
+                      'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
+                    ),
+                  number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                  type: zod
+                    .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                    .describe(
+                      'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                    ),
+                  questionText: zod.string().describe('Znění otázky, prostý text.'),
+                  points: zod.int().min(1).describe('Body za správnou odpověď.'),
+                })
+                .and(
+                  zod.object({
+                    type: zod.literal('MULTIPLE_CHOICE'),
+                    options: zod
+                      .array(
+                        zod
+                          .object({
+                            itemId: zod
+                              .string()
+                              .regex(scoreQuizTrialResponseItemsItemQuestionTwoTwoOptionsItemItemIdRegExp)
+                              .describe(
+                                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                              ),
+                            text: zod
+                              .string()
+                              .max(scoreQuizTrialResponseItemsItemQuestionTwoTwoOptionsItemTextMax)
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                          })
+                          .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                      )
+                      .describe('Možnosti v pořadí autora (nemíchají se, R41).'),
+                  }),
+                )
+                .and(
+                  zod.object({
+                    type: zod.enum(['MULTIPLE_CHOICE']),
+                  }),
+                ),
+              zod
+                .object({
+                  questionId: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemQuestionThreeOneQuestionIdRegExp)
+                    .describe(
+                      'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
+                    ),
+                  number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                  type: zod
+                    .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                    .describe(
+                      'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                    ),
+                  questionText: zod.string().describe('Znění otázky, prostý text.'),
+                  points: zod.int().min(1).describe('Body za správnou odpověď.'),
+                })
+                .and(
+                  zod.object({
+                    type: zod.literal('OPEN_TEXT'),
+                    placeholder: zod
+                      .string()
+                      .optional()
+                      .describe(
+                        'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
+                  }),
+                )
+                .and(
+                  zod.object({
+                    type: zod.enum(['OPEN_TEXT']),
+                  }),
+                ),
+              zod
+                .object({
+                  questionId: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemQuestionFourOneQuestionIdRegExp)
+                    .describe(
+                      'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
+                    ),
+                  number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                  type: zod
+                    .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                    .describe(
+                      'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                    ),
+                  questionText: zod.string().describe('Znění otázky, prostý text.'),
+                  points: zod.int().min(1).describe('Body za správnou odpověď.'),
+                })
+                .and(
+                  zod.object({
+                    type: zod.literal('MATCHING'),
+                    leftItems: zod
+                      .array(
+                        zod
+                          .object({
+                            itemId: zod
+                              .string()
+                              .regex(scoreQuizTrialResponseItemsItemQuestionFourTwoLeftItemsItemItemIdRegExp)
+                              .describe(
+                                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                              ),
+                            text: zod
+                              .string()
+                              .max(scoreQuizTrialResponseItemsItemQuestionFourTwoLeftItemsItemTextMax)
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                          })
+                          .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                      )
+                      .describe('Levý sloupec v pořadí autora.'),
+                    rightItems: zod
+                      .array(
+                        zod
+                          .object({
+                            itemId: zod
+                              .string()
+                              .regex(scoreQuizTrialResponseItemsItemQuestionFourTwoRightItemsItemItemIdRegExp)
+                              .describe(
+                                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                              ),
+                            text: zod
+                              .string()
+                              .max(scoreQuizTrialResponseItemsItemQuestionFourTwoRightItemsItemTextMax)
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                          })
+                          .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                      )
+                      .describe('Pravý sloupec zamíchaný pro tento pokus (ASM-050).'),
+                  }),
+                )
+                .and(
+                  zod.object({
+                    type: zod.enum(['MATCHING']),
+                  }),
+                ),
+              zod
+                .object({
+                  questionId: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemQuestionFiveOneQuestionIdRegExp)
+                    .describe(
+                      'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
+                    ),
+                  number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                  type: zod
+                    .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                    .describe(
+                      'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                    ),
+                  questionText: zod.string().describe('Znění otázky, prostý text.'),
+                  points: zod.int().min(1).describe('Body za správnou odpověď.'),
+                })
+                .and(
+                  zod.object({
+                    type: zod.literal('ORDERING'),
+                    items: zod
+                      .array(
+                        zod
+                          .object({
+                            itemId: zod
+                              .string()
+                              .regex(scoreQuizTrialResponseItemsItemQuestionFiveTwoItemsItemItemIdRegExp)
+                              .describe(
+                                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                              ),
+                            text: zod
+                              .string()
+                              .max(scoreQuizTrialResponseItemsItemQuestionFiveTwoItemsItemTextMax)
+                              .describe('Text položky, prostý text (R42); prázdný jen v rozepsaném konceptu (QZ-070).'),
+                          })
+                          .describe('Možnost výběru nebo položka řazení či přiřazení.'),
+                      )
+                      .describe('Položky zamíchané pro tento pokus, nikdy ve správném pořadí bez zamíchání (ASM-050).'),
+                  }),
+                )
+                .and(
+                  zod.object({
+                    type: zod.enum(['ORDERING']),
+                  }),
+                ),
+              zod
+                .object({
+                  questionId: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemQuestionSixOneQuestionIdRegExp)
+                    .describe(
+                      'Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.',
+                    ),
+                  number: zod.int().min(1).describe('Pořadí otázky v pokusu (od 1).'),
+                  type: zod
+                    .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
+                    .describe(
+                      'Typ otázky; je to i diskriminátor otázek, klíčů a odpovědí studenta (ADR 0006, `_class` odpadá, D8).',
+                    ),
+                  questionText: zod.string().describe('Znění otázky, prostý text.'),
+                  points: zod.int().min(1).describe('Body za správnou odpověď.'),
+                })
+                .and(
+                  zod.object({
+                    type: zod.literal('TEXTURE_CLICK'),
+                    textureId: zod
+                      .string()
+                      .min(1)
+                      .max(scoreQuizTrialResponseItemsItemQuestionSixTwoTextureIdMax)
+                      .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoTextureIdRegExp)
+                      .describe(
+                        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                      ),
+                    model: zod
+                      .object({
+                        modelId: zod
+                          .string()
+                          .min(1)
+                          .max(scoreQuizTrialResponseItemsItemQuestionSixTwoModelModelIdMax)
+                          .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoModelModelIdRegExp)
+                          .describe(
+                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          ),
+                        version: zod.int().min(1).describe('Verze modelu ve snímku.'),
+                        fileId: zod
+                          .string()
+                          .min(1)
+                          .max(scoreQuizTrialResponseItemsItemQuestionSixTwoModelFileIdMax)
+                          .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoModelFileIdRegExp)
+                          .describe(
+                            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                          ),
+                        textures: zod.array(
+                          zod.object({
+                            textureId: zod
+                              .string()
+                              .min(1)
+                              .max(scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureIdMax)
+                              .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureIdRegExp)
+                              .describe(
+                                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                              ),
+                            textureFileId: zod
+                              .string()
+                              .min(1)
+                              .max(scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureFileIdMax)
+                              .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoModelTexturesItemTextureFileIdRegExp)
+                              .describe(
+                                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                              ),
+                            isPrimary: zod.boolean(),
+                          }),
+                        ),
+                      })
+                      .describe(
+                        'Soubory modelu pro prohlížeč ze snímku pokusu (`ModelsPublicApi.getModelForQuiz`, R43): bez CSV a bez\nnázvů oblastí i textur. Soubory se stahují přes `downloadModelFile` (FILE-019).\n',
+                      ),
+                    letters: zod
+                      .array(
+                        zod.object({
+                          letter: zod
+                            .string()
+                            .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoLettersItemLetterRegExp)
+                            .describe('Písmeno oblasti v pokusu (R50).'),
+                          color: zod
+                            .string()
+                            .regex(scoreQuizTrialResponseItemsItemQuestionSixTwoLettersItemColorRegExp),
+                        }),
+                      )
+                      .describe(
+                        'Oblasti textury jako písmena přidělená pro pokus náhodně (A…Z, pak AA, AB, …; ASM-051, R50); pole je\nseřazené podle písmene, takže jeho pořadí neprozradí pořadí oblastí v CSV. Barva slouží prohlížeči\nk výběru oblasti klikem; názvy oblastí nejsou. Po v1 (PV-6, [ADR 0009](../adr/0009-po-v1.md) R88): trvalé\n`areaId` k písmenu i názvy oblastí drží jen snímek pokusu na serveru; do `letters` se nikdy nedostanou,\npoložka nese jen `letter` a `color` (R50, ASM-068).\n',
+                      ),
+                  }),
+                )
+                .and(
+                  zod.object({
+                    type: zod.enum(['TEXTURE_CLICK']),
+                  }),
+                ),
+            ])
+            .describe('Otázka v pokusu (a ve snímku výsledku) ve studentském tvaru, polymorfní podle `type`.'),
+          answer: zod
+            .union([
+              zod
+                .union([
+                  zod.object({
+                    type: zod.enum(['SINGLE_CHOICE']),
+                    itemId: zod
+                      .string()
+                      .regex(scoreQuizTrialResponseItemsItemAnswerOneOneItemIdRegExp)
+                      .describe(
+                        'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                      ),
+                  }),
+                  zod.object({
+                    type: zod.enum(['MULTIPLE_CHOICE']),
+                    itemIds: zod
+                      .array(
+                        zod
+                          .string()
+                          .regex(scoreQuizTrialResponseItemsItemAnswerOneTwoItemIdsItemRegExp)
+                          .describe(
+                            'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                          ),
+                      )
+                      .max(scoreQuizTrialResponseItemsItemAnswerOneTwoItemIdsMax),
+                  }),
+                  zod.object({
+                    type: zod.enum(['OPEN_TEXT']),
+                    text: zod
+                      .string()
+                      .max(scoreQuizTrialResponseItemsItemAnswerOneThreeTextMax)
+                      .describe('Text odpovědi, nejvýš 1000 znaků (R42).'),
+                  }),
+                  zod.object({
+                    type: zod.enum(['MATCHING']),
+                    matches: zod
+                      .record(
+                        zod.string(),
+                        zod
+                          .string()
+                          .regex(scoreQuizTrialResponseItemsItemAnswerOneFourMatchesRegExpOne)
+                          .describe(
+                            'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                          ),
+                      )
+                      .describe('`{ levé itemId → pravé itemId }`, jen vybrané dvojice (ASM-027).'),
+                  }),
+                  zod.object({
+                    type: zod.enum(['ORDERING']),
+                    order: zod
+                      .array(
+                        zod
+                          .string()
+                          .regex(scoreQuizTrialResponseItemsItemAnswerOneFiveOrderItemRegExp)
+                          .describe(
+                            'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                          ),
+                      )
+                      .max(scoreQuizTrialResponseItemsItemAnswerOneFiveOrderMax)
+                      .describe('`itemId` v pořadí, které student určil (ASM-026).'),
+                  }),
+                  zod.object({
+                    type: zod.enum(['TEXTURE_CLICK']),
+                    letter: zod
+                      .string()
+                      .regex(scoreQuizTrialResponseItemsItemAnswerOneSixLetterRegExp)
+                      .describe('Písmeno oblasti v pokusu (R50).'),
+                  }),
+                ])
+                .describe(
+                  'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
+                ),
+              zod.null(),
+            ])
+            .describe('Odpověď studenta; `null` u nezodpovězené otázky.'),
+          answerAreaName: zod
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
+            ),
+          correctAnswer: zod
+            .union([
+              zod.object({
+                type: zod.enum(['SINGLE_CHOICE']),
+                itemId: zod
+                  .string()
+                  .regex(scoreQuizTrialResponseItemsItemCorrectAnswerOneOneItemIdRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              }),
+              zod.object({
+                type: zod.enum(['MULTIPLE_CHOICE']),
+                itemIds: zod
+                  .array(
+                    zod
+                      .string()
+                      .regex(scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsItemRegExp)
+                      .describe(
+                        'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                      ),
+                  )
+                  .max(scoreQuizTrialResponseItemsItemCorrectAnswerOneTwoItemIdsMax),
+              }),
+              zod
+                .object({
+                  type: zod.enum(['OPEN_TEXT']),
+                  acceptableAnswers: zod
+                    .array(
+                      zod
+                        .string()
+                        .min(1)
+                        .max(scoreQuizTrialResponseItemsItemCorrectAnswerOneThreeAcceptableAnswersItemMax),
+                    )
+                    .max(scoreQuizTrialResponseItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
+                    .describe(
+                      'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
+                    ),
+                  exactMatch: zod
+                    .boolean()
+                    .describe(
+                      'Povinné (R40): `true` = po ořezu musí sedět i velikost písmen, `false` = velikost písmen nerozhoduje.\nChybějící hodnota je `400`, žádný implicitní význam. Diakritika rozhoduje vždy.\n',
+                    ),
+                })
+                .describe('Uznávané odpovědi na otevřenou otázku (QZ-022, QZ-023, ASM-034, ASM-035).'),
+              zod.object({
+                type: zod.enum(['MATCHING']),
+                matches: zod
+                  .record(
+                    zod.string(),
+                    zod
+                      .string()
+                      .regex(scoreQuizTrialResponseItemsItemCorrectAnswerOneFourMatchesRegExpOne)
+                      .describe(
+                        'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                      ),
+                  )
+                  .describe('`{ levé itemId → pravé itemId }`, jen vybrané dvojice (ASM-027).'),
+              }),
+              zod.object({
+                type: zod.enum(['ORDERING']),
+                order: zod
+                  .array(
+                    zod
+                      .string()
+                      .regex(scoreQuizTrialResponseItemsItemCorrectAnswerOneFiveOrderItemRegExp)
+                      .describe(
+                        'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                      ),
+                  )
+                  .max(scoreQuizTrialResponseItemsItemCorrectAnswerOneFiveOrderMax)
+                  .describe('`itemId` v pořadí, které student určil (ASM-026).'),
+              }),
+              zod
+                .object({
+                  type: zod.enum(['TEXTURE_CLICK']),
+                  letter: zod
+                    .string()
+                    .regex(scoreQuizTrialResponseItemsItemCorrectAnswerOneSixLetterRegExp)
+                    .describe('Písmeno oblasti v pokusu (R50).'),
+                  areaName: zod
+                    .string()
+                    .min(1)
+                    .optional()
+                    .describe(
+                      'Název oblasti, jak ho má CSV modelu; data, nepřekládá se. Chybí, když u výsledku žádný čitelný název není.\n',
+                    ),
+                })
+                .describe(
+                  'Správná oblast otázky na texturu ve výsledku (ASM-071), jen uvnitř `correctAnswer`: písmeno pokusu a název\noblasti z verze modelu, se kterou pokus běžel (MOD-033). Id oblasti se neposílá.\n',
+                ),
+            ])
+            .describe(
+              'Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):\n`itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura\n**písmeno pokusu** (ne barva) a název správné oblasti. Studentovi se objeví jen jako `correctAnswer` výsledku\nza podmínek R47 (ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.\n',
+            )
+            .optional()
+            .describe(
+              'Správná odpověď ze snímku klíče v pokusu v pojmech studenta (`CorrectAnswer`), **jen** když (pokus je\nuzavřený – výsledek vždy je) a (kvíz má `showCorrectAnswers` zapnuté v okamžiku čtení, u smazaného kvízu\npodle snímku, nebo čte aktuální vlastník kvízu či správce); jinak pole chybí úplně (R47, ASM-053).\nOdhalení klíče je výjimka z pravidla `mish-student-no-answer-key` povolená jen ze seznamu\nv `answerKeyAllowList.js`, a to jen jako odkaz na `CorrectAnswer`.\n',
+            ),
+        })
+        .describe('Výsledek jedné otázky; páruje se podle `questionId`, nikdy podle znění (R45).'),
+    ),
+  })
+  .describe('Vyhodnocení zkoušky; nikde se neukládá.');
+
+/**
  * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, ASM-065; přehled „Kvízy
  * k vyplnění“). Vlastní pokusy přihlášeného napříč kvízy ve stavu `state` (ve v1.1 jen `in-progress`), seřazené
  * podle `deadline` vzestupně (pokusy bez limitu na konci). Jen vlastní (filtr `self`, cizí pokus se nikdy
@@ -2045,7 +3262,12 @@ export const SubmitQuizAttemptResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -2907,7 +4129,9 @@ export const ListQuizResultsResponse = zod
             creatorName: zod
               .string()
               .nullish()
-              .describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+              .describe(
+                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+              ),
             created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
             updated: zod.iso
               .datetime({ offset: true })
@@ -3172,7 +4396,8 @@ export const ListQuizResultStudentsResponse = zod
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3249,6 +4474,12 @@ export const getQuizResultsOverviewResponseDistributionItemCountMin = 0;
 export const getQuizResultsOverviewResponseDistributionMax = 10;
 
 export const getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
+export const getQuizResultsOverviewResponseQuestionsItemWordingIdMax = 64;
+
+export const getQuizResultsOverviewResponseQuestionsItemOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getQuizResultsOverviewResponseQuestionsItemAnalysedStudentsMin = 0;
+
 export const getQuizResultsOverviewResponseQuestionsItemResultCountMin = 0;
 
 export const getQuizResultsOverviewResponseQuestionsItemCorrectShareMin = 0;
@@ -3329,7 +4560,51 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .regex(getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp)
             .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
-          questionText: zod.string().describe('Znění ze snímku nejnovějšího výsledku, který otázku obsahuje.'),
+          number: zod
+            .int()
+            .min(1)
+            .describe(
+              'Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U\nsmazaného kvízu pořadí v tomto seznamu.\n',
+            ),
+          changed: zod
+            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER']))
+            .optional()
+            .describe(
+              'Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se\nliší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.\n',
+            ),
+          wordingId: zod
+            .string()
+            .max(getQuizResultsOverviewResponseQuestionsItemWordingIdMax)
+            .describe(
+              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.\n',
+            ),
+          earlierWording: zod
+            .boolean()
+            .describe(
+              '`true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je\nsoučasným zněním to naposledy viděné.\n',
+            ),
+          questionText: zod.string().describe('Znění, které studenti této položky viděli.'),
+          options: zod
+            .array(
+              zod.object({
+                itemId: zod
+                  .string()
+                  .regex(getQuizResultsOverviewResponseQuestionsItemOptionsItemItemIdRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+                text: zod.string(),
+              }),
+            )
+            .optional()
+            .describe('Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`).'),
+          analysedStudents: zod
+            .int()
+            .min(getQuizResultsOverviewResponseQuestionsItemAnalysedStudentsMin)
+            .optional()
+            .describe(
+              'Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a\nposuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).\n',
+            ),
           type: zod
             .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])
             .describe(
@@ -3443,7 +4718,9 @@ export const GetQuizResultsOverviewResponse = zod
             ),
         }),
       )
-      .describe('Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.'),
+      .describe(
+        'Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se\nnikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle\nposledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak\ndřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.\n',
+      ),
     analysisBasis: zod
       .enum(['first-attempt'])
       .optional()
@@ -3606,7 +4883,12 @@ export const GetQuizResultResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })
@@ -4281,7 +5563,12 @@ export const GetQuizResultSummaryResponse = zod
       .describe(
         'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
       ),
-    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    creatorName: zod
+      .string()
+      .nullish()
+      .describe(
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
+      ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
       .datetime({ offset: true })

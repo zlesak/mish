@@ -180,14 +180,14 @@ describe('#994 a search and a draft chosen before', () => {
 });
 
 describe('#994 the models offered', () => {
-  it('each stands with who uploaded it and when', async () => {
+  it('each stands with whose it is and when', async () => {
     fetchSpy.mockImplementation(
       async () =>
         new Response(
           JSON.stringify({
             total: 1,
             page: 0,
-            elements: [{ id: 'm1', name: 'Femur', creatorName: 'Alice', created: '2026-12-12T10:00:00Z' }],
+            elements: [{ id: 'm1', name: 'Femur', ownerName: 'Alice', created: '2026-12-12T10:00:00Z' }],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),

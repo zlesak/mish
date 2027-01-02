@@ -338,7 +338,8 @@ export const listQuerySchema = z.object({
   updatedFrom: dateTime.optional(),
   updatedTo: dateTime.optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
+  /** The current owner; several = any of them (SRC-021). */
+  ownerId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   /** SRC-021: quizzes of any of the chapters. */
   chapterId: queryValues(idSchema),
   /** #1020: quizzes with a texture question on any of the models. */

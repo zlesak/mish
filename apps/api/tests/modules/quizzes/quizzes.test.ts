@@ -702,18 +702,28 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
   });
 
-  it('#1062: another teacher reads whose quiz it is; its owner, the admin and a summary carry no ownerName', async () => {
+  it('QZ-054: a student is told the owner’s name only, without the creator’s', async () => {
+    await get('/api/quizzes', alice);
+    const q = await createQuiz();
+    await publish(q.id, 1);
+    await quizzes().updateOne({ _id: q.id }, { $set: { creatorName: 'Kdo Založil' } });
+    const res = await get(`/api/quizzes/${q.id}/summary`, bart);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ creatorName: null, ownerId: 'alice' });
+    expect(res.body).toHaveProperty('ownerName');
+    expect(JSON.stringify(res.body)).not.toContain('Kdo Založil');
+  });
+
+  it('#1062, #1003: every reader of a quiz is told whose it is, its owner and the admin too', async () => {
     await get('/api/quizzes', alice);
     const q = await createQuiz();
     const ownerName = async (who: Who) => (await get(`/api/quizzes/${q.id}`, who)).body.ownerName as unknown;
     const theirs = await get(`/api/quizzes/${q.id}`, dana);
     expectShape(S('Quiz'), theirs.body);
-    const own = await get(`/api/quizzes/${q.id}`, alice);
-    expect(Object.keys(theirs.body).sort()).toEqual([...Object.keys(own.body), 'ownerName'].sort());
     expect([await ownerName(dana), await ownerName(alice), await ownerName(carol)]).toEqual([
       'alice',
-      undefined,
-      undefined,
+      'alice',
+      'alice',
     ]);
     expect((await get(`/api/quizzes/${q.id}`, bart)).status).toBe(403);
     await quizzes().updateOne({ _id: q.id }, { $set: { ownerId: 'nikdo' } });
@@ -946,7 +956,7 @@ describe('versions, delete and owner (QZ-033, QZ-041, QZ-030, QZ-044)', () => {
       .set(await carol())
       .send({ ownerId: 'dana', version: 1 });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2 });
+    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2, updated: q.updated });
     expect((await eventsOf(q.id)).at(-1)).toMatchObject({ type: 'QuizChanged', data: { ownerId: 'dana', version: 2 } });
     expect(
       log
@@ -1730,7 +1740,9 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
     expect([...ids].sort()).toEqual([...QUIZ_OPS].sort());
   });
 
-  it('covers every cell of quiz.* except quiz.take (startQuizAttempt is assessment’s route, M3-5)', () => {
+  // quiz.take, quiz.try-own and quiz.try-others are routes of assessment; their cells, every role, are generated in
+  // assessment/results.test.ts.
+  it('covers every cell of quiz.* except those served by assessment (M3-5)', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     // Actions not served yet (ADR 0007 „Kontrakty dopředu“): no operations (contractGap) or only operations marked
     // x-mish-status: planned in the contract; the implementing item adds their routes and cases here. Every contract
@@ -1752,9 +1764,10 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
           );
         }),
     );
+    const assessment = new Set(['quiz.take', 'quiz.try-own', 'quiz.try-others']);
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
-      (a) => a.startsWith('quiz.') && a !== 'quiz.take' && a !== 'quiz.read-study-impact' && served(a),
+      (a) => a.startsWith('quiz.') && !assessment.has(a) && a !== 'quiz.read-study-impact' && served(a),
     );
     // quiz.read-study-impact is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
     expect(actions.length).toBeGreaterThan(10);

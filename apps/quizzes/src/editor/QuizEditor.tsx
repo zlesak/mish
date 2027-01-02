@@ -20,6 +20,7 @@ import { BlockedNotice } from './BlockedNotice';
 import { blocking, hintsWithAnswer, questionOf, type EditorFinding } from './check';
 import { totalPoints, type Draft } from './draft';
 import { findingText, todoWord } from './findingText';
+import { HandedInNotice } from './HandedInNotice';
 import { ModelDialog } from './ModelDialog';
 import { Outline, type Mark } from './Outline';
 import { QuestionsPanel } from './QuestionsPanel';
@@ -260,6 +261,7 @@ function QuizEditorForm(props: FormProps) {
   return (
     <Page title={title}>
       <div className={styles.editor} ref={rootRef}>
+        {quiz?.id ? <HandedInNotice quizId={quiz.id} /> : null}
         {/* One notice about where the form's content comes from, the newest event's: a failed read of the current
             version, the restored local draft, or the loaded current version. */}
         {reloadFailed ? (

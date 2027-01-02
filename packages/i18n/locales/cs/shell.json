@@ -136,5 +136,13 @@
     "text": "Zkontrolujte Wi-Fi nebo mobilní data. Až budete online, zkuste to znovu.",
     "textSaved": "Změny jsou uložené. Zkontrolujte Wi-Fi nebo mobilní data a pak to zkuste znovu.",
     "still": "Stále jste bez připojení."
+  },
+  "outsideLink": {
+    "title": "Otevřít stránku mimo MISH?",
+    "text": "Stránka na této adrese není součástí MISH.",
+    "open": "Otevřít v novém okně",
+    "stay": "Zůstat v MISH",
+    "failed": "Dotaz před otevřením odkazu se nenačetl. Zkontrolujte připojení a načtěte stránku znovu.",
+    "reload": "Načíst stránku znovu"
   }
 }

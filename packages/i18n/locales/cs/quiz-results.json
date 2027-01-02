@@ -154,6 +154,18 @@
         "MATCHING": "Přiřazování",
         "ORDERING": "Seřazování",
         "TEXTURE_CLICK": "Označení na modelu"
+      },
+      "earlier": "Dřívější znění",
+      "changed": "Některé otázky se po odevzdání změnily (znění, možnosti nebo správná odpověď) nebo z kvízu zmizely. Dřívější znění stojí zvlášť, se svými pokusy a čísly.",
+      "earlierNumbered": "Dřívější znění {version, number}",
+      "changedParts": "změněno: {parts}",
+      "part": {
+        "TYPE": "typ otázky",
+        "QUESTION_TEXT": "znění",
+        "HINT": "nápověda",
+        "OPTIONS": "možnosti",
+        "MODEL": "model nebo textura",
+        "CORRECT_ANSWER": "správná odpověď"
       }
     },
     "quality": {
@@ -187,7 +199,8 @@
         "itemUnknown": "Možnost {id}",
         "text": "Text: „{text}“",
         "none": "Žádná špatná odpověď se neopakuje.",
-        "tooFew": "Podrobnosti odpovědí se ukážou od {count, number} studentů, aby nešlo poznat jednotlivce."
+        "tooFew": "Podrobnosti odpovědí se ukážou od {count, number} studentů, aby nešlo poznat jednotlivce.",
+        "captionEarlier": "Nejčastější špatné odpovědi na otázku {number, number} ({wording})"
       },
       "confusion": {
         "title": "Kterou oblast studenti vybírali",
@@ -196,8 +209,11 @@
         "count": "Počet",
         "unknownArea": "Oblast už v modelu není",
         "none": "Zatím nikdo žádnou oblast nevybral.",
-        "tooFew": "Přehled výběrů se ukáže od {count, number} studentů."
-      }
+        "tooFew": "Přehled výběrů se ukáže od {count, number} studentů.",
+        "captionEarlier": "Vybrané oblasti u otázky {number, number} ({wording}): počet výběrů"
+      },
+      "expandEarlier": "Zobrazit podrobnosti otázky {number, number} ({wording})",
+      "collapseEarlier": "Skrýt podrobnosti otázky {number, number} ({wording})"
     },
     "study": {
       "title": "Studium a výsledek",

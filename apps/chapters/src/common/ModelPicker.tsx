@@ -86,10 +86,10 @@ function PickerDialog({ target, onSelect, onClose, ownDraftsOf: me }: ModelPicke
             id: m.id,
             label: m.name?.trim() || t('common.unnamed'),
             picture: <ModelThumb modelId={m.id} pictureId={m.pictureId} />,
-            // Who uploaded it and when. The listing names no count of areas.
+            // Whose it is and when it was uploaded. The listing names no count of areas.
             meta: [
               m.state === 'draft' ? t('list.state.draft') : '',
-              m.creatorName,
+              m.ownerName,
               m.created ? format.date(m.created) : '',
             ]
               .filter(Boolean)

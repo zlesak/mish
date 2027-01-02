@@ -3,9 +3,16 @@ import { CoursesModule } from '../courses';
 import { ModelsModule } from '../models';
 import { QuizzesModule, QuizzesPublicApi } from '../quizzes';
 import { UsersModule } from '../users';
-import { AttemptsController, ResultsController } from './assessment.controller';
+import { AttemptsController, ResultsController, TrialsController } from './assessment.controller';
 import { AttemptsService } from './attempts.service';
-import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, ResultLoader } from './loaders';
+import {
+  AttemptLoader,
+  QuizResultsLoader,
+  QuizTakeLoader,
+  QuizTrialLoader,
+  ResultDetailLoader,
+  ResultLoader,
+} from './loaders';
 import { QuizOwnersConsumer } from './owners.consumer';
 import { QuizzesForAssessment } from './ports';
 import { AssessmentPublicApi, AssessmentPublicApiImpl } from './public-api';
@@ -25,7 +32,7 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
   // AttemptSnapshotFilesModule (global): the `models` port attempt-snapshot (FILE-028, V11-9), read-only.
   // CoursesPublicApi (PV-5, R87): owners and current members of the group / course a result filter names.
   imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule, CoursesModule],
-  controllers: [AttemptsController, ResultsController],
+  controllers: [TrialsController, AttemptsController, ResultsController],
   providers: [
     AttemptsService,
     ResultsService,
@@ -33,6 +40,7 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
     ResultStudentsService,
     QuizOwnersConsumer,
     QuizTakeLoader,
+    QuizTrialLoader,
     AttemptLoader,
     ResultLoader,
     ResultDetailLoader,

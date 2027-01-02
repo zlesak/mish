@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Inject, Post, Query, Res } from '@nestjs/common';
+import { Controller, Get, HttpCode, Inject, Post, Query, Res, UseInterceptors } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import {
@@ -16,6 +16,7 @@ import {
 import { searchWords } from '@mish/content';
 import { ChaptersPublicApi, ChapterTextSearch, type QuickChapterView } from '../chapters';
 import { operationLocation, type OperationView } from '../operations';
+import { OwnerNamesInterceptor } from '../users';
 import { queryText } from '../../shared/query-text';
 import { ReindexService } from './reindex.service';
 import { SnippetService } from './snippets.service';
@@ -53,6 +54,7 @@ export class SearchController {
    * those only (SRC-024). Neither the limit nor the snippets ever see a chapter the caller may not read.
    */
   @Get('chapters')
+  @UseInterceptors(OwnerNamesInterceptor)
   // The guard's access conditions (published, grant, owner) are applied by ChaptersPublicApi.readableQuickChapters.
   @Operation('searchChapters', { filter: true })
   async searchChapters(

@@ -221,6 +221,14 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
             <p className={styles.meta}>
               {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
               <span>{t('page.count', { count: chapters.length })}</span>
+              {course.ownerNames ? (
+                <span>
+                  {t('page.owner', { name: course.ownerNames.map((n) => n ?? t('list.unknownOwner')).join(', ') })}
+                </span>
+              ) : null}
+              {course.ownerNames && course.creatorName && !course.ownerIds.includes(course.creatorId ?? '') ? (
+                <span>{t('page.creator', { name: course.creatorName })}</span>
+              ) : null}
               {chapters.length === 0 ? null : progress.data ? (
                 <span>{t('page.progress', { read: readCount, total: chapters.length })}</span>
               ) : (

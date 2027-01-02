@@ -849,6 +849,23 @@ describe('overview (ASM-060, #56)', () => {
 
 // -------------------------------------------------------------------------------- question analysis (AN-020…AN-025)
 
+describe('overview after a question was changed (#1059, ASM-080)', () => {
+  it('over HTTP: the old answers stay with the old wording, the current one first; the contract holds', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    await takeQuiz();
+    const quiz = fullQuiz();
+    const [first, ...rest] = quiz.questions;
+    h.quizzes.put('quiz-1', { quiz: { ...quiz, questions: [{ ...first!, questionText: 'Jedna, jinak' }, ...rest] } });
+    await takeQuiz('quiz-1', bert, 0);
+    const o = (await get('/api/results/overview?quizId=quiz-1', alice)).body;
+    expectShape('QuizResultsOverview', o);
+    expect(o.questions.filter((x: { questionId: string }) => x.questionId === 'q1')).toMatchObject([
+      { questionText: 'Jedna, jinak', earlierWording: false, resultCount: 1, correctShare: 0 },
+      { questionText: 'Jedna', earlierWording: true, resultCount: 1, correctShare: 1 },
+    ]);
+  });
+});
+
 describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
   const GREEN = '#00ff00';
   const GONE = '#123456';
@@ -1302,6 +1319,8 @@ const OPS = [
   'getQuizResult',
   'getQuizResultSummary',
   'getQuizResultsOverview',
+  'startQuizTrial',
+  'scoreQuizTrial',
 ];
 const cases = OPS.flatMap((op) => cellCases(matrix, op, { complementary: [['published', 'draft']] }));
 
@@ -1406,6 +1425,30 @@ async function callCase(c: CellCase) {
       return h.http().get('/api/results/res-1/summary').set(headers);
     case 'getQuizResultsOverview':
       return h.http().get('/api/results/overview?quizId=quiz-1').set(headers);
+    case 'startQuizTrial':
+      return h.http().post('/api/attempts/trials').set(headers).send({ quizId: 'quiz-1' });
+    case 'scoreQuizTrial': {
+      // Another teacher is scored only where the quiz shows its answers (ASM-091, trial.test.ts): the cell is the matrix's.
+      const stored = h.quizzes.quizzes.get('quiz-1');
+      if (stored) stored.quiz = { ...stored.quiz, showCorrectAnswers: true };
+      // What a trial of this quiz shows, read as its owner: the cell under test is the score alone.
+      const seen = await h
+        .http()
+        .post('/api/attempts/trials')
+        .set(await h.auth('root', ['admin']))
+        .send({ quizId: 'quiz-1' });
+      type Shown = { questionId: string; items?: { itemId: string }[]; letters?: { color: string }[] };
+      const presentation = (seen.body as { questions: Shown[] }).questions.map((q) => ({
+        questionId: q.questionId,
+        ...(q.items ? { order: q.items.map((i) => i.itemId) } : {}),
+        ...(q.letters ? { colors: q.letters.map((l) => l.color).join('') } : {}),
+      }));
+      return h
+        .http()
+        .post('/api/attempts/trials/score')
+        .set(headers)
+        .send({ quizId: 'quiz-1', quizVersion: 1, presentation, answers: [] });
+    }
     default:
       throw new Error(`no call for ${c.operationId}`);
   }
