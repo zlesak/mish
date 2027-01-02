@@ -47,7 +47,7 @@ async function canvasColours(page: Page): Promise<number> {
 
 /**
  * Every icon-button tooltip, shown by keyboard focus, lies inside the scene stage (which clips with overflow: hidden):
- * a clipped tooltip loses the start or the end of its text (DEVCR-V3 T1).
+ * a clipped tooltip loses the start or the end of its text.
  */
 async function clippedTooltips(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
@@ -347,7 +347,7 @@ const OUTSIDE_SHOTS = path.resolve('dist/callouts-outside');
 /** A pixel that changes by more than this (in any channel) when the canvas is hidden shows the model. */
 const MODEL_PIXEL = 24;
 /**
- * #454 (DEVCR M1): how much of the model's extent a slanted line may run over, measured along the side it leaves by
+ * #454: how much of the model's extent a slanted line may run over, measured along the side it leaves by
  * (across for left and right, down for up and down), plus {@link LEADER_SLACK_PX}. The layout lets a chip go to a side
  * only when its dot is in the half of the model facing it, with 15 % of the extent through the dot as slack: the line
  * then crosses at most 50 % + 15 % of that extent before it leaves the model, and the extent through the dot is at most
@@ -558,12 +558,12 @@ async function areaKeysInSight(page: Page): Promise<string[]> {
 
 /** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
 const PHONE = { width: 393, height: 852 };
-/** Stories tagged `viewport-640` and `viewport-320` (VUI R2): 1280 × 900 at 200 % zoom, and the smallest phone. */
+/** Stories tagged `viewport-640` and `viewport-320`: 1280 × 900 at 200 % zoom, and the smallest phone. */
 const VIEWPORTS: Record<string, { width: number; height: number }> = {
   'viewport-393': PHONE,
   'viewport-640': { width: 640, height: 450 },
   'viewport-320': { width: 320, height: 568 },
-  /** #452 QA D2: a common small Android width, where the folded camera bar was too wide in Czech. */
+  /** #452: a common small Android width, where the folded camera bar was too wide in Czech. */
   'viewport-360': { width: 360, height: 740 },
   /** #280: a low window, where a fullscreen stage is at its smallest height. */
   'viewport-low': { width: 800, height: 320 },
@@ -793,7 +793,7 @@ async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
         ...{ lightAfterHighlight: 0, areaTurned: 0, areaAfterHighlight: 0 },
         ...{ offMix: 0, worstMix: 0, worstAt: [0, 0, 0, 0, 0] },
       };
-      // QA of #455: the areas' colours as drawn (the frequent area colours of "as it is", 16 levels a channel); over
+      // #455: the areas' colours as drawn (the frequent area colours of "as it is", 16 levels a channel); over
       // the main texture every pixel must be a mix, in linear light, of the main texture there and one of them – a
       // pale fringe or a JPEG speck is not (it is lighter than both).
       const bins = new Map<number, { n: number; sum: number[] }>();
@@ -909,7 +909,7 @@ async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
     problems.push(`[parts-over-main] the areas keep their colour in ${result.areaKept}/${result.area} px`);
   if (share(result.again, result.all) < 0.99)
     problems.push(`[parts-over-main] back to "as it is": ${result.again}/${result.all} px as before`);
-  // #455 review r2: a highlight cleared, or the main texture and back, must bring the areas back over the main texture.
+  // #455: a highlight cleared, or the main texture and back, must bring the areas back over the main texture.
   if (
     result.lightAfterHighlight > 0 ||
     !result.areaTurned ||

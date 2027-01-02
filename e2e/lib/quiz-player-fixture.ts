@@ -211,7 +211,7 @@ export async function localQueue(page: Page): Promise<LocalQueueRecord[]> {
     if (!names.includes('mish-attempts')) return [];
     const db = await new Promise<IDBDatabase | null>((resolve) => {
       const req = indexedDB.open('mish-attempts');
-      // Gone since databases() (a sign-out): never create an empty one the app could not upgrade (DEVCR NIT-7).
+      // Gone since databases() (a sign-out): never create an empty one the app could not upgrade.
       req.onupgradeneeded = () => req.transaction?.abort();
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);

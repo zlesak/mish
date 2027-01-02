@@ -285,7 +285,7 @@ describe('saving answers (R48, ASM-054)', () => {
     expect(events.onRefused).toHaveBeenCalledWith(expect.anything(), false, 'q1');
     expect(scheduled).toHaveLength(0);
     expect(saver.status('q1')).toBe('failed');
-    // The server checks every answer of a submission: a refused one would make it refuse the whole quiz (NIT-2).
+    // The server checks every answer of a submission: a refused one would make it refuse the whole quiz.
     expect(saver.unsaved()).toEqual([]);
     // A new change of that question is a new answer: saved and, if still unsaved, submitted again.
     saver.draft('q1', single('b'));

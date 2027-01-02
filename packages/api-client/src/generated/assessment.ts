@@ -32,7 +32,7 @@ import { apiFetch } from '../fetcher.ts';
 /**
  * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
  * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
- * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
+ * registruje statické route před route s `{…Id}`.
  * @minLength 1
  * @maxLength 64
  * @pattern ^[A-Za-z0-9_-]+$
@@ -1019,7 +1019,7 @@ export type QuizResultsOverviewQuestionsItem = {
   type: QuestionType;
   /**
    * Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
-   * Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (DEVCR M3-1 NIT 5, main 30. 11.).
+   * Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (main 30. 11.).
    * @minimum 0
    */
   resultCount: number;

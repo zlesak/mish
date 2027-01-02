@@ -288,8 +288,8 @@ describe('body extraction (CH-025/026), beyond the port', () => {
   });
 });
 
-describe('review fixes (DEVCR-M2-11)', () => {
-  it('F5 / MAJOR-3: items sharing a resource share one image map, keyed by the resolved entry (a.png#k.png → a.png)', async () => {
+describe('shared resources', () => {
+  it('items sharing a resource share one image map, keyed by the resolved entry (a.png#k.png → a.png)', async () => {
     const files = ['p.html', ...Array.from({ length: 7999 }, (_, k) => `a.png#${k}.png`)];
     const items = Array.from(
       { length: 500 },

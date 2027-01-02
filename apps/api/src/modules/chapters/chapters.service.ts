@@ -321,7 +321,7 @@ export class ChaptersService {
     expected: number,
     principal: Principal,
   ): Promise<Result<ChapterView, AppError>> {
-    // DEVCR NIT-1: description, models and grants below come from `current` (read before the transaction); a restore over
+    // Description, models and grants below come from `current` (read before the transaction); a restore over
     // any other version is refused here already, so they are never older than the version the transaction checks.
     if (current.version !== expected) {
       return err(versionProblem(current));

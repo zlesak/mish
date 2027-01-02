@@ -1,4 +1,4 @@
-// Spectral function for the rule mish-answer-key-markers (.spectral.yaml, AUTH-025; M2-1 re-review NITs A and B). The
+// Spectral function for the rule mish-answer-key-markers (.spectral.yaml, AUTH-025). The
 // rule mish-student-no-answer-key finds an answer key by its schema's `x-mish-answer-key: true` marker and lets a
 // property that only looks like a key through with `x-mish-answer-key: false`. Both markers are therefore part of the
 // guard and are checked here, on the unresolved components of each file:
@@ -30,7 +30,7 @@ function markers(node, path, out) {
 
 const DOC_KEYS = new Set(['description', 'x-mish-answer-key-reveal']);
 
-/** A revealed key is exactly `$ref: '#/components/schemas/<target>'`, or `allOf` with that single $ref (NIT 1). */
+/** A revealed key is exactly `$ref: '#/components/schemas/<target>'`, or `allOf` with that single $ref. */
 function revealHolds(schema, target) {
   const ref = `#/components/schemas/${target}`;
   const rest = Object.keys(schema).filter((k) => !DOC_KEYS.has(k));

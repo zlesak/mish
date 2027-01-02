@@ -81,7 +81,7 @@ const defaultDeps: UploadDeps = { upload: uploadFile, follower: checkFollower, s
 /**
  * nginx's upload zone (30 r/min, burst 40, infra/nginx) answers 429 when a teacher uploads more files at once than it
  * allows, and 503 when the app is briefly away: both pass. The upload is repeated by itself after these delays, then
- * the row offers "Zkusit znovu" (DEVCR-M2-7 R2-1).
+ * the row offers "Zkusit znovu".
  */
 export const RETRY_DELAYS_MS = [2_000, 5_000, 10_000] as const;
 const isBusy = (error: unknown) => isApiError(error) && (error.status === 429 || error.status === 503);
@@ -100,7 +100,7 @@ export function useUploads(
   initialMode: GlbTextureMode = 'undecided',
 ) {
   // #244: the edited model's stored files start as entries (clean, never uploaded); new files join them. A stored GLB
-  // that keeps its own texture starts in `additional` (DEVCR MAJOR-1).
+  // that keeps its own texture starts in `additional`.
   const [entries, setEntries] = useState<readonly FileEntry[]>(initial);
   const [mode, setMode] = useState<GlbTextureMode>(initialMode);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);

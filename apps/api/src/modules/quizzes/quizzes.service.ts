@@ -60,7 +60,7 @@ import {
 const EVENT_VERSION = 1;
 
 /**
- * R41 / PLAN-M3 §8 (DEVCR-M3-2 MAJOR-3): itemIds and questionIds are minted in author order, so they MUST be random
+ * R41 / PLAN-M3 §8: itemIds and questionIds are minted in author order, so they MUST be random
  * and non-monotonic – a time-ordered id (ObjectId, ULID, UUIDv7) or a counter would let anyone who sees the shuffled
  * items sort them by id and recover the author order, i.e. the ordering key (QZ-017). UUID v4 from the CSPRNG.
  */

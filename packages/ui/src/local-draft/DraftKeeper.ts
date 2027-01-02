@@ -292,7 +292,7 @@ export class DraftKeeper<T> {
     if (!this.store || !key || this.writing === 'closed') return;
     if (!dirty) {
       // Every edit was reverted: nothing is left to protect, and the record written before would be offered stale next
-      // time (NIT-3). A write that is still due is dropped.
+      // time. A write that is still due is dropped.
       this.cancelDue();
       this.storedEdit = this.edit;
       if (this.hasRecord && this.writing === 'open') {

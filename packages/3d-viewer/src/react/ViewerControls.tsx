@@ -158,7 +158,7 @@ export function IconButton({
   }, [keys]);
 
   // Keep the shown tooltip inside the scene stage, which clips (overflow: hidden): centred over its button, then moved
-  // in from whichever edge it would cross (DEVCR-V3 T1: at 320 px two tooltips lost text). The centred position comes
+  // in from whichever edge it would cross (at 320 px two tooltips lost text). The centred position comes
   // from the button and the tooltip's layout width, never from the tooltip's own (already shifted) box: subpixel
   // rounding of the transform made that measure-and-shift loop forever at the stage edge (React #185 on the release,
   // #268). Measured again whenever focus or hover changes: the panel may have been laid out anew (narrow ↔ wide).

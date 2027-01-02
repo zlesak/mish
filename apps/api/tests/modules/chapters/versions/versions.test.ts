@@ -455,7 +455,7 @@ describe('CH-044: the history and restore are the owner’s and the admin’s on
     expect((await restore(id, 1, 2, carol)).status).toBe(200);
   });
 
-  it('round 2 (DEVCR MINOR-2): a version is looked up within its own chapter; dana asking her chapter for alice’s version number → 404, no content', async () => {
+  it('a version is looked up within its own chapter; dana asking her chapter for alice’s version number → 404, no content', async () => {
     const alices = await create({ name: 'Alicina kapitola', content: { blocks: [para('p1', 'Tajemství Alice')] } });
     await saved(alices, 1, 'Tajný text Alice');
     expect(await versions().countDocuments({ chapterId: alices, version: 1 })).toBe(1);
@@ -506,7 +506,7 @@ describe('CH-045: an image used only by the history is not cleaned up; restoring
     expect((await images().findOne({ _id: kept }))!.chapterIds).toEqual([id]);
   });
 
-  it('round 2 (DEVCR MINOR-1): the cleanup pages past 550 history-held candidates and deletes the 60 free ones behind them', async () => {
+  it('the cleanup pages past 550 history-held candidates and deletes the 60 free ones behind them', async () => {
     const old = new Date(Date.now() - 72 * 3600_000);
     const hex = (n: number) => n.toString(16).padStart(24, '0');
     // more held candidates than one page (BATCH 500), the free ones sorted after them
@@ -633,7 +633,7 @@ describe('#347 (CH-044): an image only the history holds can be read by whoever 
           .set(await bart())
       ).status,
     ).toBe(200);
-    // round 2 (DEVCR MINOR-1): no history right at all → no versions query
+    // No history right at all → no versions query
     const queried: string[] = [];
     const spies = (['find', 'findOne', 'distinct', 'countDocuments', 'aggregate'] as const).map((m) => {
       const original = Collection.prototype[m] as (...args: unknown[]) => unknown;
@@ -671,7 +671,7 @@ describe('#347 (CH-044): an image only the history holds can be read by whoever 
     expect((await image(kept, dana)).status).toBe(404);
   });
 
-  it('round 2 (DEVCR MINOR-2): the holders are read on the imageIds index with only chapterId returned', async () => {
+  it('the holders are read on the imageIds index with only chapterId returned', async () => {
     const { kept } = await historyOnly();
     const cursor = chaptersHoldingInHistory(t.db, kept);
     expect(await cursor.toArray()).toEqual([{ chapterId: expect.any(String) }]);
@@ -681,7 +681,7 @@ describe('#347 (CH-044): an image only the history holds can be read by whoever 
     expect(plan).not.toContain('COLLSCAN');
   });
 
-  it('round 2 (DEVCR MINOR-2): the permitted chapter is found behind a full batch of other holders', async () => {
+  it('the permitted chapter is found behind a full batch of other holders', async () => {
     const { id, kept } = await historyOnly();
     // the real version goes behind more than one batch of versions of other (missing / foreign) chapters
     const real = (await versions().findOne({ chapterId: id }))!;

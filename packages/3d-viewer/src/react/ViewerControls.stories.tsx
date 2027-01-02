@@ -301,7 +301,7 @@ function helpPlay({ openPanel = false, fits = false } = {}) {
       })
       .map((b) => b.getAttribute('aria-label'));
     await expect(covered).toEqual([]);
-    // A panel too low for its text scrolls: then it is a named region the keyboard enters with Tab (m5).
+    // A panel too low for its text scrolls: then it is a named region the keyboard enters with Tab.
     if (fits) await expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
     if (panel.scrollHeight > panel.clientHeight + 1) {
       await expect(panel).toHaveAttribute('role', 'region');
@@ -343,14 +343,14 @@ export const ControlHelpPhone: Story = {
   play: helpPlay(),
 };
 
-/** #452 on a phone (393 px), opened (DEVCR m1): the bar is a column beside the pad; the help covers neither. */
+/** #452 on a phone (393 px), opened: the bar is a column beside the pad; the help covers neither. */
 export const ControlHelpPhonePanelOpen: Story = {
   tags: ['viewport-393'],
   args: { help: { content: LONG_HELP } },
   play: helpPlay({ openPanel: true }),
 };
 
-/** #452 at 320 × 568, opened (DEVCR m1): the smallest phone. */
+/** #452 at 320 × 568, opened: the smallest phone. */
 export const ControlHelpPhone320PanelOpen: Story = {
   tags: ['viewport-320'],
   args: { help: { content: LONG_HELP } },

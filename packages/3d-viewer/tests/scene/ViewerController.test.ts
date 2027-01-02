@@ -241,9 +241,9 @@ describe('ViewerController (old three-javascript bridge)', () => {
     void controller.removeModel('model-1');
     await controller.idle();
 
-    // The failure is attributed to the model of the operation (DEVCR-M2-6 F1).
+    // The failure is attributed to the model of the operation.
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: '404' }), { modelId: 'model-1' });
-    // removeModel('model-1') aborts the model's own queued loads (DEVCR-V3 F1): its texture downloads are skipped.
+    // removeModel('model-1') aborts the model's own queued loads: its texture downloads are skipped.
     expect(scene.addOtherTexture).not.toHaveBeenCalled();
     expect(scene.addMainTexture).not.toHaveBeenCalled();
     expect(scene.removeOtherTexture).toHaveBeenCalledWith('model-1', 'mask-1');
@@ -431,7 +431,7 @@ describe('ViewerController.sync (React props → operations)', () => {
     scene.focusArea.mockReturnValueOnce(false);
     expect(await controller.focusArea()).toBe(false);
 
-    // The focus settles after its highlight: the button waits for it (DEVCR-268 m1).
+    // The focus settles after its highlight: the button waits for it.
     let settled = false;
     scene.areaFocusSettled.mockImplementationOnce(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));

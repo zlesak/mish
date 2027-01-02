@@ -7,8 +7,7 @@ import { useViewer } from './common/viewer';
 import { getListModelsByIdsQueryKey } from '@mish/api-client/models';
 
 // The listing and the reader are chunks of their own: the reader (content renderer, 3D scene) never loads the listing's
-// @mish/ui entries (filter bar, pagination, badges) and the listing never loads the reader's (nfr.md budgets, M2-3,
-// DEVCR-M2-8 budget note).
+// @mish/ui entries (filter bar, pagination, badges) and the listing never loads the reader's (nfr.md budgets, M2-3).
 const ChapterList = lazy(() => import('./list/ChapterList').then((m) => ({ default: m.ChapterList })));
 const ChapterReaderPage = lazy(() => import('./reader/ChapterReader').then((m) => ({ default: m.ChapterReaderPage })));
 // The public sample (CH-078), without an account.

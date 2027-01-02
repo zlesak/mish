@@ -1,4 +1,4 @@
-// zlesak/mish#409 (DEVCR B1): every catalog text the suite names (`<namespace>:<dotted.key>`, in specs, steps and
+// zlesak/mish#409: every catalog text the suite names (`<namespace>:<dotted.key>`, in specs, steps and
 // features) resolves through `catalogText`. A key moved or removed in @mish/i18n, or a namespace missing from `texts`,
 // fails here in the unit run instead of in a browser run against a stack.
 import { readdirSync, readFileSync } from 'node:fs';

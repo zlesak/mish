@@ -30,7 +30,7 @@ import { ChapterTextSearch } from '../../../src/modules/chapters/ports';
 
 // Chapter grants to groups against the real `courses` module (V11-7, ADR 0007 R60): the GroupDeleted consumer with its
 // tombstone (CRS-020, docs/events.md), the write conflict between createChapterAccessGrant and the consumer on the
-// group's guard document (DEVCR-V11-1 N9) and the measured cost of reading group membership in getChapter. Group
+// group's guard document and the measured cost of reading group membership in getChapter. Group
 // access in detail, list, search and quizzes, and the groups themselves: courses/courses.test.ts.
 
 const matrix = loadMatrix();
@@ -240,7 +240,7 @@ describe('CRS-020: deleting a group removes its chapter grants (GroupDeleted, id
     expect((await chapters().findOne({ _id: chapterId }))!.accessGrants).toEqual([]);
   });
 
-  it('DEVCR-V11-1 N9: createChapterAccessGrant ‖ the consumer write the same guard document – no grant to a deleted group survives', async () => {
+  it('createChapterAccessGrant ‖ the consumer write the same guard document – no grant to a deleted group survives', async () => {
     const groupId = await createGroup();
     const chapterId = await chapterOnlyFor(groupId);
     await chapters().updateOne({ _id: chapterId }, { $set: { accessGrants: [] } });

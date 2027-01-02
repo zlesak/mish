@@ -30,7 +30,7 @@ export function shuffledItems(q: SnapshotQuestion): readonly Item[] | null {
 
 /**
  * The shuffled order and letters of one attempt (R41, R50). `rng` MUST be backed by a CSPRNG whose state the student
- * cannot know, e.g. `() => crypto.randomInt(2 ** 32) / 2 ** 32` (DEVCR MAJOR-4, main 30. 11.): a generator seeded
+ * cannot know, e.g. `() => crypto.randomInt(2 ** 32) / 2 ** 32` (main 30. 11.): a generator seeded
  * from attemptId (or anything else in a response) lets the student recompute the plan and get the key back. Store
  * the returned plan server-side in the attempt; never send it, nor any seed.
  */

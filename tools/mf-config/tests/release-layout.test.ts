@@ -1,5 +1,5 @@
 // MF-04: assembling a release must never touch the live one: an existing version is refused, the new one appears
-// at once (copied to a temporary directory, then renamed), and `current` switches with one rename (DEVCR-V3 W8 #5).
+// at once (copied to a temporary directory, then renamed), and `current` switches with one rename.
 import {
   existsSync,
   mkdirSync,

@@ -116,7 +116,7 @@ function HeatmapView({ modelId, texture }: { modelId: string; texture: AreasText
         {t('heatmap.insufficient.text')}
       </Notification>
     );
-  // Only bands and the last day counted leave the server (daily cut-off, DEVCR-PV-9 MAJOR-1); noon UTC keeps the
+  // Only bands and the last day counted leave the server (daily cut-off); noon UTC keeps the
   // calendar date in any zone.
   const count = (
     <>

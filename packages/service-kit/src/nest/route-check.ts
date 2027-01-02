@@ -90,7 +90,7 @@ export class RouteCheck implements OnApplicationBootstrap {
                 `${where}: @Public() without an operation is only for the probes ${PROBE_ROUTES.join(', ')}`,
               );
           } else {
-            // F1: the listed operation binds exactly its contract route (method + path), and only once.
+            // The listed operation binds exactly its contract route (method + path), and only once.
             const route = this.matrix.publicRoutes.get(publicOp);
             if (route === undefined) problems.push(`${where}: ${publicOp} is not in the matrix public list`);
             else if (route.method !== method || route.path !== path) {

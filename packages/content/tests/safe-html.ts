@@ -64,7 +64,7 @@ export function unsafeParts(root: Element, allowed: Readonly<Record<string, read
         problems.push(`style "${value}" on <${tag}>`);
       } else if (name === 'href') {
         // The protocol a browser would navigate to, resolved like a link on the app's page.
-        // A value no URL parser reads navigates nowhere: not a finding, but never a crash (DEVCR NIT-2).
+        // A value no URL parser reads navigates nowhere: not a finding, but never a crash.
         let protocol: string | null;
         try {
           protocol = new URL(value, 'https://app.example/chapters/x').protocol;

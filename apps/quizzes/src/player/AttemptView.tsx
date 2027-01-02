@@ -180,7 +180,7 @@ export function AttemptView({
   const questions = attempt.questions;
   const total = questions.length;
   // An answer the server refused is not sent with the submission (saves.ts), so the result will say "Nezodpovězeno":
-  // the progress, the numbers and the summary say so already (DEVCR-M3-9 R2-2).
+  // the progress, the numbers and the summary say so already.
   const counts = (questionId: string) => saver.isAnswered(questionId) && !saver.isRefused(questionId);
   const answered = questions.filter((q) => counts(q.questionId)).length;
   const missing = questions.filter((q) => !counts(q.questionId));

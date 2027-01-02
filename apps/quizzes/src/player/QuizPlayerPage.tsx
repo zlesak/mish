@@ -514,7 +514,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           busy={busy}
           onContinue={() => void resume(phase.running.attemptId)}
           // The resume screen found the attempt closed by itself (a refused save, `online`, back in the tab): what
-          // replaces it takes the focus only when the focus goes away with it (DEVCR MINOR-7); otherwise the error stays
+          // replaces it takes the focus only when the focus goes away with it; otherwise the error stays
           // an alert and the lost card is left for the student to reach.
           onAttempt={(attempt) =>
             void play(attempt, true, focusGoesWithResume).catch((error: unknown) =>

@@ -268,7 +268,7 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
         if (isElement(node) && node.tagName === 'br') out += '<br>';
         continue;
       }
-      // An image inside inline content (list item, cell, quote, heading) has no place in v1: reported (NIT-5).
+      // An image inside inline content (list item, cell, quote, heading) has no place in v1: reported.
       if (node.tagName === 'img') {
         // A paragraph's refused image is reported already, by why it was refused.
         if (!refused.has(node))
@@ -289,7 +289,7 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
           out += children;
         } else {
           // A relative link to a JPG, PNG or GIF (the archive's figures): the text stays and the image follows the
-          // block as an image block, alt = the link text (user decision, M2-11 round 4). Any other link into the
+          // block as an image block, alt = the link text (user decision, M2-11). Any other link into the
           // archive or a page anchor: the text stays and the summary counts it. Other schemes (javascript:, data:,
           // vbscript:) are dropped without a word.
           const relative = href !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(href);

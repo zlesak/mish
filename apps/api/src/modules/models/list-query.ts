@@ -18,7 +18,7 @@ export function modelFilter(
   if (query.state !== undefined) where.push({ state: query.state });
   if (query.creatorId !== undefined) where.push({ creatorId: { $in: query.creatorId } });
   // model.yaml: a case- and accent-insensitive part of the author's name (`creatorNameKey`), literal like the
-  // chapters filter (DEVCR-M2-9 MINOR-3).
+  // chapters filter.
   const creatorName = normalizeSearchText(query.creatorName ?? '');
   if (creatorName) where.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
   if (query.ownerId !== undefined) where.push({ ownerId: { $in: query.ownerId } });

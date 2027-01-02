@@ -50,7 +50,7 @@ export interface MoodleImportDialogProps {
    */
   target?: { chapterId: string; version: number; name: string; dirty: boolean };
   /**
-   * PV-12 (DEVCR-PV-12 MINOR-1): the import was written into `target`, however the dialog ends – its summary closed
+   * PV-12: the import was written into `target`, however the dialog ends – its summary closed
    * (X, Escape) or the import sent to the background and finished later. The editor reads the chapter again.
    * ("Zobrazit v editoru" is `onOpenEditor`.)
    */

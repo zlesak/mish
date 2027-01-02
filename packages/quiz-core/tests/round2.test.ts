@@ -1,4 +1,4 @@
-// DEVCR M3-2 round 1 findings (MAJOR-1…5, NIT-4/5/6), test-first.
+// M3-2: input that must never throw, reserved ids and the edges of the key.
 import { randomUUID } from 'node:crypto';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ const sampleModelsRef = () => sampleModels.get('model-1')!;
 const PROTO_NAMES = ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'prototype', 'isPrototypeOf'];
 const opts = () => ({ makeId: counterIds('n'), previous: sampleQuiz });
 
-describe('MAJOR-1: normalizeQuiz / parseQuiz never throw on any JSON input', () => {
+describe('normalizeQuiz / parseQuiz never throw on any JSON input', () => {
   it('R42: question types named like prototype properties are refused as unknown, not thrown', () => {
     for (const type of PROTO_NAMES) {
       const body = {
@@ -85,7 +85,7 @@ describe('MAJOR-1: normalizeQuiz / parseQuiz never throw on any JSON input', () 
   });
 });
 
-describe('MAJOR-2: reserved ids (main 30. 11., refines decision 2)', () => {
+describe('reserved ids (main 30. 11., refines decision 2)', () => {
   it('R41: ids named like Object.prototype properties are invalid and re-minted', () => {
     for (const id of PROTO_NAMES) {
       expect(ID_PATTERN.test(id) && isValidId(id)).toBe(false);
@@ -118,7 +118,7 @@ describe('MAJOR-2: reserved ids (main 30. 11., refines decision 2)', () => {
   });
 });
 
-describe('MAJOR-3: the makeId contract (random, non-monotonic)', () => {
+describe('the makeId contract (random, non-monotonic)', () => {
   it("R41: with random ids (randomUUID) sorting the student's items by itemId tells nothing about the key", () => {
     // the editor sends temporary ids in author order = correct order (QZ-017), the server mints random ones
     const n = 4;
@@ -146,7 +146,7 @@ describe('MAJOR-3: the makeId contract (random, non-monotonic)', () => {
   });
 });
 
-describe('MAJOR-4: the plan generator is a parameter (any CSPRNG-backed Rng works)', () => {
+describe('the plan generator is a parameter (any CSPRNG-backed Rng works)', () => {
   it('R41: createAttemptPlan takes any Rng; a crypto-backed one gives a valid plan', () => {
     const s = snap();
     const plan = createAttemptPlan(s, () => Math.random());
@@ -155,7 +155,7 @@ describe('MAJOR-4: the plan generator is a parameter (any CSPRNG-backed Rng work
   });
 });
 
-describe('MAJOR-5: TS-01 for ASM-026…028', () => {
+describe('TS-01 for ASM-026…028', () => {
   const s = snap();
   const plan = createAttemptPlan(s, seededRng('asm'));
 
@@ -186,16 +186,16 @@ describe('MAJOR-5: TS-01 for ASM-026…028', () => {
   });
 });
 
-describe('NITs fixed in scope', () => {
+describe('fixed in scope', () => {
   const s = snap();
   const plan = createAttemptPlan(s, seededRng('nit'));
 
-  it('NIT-4 / QZ-048: checkQuizRefs finds the key area by its id', () => {
+  it('QZ-048: checkQuizRefs finds the key area by its id', () => {
     const models = new Map([['model-1', { published: true, areas: { 'tex-1': areasOf(['#aabbcc']) } }]]);
     expect(checkQuizRefs(sampleQuiz, { models }, 'publish')).toEqual([]);
   });
 
-  it('NIT-5 / R47: a stored student answer never serializes as a key (copied by its own shape)', () => {
+  it('R47: a stored student answer never serializes as a key (copied by its own shape)', () => {
     const g = grade(s, plan, [{ questionId: 'q5', answer: { type: 'OPEN_TEXT', text: 'x' } }]);
     const poisoned = {
       ...g,
@@ -210,13 +210,13 @@ describe('NITs fixed in scope', () => {
     );
   });
 
-  it('NIT-6 / ASM-037: isCorrect refuses a wrong type for single choice and texture', () => {
+  it('ASM-037: isCorrect refuses a wrong type for single choice and texture', () => {
     expect(isCorrect(s.questions[0]!, plan, { type: 'MULTIPLE_CHOICE', itemIds: ['s2'] } as Answer)).toBe(false);
     const letter = plan.questions[5]!.letters!.find((l) => l.color === '#aabbcc')!.letter;
     expect(isCorrect(s.questions[5]!, plan, { type: 'SINGLE_CHOICE', letter } as never)).toBe(false);
   });
 
-  it('NIT-6 / R41: a NEW question never keeps itemIds of another stored question', () => {
+  it('R41: a NEW question never keeps itemIds of another stored question', () => {
     const body = { ...sampleQuiz, questions: [{ ...sampleQuiz.questions[0]!, questionId: undefined }] } as never;
     const r = parseQuiz(body, { previous: sampleQuiz, makeId: counterIds('x') });
     expect(
@@ -234,7 +234,7 @@ describe('NITs fixed in scope', () => {
   });
 });
 
-describe('contract alignment (main 30. 11. after the M3-1 review)', () => {
+describe('contract alignment (main 30. 11., M3-1)', () => {
   const s = snap();
   const plan = createAttemptPlan(s, seededRng('contract'));
 

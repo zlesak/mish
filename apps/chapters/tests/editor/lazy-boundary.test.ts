@@ -84,7 +84,7 @@ describe('the editor loads lazily', () => {
     ]);
   });
 
-  it('mutant: an eager @mish/ui/menu import in the toolbar is reported (DEVCR-M3-14 NIT 4); a type import is not', () => {
+  it('mutant: an eager @mish/ui/menu import in the toolbar is reported; a type import is not', () => {
     const toolbar = path.join('editor', 'content', 'EditorToolbar.tsx');
     expect(read(toolbar)).toMatch(/^import type \{[^}]*\} from '@mish\/ui\/menu';$/m);
     const mutated = (f: string) =>

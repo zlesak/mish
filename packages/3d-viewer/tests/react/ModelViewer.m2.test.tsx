@@ -132,7 +132,7 @@ describe('Model teď není dostupný (#50)', () => {
     expect(onUnavailable).toHaveBeenCalledWith('draft');
   });
 
-  it('DEVCR F1: a 404 on a texture of another model leaves the active one alone; that model says so when shown', async () => {
+  it('a 404 on a texture of another model leaves the active one alone; that model says so when shown', async () => {
     const skullWithStaleMask = { ...skull, textures: [{ id: 'mask', url: '/api/models/skull/files/gone' }] };
     serve({ [femur.url]: OBJ, [skull.url]: OBJ });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -191,7 +191,7 @@ describe('Model teď není dostupný (#50)', () => {
     expect(state()).not.toBe('unavailable');
   });
 
-  it('DEVCR N2: 410 Gone is "not available" as well', async () => {
+  it('410 Gone is "not available" as well', async () => {
     serve({ [femur.url]: 410 });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const onError = vi.fn();
@@ -205,7 +205,7 @@ describe('Model teď není dostupný (#50)', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
-  it('DEVCR N3: the live region of the state exists before its text, so the change is announced', async () => {
+  it('the live region of the state exists before its text, so the change is announced', async () => {
     serve({ [femur.url]: 404 });
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await renderWithI18n(<ModelViewer models={[femur]} activeModelId="femur" detectWebGL2={() => true} />);
@@ -370,7 +370,7 @@ describe('highlightArea from outside (#48)', () => {
     expect(await screen.findByText('Vybraná oblast: Hlavice')).toBeTruthy();
   });
 
-  it('DEVCR N4: an unknown texture or colour is a no-op with a warning (false), also when it was waiting', async () => {
+  it('an unknown texture or colour is a no-op with a warning (false), also when it was waiting', async () => {
     serve({ [femur.url]: OBJ, [skull.url]: OBJ });
     const highlights = recordHighlights();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

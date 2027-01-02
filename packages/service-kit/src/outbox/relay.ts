@@ -289,7 +289,7 @@ export class OutboxRelay {
       // The only dedup: the record read in the transaction's snapshot. A concurrent delivery of the same pair (lease
       // takeover) collides as a WriteConflict, which withTransaction retries, and the retry sees the record. Every
       // other error, a duplicate key from the consumer's own writes included, is a failed delivery: retry, then
-      // dead-letter (DEVCR M3). Never treat an error as "already processed".
+      // dead-letter. Never treat an error as "already processed".
       if ((await consumed.findOne({ _id: id }, { session })) !== null) return;
       await consumed.insertOne(
         { _id: id, consumer: consumer.name, eventId: event.eventId, at: new Date() },

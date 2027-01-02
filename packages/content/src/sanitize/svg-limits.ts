@@ -1,5 +1,5 @@
 // Limits shared by the browser's cheap SVG check (url.ts, core) and the server's whitelist (svg.ts, schema entry),
-// in a file of their own so the core does not pull the whitelist in (DEVCR-M2-11 F7).
+// in a file of their own so the core does not pull the whitelist in.
 
 /** Largest SVG kept in a chapter (decoded bytes); Moodle diagrams are far smaller (orchestrator decision D2). */
 export const MAX_SVG_BYTES = 512 * 1024;

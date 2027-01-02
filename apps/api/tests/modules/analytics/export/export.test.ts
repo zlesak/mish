@@ -41,7 +41,7 @@ import { leaveDownload, stalledDownload } from '../../../shared/download.fixture
 // GridFS. Seeded `analytics_statements` stand in for the producers (AN-3, AN-7).
 
 // The export key never leaves the job's memory, so the test cannot read it from anywhere – which is the point. To prove
-// that it is stored nowhere (DEVCR-AN-9 MAJOR-3) the mapper factory is wrapped: it records every key a run uses (the
+// that it is stored nowhere the mapper factory is wrapped: it records every key a run uses (the
 // one the service passes, or the random one it would get) and what the mapper produced, then maps with the real code.
 // The default random key of xapi.ts itself is guarded by xapi.test.ts (two mappers without a key share nothing).
 const runs = vi.hoisted(() => ({
@@ -143,7 +143,7 @@ const bart = () => as('bart', ['student']);
 
 // ------------------------------------------------------------------------------------------------------ seeding
 const KEYS = ['learner-01-aaaaaaaaaaa', 'learner-02-aaaaaaaaaaa', 'learner-03-aaaaaaaaaaa'];
-// October 2026, inside an hour: the export must round it down (R80, DEVCR-AN-9 MAJOR-1).
+// October 2026, inside an hour: the export must round it down (R80).
 const IN = (day: number) => new Date(Date.UTC(2026, 9, day, 10, 37, 12, 345));
 const PERIOD = { from: '2026-10-01T00:00:00Z', to: '2026-11-01T00:00:00Z' };
 const ctx = (extra: Partial<LearningStatement['c']> = {}) => ({ src: 'server' as const, rel: 'test', ...extra });
@@ -367,7 +367,7 @@ describe('the export file (NDJSON xAPI 1.0.3)', () => {
     // 3 quiz completions × (1 + 2) + 2 chapter openings in October.
     expect(lines).toHaveLength(11);
     expect(op.result?.statementCount).toBe(11);
-    // A finished export reports completion, not the last estimate of the loop (it stayed at 95 % before, AN-10 review),
+    // A finished export reports completion, not the last estimate of the loop (it stayed at 95 % before, AN-10),
     // and no stale step: the operations kit sets this on every succeeded operation (#318).
     expect(op.progress).toEqual({ percent: 100 });
     expect(op.resource).toMatchObject({ type: 'learning-export', location: `/api/analytics/exports/${op.id}/file` });
@@ -384,7 +384,7 @@ describe('the export file (NDJSON xAPI 1.0.3)', () => {
     const completedIds = new Set(statements.filter((s) => s.verb.id.endsWith('/completed')).map((s) => s.id));
     for (const a of statements.filter((s) => s.verb.id.endsWith('/answered')))
       expect(completedIds.has(a.context!.statement!.id)).toBe(true);
-    // R80 (user's decision on DEVCR-AN-9 MAJOR-1/2): whole UTC hours, whole seconds, no attempt number, no answer key.
+    // R80 (user's decision): whole UTC hours, whole seconds, no attempt number, no answer key.
     for (const s of statements) {
       expect(s.timestamp).toMatch(/^2026-10-\d{2}T10:00:00\.000Z$/);
       if (s.result?.duration !== undefined) expect(s.result.duration).toMatch(/^PT\d+S$/);
@@ -523,7 +523,7 @@ describe('the objection applies to the export (AN-052, ADR 0008 R74)', () => {
     expect(new Set(statements.map((s) => s.actor.account.name))).toContain(pseudonymOf(KEYS[0]!, key!));
     expect(statements.some((s) => s.actor.account.name === objectorName)).toBe(false);
     expect(statements.some((s) => s.verb.id.endsWith('/interacted'))).toBe(false);
-    // With a filter too (DEVCR mK): the objector's qz1 completion is not in the quiz export.
+    // With a filter too: the objector's qz1 completion is not in the quiz export.
     const quizBefore = runs.keys.length;
     const quiz = await exportOf({ ...PERIOD, quizId: 'qz1' });
     const [quizKey] = runs.keys.slice(quizBefore);
@@ -572,7 +572,7 @@ describe('the objection applies to the export (AN-052, ADR 0008 R74)', () => {
 });
 
 // -------------------------------------------------------------------------------------- cancel, failure, retry
-describe('cancel, failure and retry (OPS-004, DEVCR-AN-9 MAJOR-4)', () => {
+describe('cancel, failure and retry (OPS-004)', () => {
   it('the kind runs one export at a time per process and can be cancelled', () => {
     const definitions: { kind: string; concurrency?: number; cancellable: boolean }[] = [];
     const fake = {

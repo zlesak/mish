@@ -25,7 +25,7 @@ interface State {
 
 /**
  * Error boundary of the shell. Used around each remote (MF-06; mounted with `key={name}` so the failure of one remote
- * does not stick to the next, prototype finding 5), around lazily loaded shell parts (account menu) and once around
+ * does not stick to the next), around lazily loaded shell parts (account menu) and once around
  * the whole app, so no failure can leave a blank page. Every caught error goes to RUM as `boundary` (VO-03, FE-07).
  */
 export class ErrorBoundary extends Component<Props, State> {

@@ -667,7 +667,7 @@ describe('#115 through the API: the operation fails, no chapter, the archive is 
   });
 });
 
-describe('F6: the conversion has its own deadline and is never retried (DEVCR-M2-11 MAJOR-2, MINOR-1)', () => {
+describe('the conversion has its own deadline and is never retried', () => {
   it('past the deadline → failed ARCHIVE_REJECTED tooComplex after ONE attempt, no chapter, archive deleted', async () => {
     const options = app.get<ImportOptions>(IMPORT_OPTIONS);
     const before = options.MOODLE_IMPORT_CONVERT_MS;

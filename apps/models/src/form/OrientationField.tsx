@@ -82,7 +82,7 @@ function AxisSelect({
 export function OrientationField({ value, onChange }: OrientationFieldProps) {
   const { t } = useTranslation('models');
   const id = useId();
-  // DEVCR-PV-14 MINOR-1 (WCAG 2.4.3): the pressed button unmounts, so focus moves on to what replaced it – the front
+  // WCAG 2.4.3: the pressed button unmounts, so focus moves on to what replaced it – the front
   // select after "Nastavit orientaci", the set button after "Smazat orientaci" – instead of falling to <body>.
   const frontRef = useRef<HTMLSelectElement>(null);
   // @mish/ui Button takes no ref: its wrapper holds it.

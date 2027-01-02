@@ -1,7 +1,7 @@
 // Where the tour's bubble goes (#456): below its target, else above it, else docked to the bottom of the screen. On a
 // narrow screen (where it is always docked) it goes to the top instead when the bottom would cover the start of a
 // target the page cannot scroll any higher (#474). Our own placement instead of React Aria's
-// popover, which closes on scroll (#452 review): the tour must survive page and stage scrolling and follow its target.
+// popover, which closes on scroll (#452): the tour must survive page and stage scrolling and follow its target.
 
 /**
  * `docked-top`: narrow screens only – docked to the top of the screen, away from a target whose start the bottom dock
@@ -41,7 +41,7 @@ interface PlacementInput {
   /**
    * The page is scrolled as far down as it goes, so the target cannot come any higher. Until then (the step's own
    * scroll is still bringing the target up) the bubble stays at the bottom: deciding the top earlier made it jump to
-   * the top and back while the scroll ran (#474 review).
+   * the top and back while the scroll ran (#474).
    */
   scrolledToEnd?: boolean;
 }

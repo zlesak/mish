@@ -1,5 +1,4 @@
-// A memory bound for GLB files before GLTFLoader (and the Meshopt decoder) parse them (DEVCR-M3-3 NIT-1, DEVCR-M3-12
-// MAJOR-1). The server re-codes a GLB only within its memory budget; a GLB whose JSON *declares* huge data is left
+// A memory bound for GLB files before GLTFLoader (and the Meshopt decoder) parse them. The server re-codes a GLB only within its memory budget; a GLB whose JSON *declares* huge data is left
 // `unchanged` and served to viewers as the original. Only some declarations make the browser allocate:
 // - an accessor WITHOUT a bufferView: GLTFLoader allocates `count × components` zero-filled elements;
 // - a sparse accessor: a full `count × components` output array (a copy of the view, or zeros) plus the sparse

@@ -15,7 +15,7 @@ import {
   type ImageBlock,
   type ListItem,
 } from '@mish/content';
-// The SVG whitelist lives only here (server and editor), not in the reader's core (DEVCR-M2-11 F7).
+// The SVG whitelist lives only here (server and editor), not in the reader's core.
 import { checkSvgDataUrl } from '../sanitize/svg.js';
 
 export {
@@ -31,17 +31,16 @@ export {
 
 export const CONTENT_LIMITS = Object.freeze({
   /**
-   * The stored document as UTF-8 JSON (DEVCR-M2-2 MINOR-3). Images are files since v1.1 (ADR 0007 R58, CH-033): a
+   * The stored document as UTF-8 JSON. Images are files since v1.1 (ADR 0007 R58, CH-033): a
    * stored block carries only `file.imageId`, so 2 MiB is text and tables. The server checks it on the document it is
-   * about to store (`storedDocumentBytes`). v1 had 16 MiB for base64 images; there is no data to convert (D8, #234 T4).
+   * about to store (`storedDocumentBytes`). v1 had 16 MiB for base64 images; there is no data to convert (D8, #234).
    */
   documentBytes: 2 * 1024 * 1024,
   /**
    * What one save request (and `parseContent`) may carry. Since V11-6 the editor uploads every picture itself (chosen,
    * dropped, pasted as a file or as a data URL: `uploadChapterImage`) and a save carries only ids, so the request is as
-   * large as the stored document. Until then it was v1's 16 MiB, because pasted data URLs travelled with the save
-   * (DEVCR-V11-5 MAJOR-1). The body limits of chapter save (Nest `bodyLimits`, the nginx location `2m`) follow this
-   * value; a data URL from another client is refused by the server (CH-033, #234 T4), a large body with 413.
+   * large as the stored document. Until then it was v1's 16 MiB, because pasted data URLs travelled with the save. The body limits of chapter save (Nest `bodyLimits`, the nginx location `2m`) follow this
+   * value; a data URL from another client is refused by the server (CH-033, #234), a large body with 413.
    */
   requestBytes: 2 * 1024 * 1024,
   blocks: 2000,
@@ -88,7 +87,7 @@ const imageUrl = z.string().check(
 /**
  * The image of a block (CH-033, ADR 0007 R58): `{ imageId }` of an uploaded image, or `{ url }` with a data URL (what the
  * editor holds while it uploads, and what the Moodle import builds before it stores the file). The server never stores
- * a data URL: a save carrying one is refused (`image-data-url`, #234 T4). Exactly one of the two.
+ * a data URL: a save carrying one is refused (`image-data-url`, #234). Exactly one of the two.
  */
 const imageFile = z.pipe(
   z

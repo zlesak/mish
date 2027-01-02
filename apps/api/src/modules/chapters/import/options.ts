@@ -22,13 +22,13 @@ export const importOptionsSchema = z
     MOODLE_IMPORT_MAX_DURATION_S: z.coerce.number().int().min(10).max(MAX_UPLOAD_DURATION_S).default(3600),
     /**
      * Deadline of the conversion after VIRUS_SCAN (milliseconds): past it the import ends ARCHIVE_REJECTED tooComplex,
-     * final, never retried (DEVCR-M2-11 F6). Below MOODLE_IMPORT_TIMEOUT_MS.
+     * final, never retried. Below MOODLE_IMPORT_TIMEOUT_MS.
      */
     MOODLE_IMPORT_CONVERT_MS: z.coerce.number().int().min(1_000).max(600_000).default(60_000),
     /** Longest the conversion of one archive may run (operation timeout), milliseconds. */
     MOODLE_IMPORT_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(1_800_000).default(300_000),
   })
-  // Otherwise a deterministic conversion would run into the job timeout and be retried 10× (DEVCR-M2-11 R2-NIT-1).
+  // Otherwise a deterministic conversion would run into the job timeout and be retried 10×.
   .refine((o) => o.MOODLE_IMPORT_CONVERT_MS < o.MOODLE_IMPORT_TIMEOUT_MS, {
     error: 'MOODLE_IMPORT_CONVERT_MS must be below MOODLE_IMPORT_TIMEOUT_MS',
     path: ['MOODLE_IMPORT_CONVERT_MS'],

@@ -171,7 +171,7 @@ describe('stripMetadata', () => {
     expect(() => stripMetadata('image/webp', badRiff)).toThrow(MalformedImageError);
   });
 
-  it('NIT-6: JPEG APP0 is kept only as the minimal JFIF header (a JFIF thumbnail or a JFXX segment is dropped)', () => {
+  it('JPEG APP0 is kept only as the minimal JFIF header (a JFIF thumbnail or a JFXX segment is dropped)', () => {
     const plain = makeJpeg(8, 8);
     const app0 = plain.indexOf(Buffer.from([0xff, 0xe0]));
     const app0End = app0 + 2 + plain.readUInt16BE(app0 + 2);
@@ -195,7 +195,7 @@ describe('stripMetadata', () => {
     expect(Buffer.from(jpegJs.decode(clean).data).equals(Buffer.from(jpegJs.decode(plain).data))).toBe(true);
   });
 
-  it('NIT-6: PNG keeps the critical chunks and known rendering ones; unknown ancillary chunks (C2PA caBX, private) go', () => {
+  it('PNG keeps the critical chunks and known rendering ones; unknown ancillary chunks (C2PA caBX, private) go', () => {
     const phys = pngChunk('pHYs', Buffer.from([0, 0, 0x0b, 0x13, 0, 0, 0x0b, 0x13, 1]));
     const extra = [phys, pngChunk('caBX', Buffer.from(GPS_MARKER)), pngChunk('prVt', Buffer.from(GPS_MARKER))];
     const clean = stripMetadata('image/png', makePng(4, 3, { extra }));
@@ -204,7 +204,7 @@ describe('stripMetadata', () => {
     expect(sniffImage(clean)).toMatchObject({ ok: true, width: 4, height: 3 });
   });
 
-  it('MAJOR-4: JPEG Orientation survives as a minimal Exif block (only 0x0112); GPS and other tags go', () => {
+  it('JPEG Orientation survives as a minimal Exif block (only 0x0112); GPS and other tags go', () => {
     const tagged = makeJpeg(16, 8, { insert: [exifOrientationApp1(6)] });
     const clean = stripMetadata('image/jpeg', tagged);
     expect(clean.includes(GPS_MARKER)).toBe(false);
@@ -220,7 +220,7 @@ describe('stripMetadata', () => {
     ).toBe(true);
   });
 
-  it('MAJOR-4: PNG eXIf and WebP EXIF keep only the orientation too (WebP keeps its VP8X EXIF flag)', () => {
+  it('PNG eXIf and WebP EXIF keep only the orientation too (WebP keeps its VP8X EXIF flag)', () => {
     const png = stripMetadata('image/png', makePng(4, 3, { exif: exifTiff(8) }));
     expect(png.includes(GPS_MARKER)).toBe(false);
     expect(exifOrientation('image/png', png)).toBe(8);
@@ -231,7 +231,7 @@ describe('stripMetadata', () => {
     expect(webp.readUInt32LE(4)).toBe(webp.length - 8);
   });
 
-  it('MAJOR-4: a broken or hostile TIFF block gives orientation 1 and is dropped, never read out of bounds', () => {
+  it('a broken or hostile TIFF block gives orientation 1 and is dropped, never read out of bounds', () => {
     const broken = exifTiff(6);
     broken.writeUInt32LE(0xfffffff0, 4); // IFD0 offset past the end
     const huge = exifTiff(6);
@@ -264,7 +264,7 @@ describe('stripMetadata', () => {
     }
   });
 
-  it('MAJOR-4: prepareImage stores the display size: width and height swapped for orientations 5–8', () => {
+  it('prepareImage stores the display size: width and height swapped for orientations 5–8', () => {
     for (const [orientation, size] of [
       [1, [16, 8]],
       [3, [16, 8]],

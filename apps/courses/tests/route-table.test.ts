@@ -1,4 +1,4 @@
-// W14 (DEVCR-V5 r2-1): every route this app renders comes from its route list (src/routes.ts), which the e2e
+// W14: every route this app renders comes from its route list (src/routes.ts), which the e2e
 // sweep visits; a literal path that nothing links to would otherwise never be swept.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';

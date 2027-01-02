@@ -1956,7 +1956,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
   });
 
-  it('DEVCR MAJOR-2: a refused publish (409 ACCESS_ALL_EXISTS) shows the problem’s own text and keeps the choice', async () => {
+  it('a refused publish (409 ACCESS_ALL_EXISTS) shows the problem’s own text and keeps the choice', async () => {
     publishStatus = 409;
     publishCode = 'ACCESS_ALL_EXISTS';
     const dialog = await openDialog();
@@ -2002,7 +2002,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     expect(within(again).queryByRole('alert')).toBeNull();
   });
 
-  it('DEVCR MAJOR-2: a new chapter refused on publish lands on its edit page with the same choice (not "all signed-in")', async () => {
+  it('a new chapter refused on publish lands on its edit page with the same choice (not "all signed-in")', async () => {
     publishStatus = 409;
     publishCode = 'ACCESS_ALL_EXISTS';
     await openNew();
@@ -2023,7 +2023,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     expect(await within(again).findByText(ta('target.group', { name: '1. ročník' }))).toBeTruthy();
   });
 
-  it('DEVCR MAJOR-2: a refused publish for a group deleted meanwhile (422 GROUP_NOT_FOUND) shows that problem', async () => {
+  it('a refused publish for a group deleted meanwhile (422 GROUP_NOT_FOUND) shows that problem', async () => {
     publishStatus = 422;
     publishCode = 'VALIDATION_FAILED';
     publishErrors = [{ pointer: '/access/targets/0/groupId', code: 'GROUP_NOT_FOUND' }];
@@ -2036,7 +2036,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     expect(await screen.findByText(ta('add.groupGone'))).toBeTruthy();
   });
 
-  it('DEVCR MAJOR-2: "selected" while a direct "all signed-in" grant exists cannot be confirmed (it would be refused)', async () => {
+  it('"selected" while a direct "all signed-in" grant exists cannot be confirmed (it would be refused)', async () => {
     grants = [allGrant];
     const dialog = await openDialog();
     await within(dialog).findByText(ta('publish.existing', { count: 1 }));
@@ -2132,7 +2132,7 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(screen.queryByText(t('editor.notOwner.title'))).toBeNull();
   });
 
-  it('round 2 (MAJOR-1, CH-043): the confirmation names the subchapter models the restore removes and does not promise an undo', async () => {
+  it('CH-043: the confirmation names the subchapter models the restore removes and does not promise an undo', async () => {
     // saved chapter: "Tělo kosti" (s2) has Holenní kost; version 2 has no headings at all
     await openStored();
     await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
@@ -2253,7 +2253,7 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(screen.queryByText(t('editor.models.error'))).toBeNull();
   });
 
-  it('round 2 (MAJOR-1): no subchapter model lost → no such warning', async () => {
+  it('no subchapter model lost → no such warning', async () => {
     await openStored({ subchapterModels: [], modelIds: ['femur'] });
     await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
@@ -2263,7 +2263,7 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(within(dialog).queryByRole('list', { name: /model/i })).toBeNull();
   });
 
-  it('round 2 (NIT-3): a restore deletes the local draft; nothing is offered afterwards', async () => {
+  it('a restore deletes the local draft; nothing is offered afterwards', async () => {
     await drafts.store!.put('alice-sub:chapter:c1', {
       baseVersion: 3,
       savedAt: Date.now() + 1000,

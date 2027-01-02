@@ -93,7 +93,7 @@ export const XssCorpus: Story = {
 };
 
 /**
- * DEVCR-M2-2 probe (MINOR-2): link and area link whose text is only a space. They render as text, so axe finds no
+ * Link and area link whose text is only a space. They render as text, so axe finds no
  * button or link without a name.
  */
 export const BlankLinkText: Story = {

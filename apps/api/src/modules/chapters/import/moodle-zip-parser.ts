@@ -86,7 +86,7 @@ export async function parseMoodleZip(
     ? []
     : [{ code: 'PAGE_ENCODING', source: MANIFEST }];
   // One image map per resource, shared by every item that points at it, keyed by the archive entry it resolves to
-  // (DEVCR-M2-11 MAJOR-3: 500 items × 8000 hrefs of one resource were 4 M map entries). At most one key per entry.
+  // (500 items × 8000 hrefs of one resource were 4 M map entries). At most one key per entry.
   const byResource = new Map<string, ReadonlyMap<string, ZipEntry>>();
   const imagesOf = (id: string, resource: { base: string; files: readonly string[] }) => {
     const known = byResource.get(id);

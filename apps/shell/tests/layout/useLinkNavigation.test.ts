@@ -45,7 +45,7 @@ describe('client-side link navigation', () => {
   });
 });
 
-// DEVCR-V5 MAJOR 2: "Spravovat účet" (/auth/realms/mish/account) became a router navigation and showed the shell's
+// "Spravovat účet" (/auth/realms/mish/account) became a router navigation and showed the shell's
 // 404. Paths the server answers itself must load as documents.
 describe('paths the SPA does not serve load as documents', () => {
   it.each([

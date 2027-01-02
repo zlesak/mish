@@ -66,7 +66,7 @@ describe('the worker side', () => {
 
   it('decodes like the viewer shows the mask: browser colour management, nearest-neighbour scaling, no smoothing', async () => {
     // The viewer draws the mask from an <img> (default colour management), so the check decodes the same way;
-    // 'pixelated' keeps the colours exact when scaling down (DEVCR M2-14a MINOR 3).
+    // 'pixelated' keeps the colours exact when scaling down.
     const bitmap = { close: vi.fn() };
     const create = vi.fn(async () => bitmap);
     const context = {

@@ -18,7 +18,7 @@ const ON_POLE = 1e-9;
  *
  * - A straight line between two camera positions crosses the model whenever the view direction changes a lot (front →
  *   back passed exactly through the target); this path keeps at least the smaller of the two end distances.
- * - The polar angle stays between the two ends, so the path never crosses a pole. A great circle (DEVCR N1) went over
+ * - The polar angle stays between the two ends, so the path never crosses a pole. A great circle went over
  *   the top on front ↔ top and turned the picture upside down within one frame; here the picture turns smoothly.
  * - Opposite azimuths (front → back) always turn the same way: past the model's +x side.
  * - An end on a pole has no azimuth of its own and takes the other end's, so the flight does not spin there.

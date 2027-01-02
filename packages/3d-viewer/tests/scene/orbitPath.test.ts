@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PRESET_DIRECTIONS } from '../../src/scene/CameraActions';
 import { orbitPoint, type OrbitEnds } from '../../src/scene/orbitPath';
 
-// #268 DEVCR M2: preset and default-view flights orbit around the model instead of cutting through it.
+// #268: preset and default-view flights orbit around the model instead of cutting through it.
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -110,7 +110,7 @@ describe('orbitPoint (#268 flights around the target)', () => {
     expect(position.distanceTo(v(0, 0, 3))).toBeLessThan(1e-9);
   });
 
-  it('#268 DEVCR N1: front ↔ top and a raised front → back never flip the picture (no pole crossing)', () => {
+  it('#268: front ↔ top and a raised front → back never flip the picture (no pole crossing)', () => {
     // P, then ↑ a few times: the camera is raised straight above the front (azimuth exactly 0).
     const raisedFront = v(0, Math.sin(1.2), Math.cos(1.2)).multiplyScalar(3);
     for (const [from, to] of [
@@ -129,7 +129,7 @@ describe('orbitPoint (#268 flights around the target)', () => {
     }
   });
 
-  it('#268 DEVCR m1: a small turn is still a turn and ends exactly at the new direction', () => {
+  it('#268: a small turn is still a turn and ends exactly at the new direction', () => {
     const from = v(0, 0, 3);
     const to = v(3 * Math.sin(0.05), 0, 3 * Math.cos(0.05));
     const flight = ends(from, to);

@@ -718,7 +718,7 @@ describe('#286 the layer does not get in the way of the model', () => {
 
   it('#451 is painted under the chrome: the camera panel, the rail and the view cube are above every chip, the selected one too', () => {
     // The stage's layers, bottom to top: the callouts (their own stacking context, so the selected chip's z-index of 1
-    // counts only among the chips), the camera panel, the rail and the view cube (above the panel, VUI R2).
+    // counts only among the chips), the camera panel, the rail and the view cube (above the panel).
     const level = (name: string) => Number(new RegExp(`--${name}: (\\d+);`).exec(rule('.stage'))?.[1]);
     const callouts = level('callouts-layer');
     const controls = level('controls-layer');

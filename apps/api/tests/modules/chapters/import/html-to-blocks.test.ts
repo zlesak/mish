@@ -242,7 +242,7 @@ describe('caps of one page (memory and CPU bounded)', () => {
   });
 });
 
-describe('NIT-5: an image inside a list item or a table cell is reported, not silently lost', () => {
+describe('an image inside a list item or a table cell is reported, not silently lost', () => {
   it('IMAGE_IN_INLINE', async () => {
     const { skipped } = await htmlToBlocks(
       '<ul><li>a <img src="x.png" alt="x"></li></ul><table><tr><td><img src="y.png"></td></tr></table>',
@@ -273,7 +273,7 @@ describe('an image without a source in a paragraph is still reported', () => {
   );
 });
 
-describe('a link to an image inside the archive becomes an image block (user decision, M2-11 round 4)', () => {
+describe('a link to an image inside the archive becomes an image block (user decision, M2-11)', () => {
   const resolve = async (src: string) =>
     src.includes('missing') ? { skip: { code: 'MISSING_IMAGE', source: src } } : { url: PNG };
   it('the link text stays as text; an image block with alt = link text follows its paragraph', async () => {

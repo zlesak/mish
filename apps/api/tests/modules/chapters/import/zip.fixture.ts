@@ -117,7 +117,7 @@ ${resources}
 
 /**
  * A raw deflate stream of about `bytes` bytes that decodes to nothing: empty stored blocks (5 B each) and a final empty
- * fixed block (DEVCR-M2-11 `emptyDeflate`, the shape of reread-*.zip).
+ * fixed block (the shape of reread-*.zip).
  */
 export function emptyDeflate(bytes: number): Buffer {
   const block = Buffer.from([0x00, 0x00, 0x00, 0xff, 0xff]);

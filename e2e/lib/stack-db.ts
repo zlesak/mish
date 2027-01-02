@@ -62,7 +62,7 @@ export function subjectOf(token: string): string {
 
 /**
  * Moves the area picks of one model (`area-select`, `o.t: model-area`) two days back in `stored` and `ts`: stands in for
- * the passing of the heatmap's daily cut-off (PV-9 round 3, midnight Europe/Prague). Only the heatmap e2e's own fresh
+ * the passing of the heatmap's daily cut-off (PV-9, midnight Europe/Prague). Only the heatmap e2e's own fresh
  * model, so nothing else in the stack changes. Returns how many records moved.
  */
 export function backdateAreaPicks(modelId: string): number {

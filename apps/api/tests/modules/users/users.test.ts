@@ -136,7 +136,7 @@ const expectShape = (ref: string, body: unknown) => {
 
 // ------------------------------------------------------------------------------------------------------- listUsers
 
-describe('DEVCR-M2-9 MINOR-1: a control character in listUsers?q is 400, never 500', () => {
+describe('a control character in listUsers?q is 400, never 500', () => {
   it('q with a NUL or ESC → 400 REQUEST_INVALID (parameter q)', async () => {
     for (const q of ['a\u0000b', '\u0000', '\u001b[1m']) {
       const res = await listUsers(`?role=teacher&q=${encodeURIComponent(q)}`);
@@ -602,7 +602,7 @@ describe('AUTH-026: searchStudents – students to add to a group (R61, S7)', ()
   });
 
   it('AUTH-026: q shorter than 3 characters after trimming → 400 REQUEST_INVALID naming q; no q → 400', async () => {
-    // DEVCR-V11-7 MAJOR-1: measured after normalization – combining marks alone would become "" and match everyone.
+    // Measured after normalization – combining marks alone would become "" and match everyone.
     for (const q of ['ba', '  ba  ', '', '   ', '\u0301\u0301\u0301', 'b\u0301\u0301', ' \u0301a\u0301b\u0301 ']) {
       const res = await search(q);
       expect(res.status, JSON.stringify(q)).toBe(400);

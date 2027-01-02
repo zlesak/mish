@@ -1812,9 +1812,9 @@ describe('index migration of the chapters collection (W11 follow-up: indexes of 
   });
 });
 
-// ======================================================================= Round 2: DEVCR-M2-5 findings as regressions
+// ======================================================================= Regressions: parsers, limits and sanitizing
 
-describe('DEVCR MAJOR-1: the 2 MiB parser only for a verified teacher/admin (T-B7-04, AUTH-021)', () => {
+describe('the 2 MiB parser only for a verified teacher/admin (T-B7-04, AUTH-021)', () => {
   // Between the kit default (100 kB) and the admitted limit (2 MiB): only the role guard keeps it from being read.
   const huge = (mib: number) => `{"a":"${'x'.repeat(Math.floor(mib * 1024 * 1024))}"}`;
 
@@ -1866,7 +1866,7 @@ describe('DEVCR MAJOR-1: the 2 MiB parser only for a verified teacher/admin (T-B
   });
 });
 
-describe('DEVCR MINOR-1: publish checks exactly the version it publishes (#47)', () => {
+describe('publish checks exactly the version it publishes (#47)', () => {
   it('publish racing an update with the new version → 409, never a published chapter with a draft model', async () => {
     const id = await createId();
     let release!: () => void;
@@ -1882,7 +1882,7 @@ describe('DEVCR MINOR-1: publish checks exactly the version it publishes (#47)',
     };
     let pub: Promise<request.Response>;
     try {
-      // The reviewer's interleaving: the client already sends the version its own save will produce (2). Either the
+      // The interleaving to hold: the client already sends the version its own save will produce (2). Either the
       // publish refuses at once (it loaded v1), or it waits inside the check while the update commits.
       pub = publish(id, 2);
       await Promise.race([inPublish, pub]);
@@ -1952,7 +1952,7 @@ describe('DEVCR MINOR-1: publish checks exactly the version it publishes (#47)',
   });
 });
 
-describe('DEVCR MINOR-2: a document over the BSON limit is 422, never 500 (T-B7-04)', () => {
+describe('a document over the BSON limit is 422, never 500 (T-B7-04)', () => {
   const table = (i: number) => ({
     id: `t${i}`,
     type: 'table',
@@ -1999,7 +1999,7 @@ describe('DEVCR MINOR-2: a document over the BSON limit is 422, never 500 (T-B7-
   );
 });
 
-describe('DEVCR MINOR-3: inclusive grant bounds in detail and list, and the full ChapterModelsChanged set', () => {
+describe('inclusive grant bounds in detail and list, and the full ChapterModelsChanged set', () => {
   const T = new Date('2030-06-01T10:00:00.000Z').getTime();
 
   it.each([
@@ -2062,7 +2062,7 @@ describe('DEVCR MINOR-3: inclusive grant bounds in detail and list, and the full
   });
 });
 
-describe('DEVCR-M2-9 MINOR-1: a control character in a list query is 400, never 500', () => {
+describe('a control character in a list query is 400, never 500', () => {
   it('name, searchText, creatorName and modelName with a NUL (or ESC) → 400 REQUEST_INVALID naming the parameter', async () => {
     await createId();
     for (const parameter of ['name', 'searchText', 'creatorName', 'modelName']) {
@@ -2089,8 +2089,8 @@ describe('DEVCR-M2-9 MINOR-1: a control character in a list query is 400, never 
   });
 });
 
-describe('DEVCR MINOR-4 and NITs', () => {
-  it('MINOR-4: description longer than 2000 characters → 400; 2000 is fine', async () => {
+describe('limits and guards', () => {
+  it('description longer than 2000 characters → 400; 2000 is fine', async () => {
     expect((await create({ description: 'x'.repeat(2001) })).status).toBe(400);
     expect((await create({ description: 'x'.repeat(2000) })).status).toBe(201);
   });
@@ -2132,7 +2132,7 @@ describe('DEVCR MINOR-4 and NITs', () => {
     expect((await chapters().findOne({ _id: id }))!.accessGrants).toHaveLength(500);
   });
 
-  it('DEVCR access probe: 13 list queries as a student count only the readable chapter', async () => {
+  it('13 list queries as a student count only the readable chapter', async () => {
     const grantTo = async (id: string, body: unknown) =>
       http()
         .post(`/api/chapters/${id}/access-grants`)
@@ -2192,7 +2192,7 @@ describe('DEVCR MINOR-4 and NITs', () => {
     expect(await api.filterReadable(bartP, [draft, pub, onlyDana, expired, future, group, 'nope', pub])).toEqual([pub]);
   });
 
-  it('DEVCR sanitize probe: every inline field, tunes and extra keys are clean after create and update', async () => {
+  it('every inline field, tunes and extra keys are clean after create and update', async () => {
     const evil =
       '<img src=x onerror=alert(1)><script>alert(2)</script><a href="javascript:alert(3)" onclick="x">l</a><svg onload=alert(4)>';
     const evilContent = () => ({
@@ -2302,7 +2302,7 @@ describe('NIT1: the two forms of the access-grant condition agree (access.ts gra
   });
 });
 
-describe('MINOR-2: recognising Mongo’s too-large refusal (the fallback behind the BSON size check)', () => {
+describe('recognising Mongo’s too-large refusal (the fallback behind the BSON size check)', () => {
   /** What the driver and server actually throw when a document is over the limit (probed against mongo 8.0.38). */
   async function refusal(write: () => Promise<unknown>): Promise<unknown> {
     try {
@@ -2334,7 +2334,7 @@ describe('MINOR-2: recognising Mongo’s too-large refusal (the fallback behind 
   });
 });
 
-describe('getChapterNames (QZ-004 for quizzes, main 30. 11.; DEVCR-M3-4 NIT-5)', () => {
+describe('getChapterNames (QZ-004 for quizzes, main 30. 11.)', () => {
   it('names existing chapters only; exactly CHAPTER_NAMES_LIMIT distinct ids pass, one more throws', async () => {
     const id = await createId();
     const api = app.get(ChaptersPublicApi);
@@ -2490,7 +2490,7 @@ describe('every readable-chapter filter answers as getChapter (#374)', () => {
   });
 });
 
-describe('T-B9-10, R105: a collaborator change is decided again inside its write (DEVCR-393 MAJOR-1)', () => {
+describe('T-B9-10, R105: a collaborator change is decided again inside its write', () => {
   // Deterministic: the request's chapter is the one the guard decided on (dana owned it); the chapter then changes
   // hands before the write (synthetic, as the import's S9 test). The collaborator writes are not versioned, so only the
   // check in the write's transaction can refuse them.
@@ -2532,7 +2532,7 @@ describe('T-B9-10, R105: a collaborator change is decided again inside its write
   });
 
   it('over HTTP: the chapter handed to alice between the guard and the write → dana’s self-share 403 NOT_PERMITTED, audited', async () => {
-    // The controller's wiring of the check (DEVCR-393 R2-1): the guard decided on dana's chapter, the write must not.
+    // The controller's wiring of the check: the guard decided on dana's chapter, the write must not.
     const id = await createId({}, dana);
     owners.during = async () => {
       await chapters().updateOne({ _id: id }, { $set: { ownerId: 'alice' } });
@@ -2763,7 +2763,7 @@ describe('O5 (ADR 0010, #394): changeChapterOwner with keepPreviousOwnerAs', () 
   });
 });
 
-describe('reconcileChapter leaves out a grant to a group already deleted (DEVCR-393 R2-2, CRS-020)', () => {
+describe('reconcileChapter leaves out a grant to a group already deleted (CRS-020)', () => {
   it('the tombstone is set, the projection still holds the grant → a share writes only the grant to the live group', async () => {
     const id = await createId({}, alice);
     const grant = (grantId: string, groupId: string) => ({

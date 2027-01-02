@@ -131,7 +131,7 @@ describe('snippetsOf (SRC-022, SRC-023)', () => {
     );
   });
 
-  it('NIT-1: the window never starts on the second half of a surrogate pair (a run of emoji before the word)', () => {
+  it('the window never starts on the second half of a surrogate pair (a run of emoji before the word)', () => {
     // 'x' + 200 emoji puts every low surrogate on an even offset; the occurrence at 402 puts the window start on 352.
     const text = `x${'😀'.repeat(200)}amozecek ${filler(30)}`;
     const [snippet] = snip('mozecek', para('p', text));
@@ -140,7 +140,7 @@ describe('snippetsOf (SRC-022, SRC-023)', () => {
   });
 });
 
-describe('round 2 (DEVCR MAJOR-1, MINOR-3): parts are stored as bounded segments, no offset map', () => {
+describe('parts are stored as bounded segments, no offset map', () => {
   const long = (words: number, prefix: string) => filler(words, prefix);
 
   it('a long part is cut into segments of at most SEGMENT_LENGTH at spaces; the segments join back to the part', () => {
@@ -188,7 +188,7 @@ describe('round 2 (DEVCR MAJOR-1, MINOR-3): parts are stored as bounded segments
     ]);
   });
 
-  it('NIT-A: an emoji word longer than a segment, with the hard cut falling inside a pair, keeps every pair whole', () => {
+  it('an emoji word longer than a segment, with the hard cut falling inside a pair, keeps every pair whole', () => {
     // 'x' shifts the pairs: unit SEGMENT_LENGTH - 1 is a high surrogate, so a plain cut at SEGMENT_LENGTH would split it
     const word = `x${'😀'.repeat(SEGMENT_LENGTH)}`;
     expect(word.charCodeAt(SEGMENT_LENGTH - 1)).toBe(0xd83d);

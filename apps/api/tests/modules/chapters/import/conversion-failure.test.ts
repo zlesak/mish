@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { conversionFailure } from '../../../../src/modules/chapters/import/import.service';
 import { ArchiveRejectedError } from '../../../../src/modules/chapters/import/limits';
 
-// F6 / MINOR-1 (DEVCR-M2-11): after VIRUS_SCAN a conversion failure is final (deterministic in the archive); only the
+// After VIRUS_SCAN a conversion failure is final (deterministic in the archive); only the
 // operation's own abort (cancel, job timeout, shutdown) keeps the queue's retry semantics.
 describe('conversionFailure', () => {
   const none = { cancelled: false, deadline: false };
@@ -26,10 +26,10 @@ describe('conversionFailure', () => {
       code: 'INTERNAL_ERROR',
     });
   });
-  it('a Mongo network error (transient storage) → null: rethrown, the queue retries (DEVCR-M2-11 r2)', () => {
+  it('a Mongo network error (transient storage) → null: rethrown, the queue retries', () => {
     expect(conversionFailure(new MongoNetworkError('connection reset'), none)).toBeNull();
   });
-  it('a server-selection timeout (primary election) is transient too → null (DEVCR-M3-3 NIT-4)', () => {
+  it('a server-selection timeout (primary election) is transient too → null', () => {
     expect(
       conversionFailure(new MongoServerSelectionError('no primary', { servers: new Map() } as never), none),
     ).toBeNull();

@@ -47,7 +47,7 @@ export const modelsOptionsSchema = z.object({
   MODEL_CONVERSION_MAX_MEMORY_MB: z.coerce.number().int().min(1).max(8192).default(512),
   /**
    * A GLB larger than this is not re-coded (`unchanged`, served as uploaded; ADR 0005 R28: a GLB on input is only
-   * optimised). Re-coding needs up to ~17× the file (DEVCR-M2-12 round 3b, G3), so 32 MB stays within the budget.
+   * optimised). Re-coding needs up to ~17× the file, so 32 MB stays within the budget.
    */
   MODEL_CONVERSION_GLB_RECODE_MAX_MB: z.coerce.number().int().min(1).max(150).default(32),
   /**

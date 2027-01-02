@@ -3,7 +3,7 @@ import { QUIZ_LIMITS } from '@mish/quiz-core';
 /**
  * Body limit of the quiz writes (ADR 0006 R42, QZ-035): a quiz body may have 1 MiB (QUIZ_LIMITS.quizBodyBytes), more
  * than Nest's default 100 kB. Larger is 413. Granted only to the roles of the writes' matrix role gate (teacher, admin):
- * nobody else makes the app read a megabyte (gated `bodyLimits`, as chapters, DEVCR-M2-5 MAJOR-1).
+ * nobody else makes the app read a megabyte (gated `bodyLimits`, as chapters).
  */
 export const QUIZ_BODY_LIMIT_BYTES = QUIZ_LIMITS.quizBodyBytes;
 /** For express.json (`bytes` units: 1mb = 1024 × 1024 bytes). */

@@ -96,7 +96,7 @@ for (const { user, has, hasNot } of [
       for (const role of has) expect(claims.realm_access.roles).toContain(role);
       for (const role of hasNot) expect(claims.realm_access.roles).not.toContain(role);
 
-      // The app accepts the staging token (DEVCR-V4 N3): the issuer is the browser-facing URL, the keys come from
+      // The app accepts the staging token: the issuer is the browser-facing URL, the keys come from
       // Keycloak inside the network (OIDC_ISSUER vs OIDC_JWKS_URI, compose.staging.yaml). listOperations = own only.
       const own = await request.get('/api/operations', { headers: { Authorization: `Bearer ${accessToken}` } });
       expect(own.status()).toBe(200);

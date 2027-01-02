@@ -96,7 +96,7 @@ const invalid = (pointer: string, code: string): Result<never, AppError> =>
   err({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
 
 /**
- * What a failed conversion (after VIRUS_SCAN) ends as (F6, MINOR-1): a refused archive and the conversion deadline are
+ * What a failed conversion (after VIRUS_SCAN) ends as: a refused archive and the conversion deadline are
  * ARCHIVE_REJECTED, anything else is a final INTERNAL_ERROR, because a conversion is deterministic in the archive and a
  * retry would only repeat it. `null` = the operation itself was aborted (cancel, job timeout, shutdown): rethrown, so
  * the queue keeps its own semantics. Transient storage errors (Mongo network, RetryableReadError) are retried by the queue.
@@ -127,7 +127,7 @@ export function conversionFailure(
 }
 
 // A server-selection timeout (a primary election, a replica briefly unreachable) is as transient as a dropped
-// connection (DEVCR-M3-3 NIT-4).
+// connection.
 const isTransientStorageError = (e: unknown): boolean =>
   e instanceof MongoNetworkError ||
   e instanceof MongoServerSelectionError ||
@@ -252,7 +252,7 @@ export class MoodleImportService implements OnModuleInit {
    * The write-time permission (S9) of whoever started the import, with the roles they had then: the owner of the
    * chapter may have changed meanwhile, or a co-author lost her right (T-B7-15). Same decision as at the start
    * (chapter.import-moodle-existing, chapter.import-moodle-existing-collaborator).
-   * The roles are the start token's on purpose (DEVCR-PV-12 NIT 5): the app has no live role source. The users store is
+   * The roles are the start token's on purpose: the app has no live role source. The users store is
    * a mirror written from the caller's own tokens (UsersService.record, throttled), so during the import it holds the
    * roles of the token that started it; re-reading it would cost a read and catch nothing. A role taken away in
    * Keycloak counts from the user's next token, as for every other request (an access token lives 300 s).
@@ -439,7 +439,7 @@ export class MoodleImportService implements OnModuleInit {
     }
 
     await ctx.progress(30, 'ARCHIVE');
-    // The conversion has its own deadline below the job timeout (F6): a hostile archive cannot hold the only import
+    // The conversion has its own deadline below the job timeout: a hostile archive cannot hold the only import
     // slot for the whole job timeout, and its failure is final instead of retried 10×.
     const deadline = AbortSignal.timeout(this.options.MOODLE_IMPORT_CONVERT_MS);
     let imported;

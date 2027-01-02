@@ -225,7 +225,7 @@ describe('sanitizeSvg keeps a drawing', () => {
     expect(checkImageDataUrl(toUrl(big))).toBe('too-large');
   });
 
-  it('F7: the browser check is only the size cap and the canonical prefix (the server checked the rest)', () => {
+  it('the browser check is only the size cap and the canonical prefix (the server checked the rest)', () => {
     const toUrl = (s: string) => `data:image/svg+xml;base64,${Buffer.from(s, 'utf8').toString('base64')}`;
     expect(checkImageDataUrl(toUrl(sanitizeSvg(diagram)!))).toBeNull();
     expect(checkImageDataUrl(toUrl(diagram))).toBe('unsafe-svg'); // starts with <?xml, not the canonical root
@@ -234,8 +234,8 @@ describe('sanitizeSvg keeps a drawing', () => {
   });
 });
 
-describe('review fixes (DEVCR-M2-11)', () => {
-  it('F1 / MAJOR-1: many url(#…) in one attribute are linear (the shape of svg-url.mjs)', () => {
+describe('hostile SVG', () => {
+  it('many url(#…) in one attribute are linear (the shape of svg-url.mjs)', () => {
     const doc = (kib: number) => `<svg ${NS}><g fill="${'url(#a)'.repeat(Math.floor((kib * 1024) / 7))}"/></svg>`;
     expect(sanitizeSvg(doc(1))).not.toBeNull();
     const s = measureScaling((n) => sanitizeSvg(doc(n)), 120);
@@ -250,7 +250,7 @@ describe('review fixes (DEVCR-M2-11)', () => {
     expect(sanitizeSvg(`<svg ${NS}><g fill="url( #a)"/></svg>`)).toBe(`<svg ${NS}><g/></svg>`);
   }, 120_000); // CPU-bound by design, see above
 
-  it('F2 / MAJOR-4: a nested <use> bomb loses every <use> (no instance expansion in the reader)', () => {
+  it('a nested <use> bomb loses every <use> (no instance expansion in the reader)', () => {
     let defs = '<g id="l0"><path d="M0 0h1v1z"/></g>';
     for (let l = 1; l <= 7; l++)
       defs += `<g id="l${l}">${Array.from({ length: 10 }, (_, k) => `<use href="#l${l - 1}" x="${k}"/>`).join('')}</g>`;

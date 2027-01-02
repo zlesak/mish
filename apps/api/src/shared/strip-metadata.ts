@@ -27,7 +27,7 @@ export class MalformedImageError extends Error {
 // ------------------------------------------------------------------------------------------------- orientation
 
 /**
- * The EXIF orientation (DEVCR-V11-5 MAJOR-4): browsers rotate an <img> by it (`image-orientation: from-image`), so a
+ * The EXIF orientation: browsers rotate an <img> by it (`image-orientation: from-image`), so a
  * phone photo stored with landscape pixels and Orientation 6 must keep that one tag, or it is shown sideways. It is
  * the only tag kept, in a minimal TIFF block of its own; location and everything else go (FILE-025).
  *
@@ -140,7 +140,7 @@ export function exifOrientation(type: RasterType, buf: Buffer): number {
 /**
  * Ancillary PNG chunks kept: the ones that change how the pixels look (transparency, colour, gamma, density) and
  * APNG's frames. Every other ancillary chunk (lowercase first letter) goes: text, EXIF and time (FILE-025), but also
- * unknown and private ones such as C2PA `caBX` (DEVCR-V11-5 NIT-6). Critical chunks (uppercase) all stay.
+ * unknown and private ones such as C2PA `caBX`. Critical chunks (uppercase) all stay.
  */
 const PNG_KEEP_ANCILLARY = new Set([
   'tRNS',
@@ -172,7 +172,7 @@ function stripPng(buf: Buffer): Buffer {
     if (end > buf.length) throw new MalformedImageError('png-chunk');
     const type = buf.toString('latin1', i + 4, i + 8);
     if (type === 'eXIf') {
-      // MAJOR-4: only the orientation, in a minimal block of its own (none when it is 1).
+      // Only the orientation, in a minimal block of its own (none when it is 1).
       const orientation = tiffOrientation(buf.subarray(i + 8, end - 4));
       if (orientation !== 1 && !exifKept) parts.push(pngChunkOf('eXIf', minimalTiff(orientation)));
       exifKept = true;
@@ -232,7 +232,7 @@ function stripJpeg(buf: Buffer): Buffer {
     const isApp = marker >= 0xe0 && marker <= 0xef;
     if (marker === 0xe0) {
       // APP0: only the JFIF header itself (version, density) is kept, rewritten without its thumbnail and anything
-      // after it; a JFXX extension or another APP0 goes (DEVCR-V11-5 NIT-6).
+      // after it; a JFXX extension or another APP0 goes.
       const data = buf.subarray(i + 2, end);
       if (!jfifKept && data.length >= 14 && data.toString('latin1', 0, 5) === 'JFIF\0') {
         jfifKept = true;
@@ -242,7 +242,7 @@ function stripJpeg(buf: Buffer): Buffer {
       continue;
     }
     if (marker === 0xe1 && buf.subarray(i + 2, i + 8).equals(EXIF_HEADER)) {
-      // MAJOR-4: the first Exif APP1 becomes a minimal one with only the orientation (none when it is 1).
+      // The first Exif APP1 becomes a minimal one with only the orientation (none when it is 1).
       const orientation = tiffOrientation(buf.subarray(i + 8, end));
       if (orientation !== 1 && !exifKept) {
         const data = Buffer.concat([EXIF_HEADER, minimalTiff(orientation)]);
@@ -297,7 +297,7 @@ const VP8X_XMP = 0x04;
 function stripWebp(buf: Buffer): Buffer {
   const riffEnd = 8 + buf.readUInt32LE(4);
   if (riffEnd > buf.length || riffEnd < 12) throw new MalformedImageError('webp-riff');
-  // MAJOR-4: a non-trivial orientation stays as a minimal EXIF chunk, with its VP8X flag.
+  // A non-trivial orientation stays as a minimal EXIF chunk, with its VP8X flag.
   const orientation = exifOrientation('image/webp', buf);
   const chunks: Buffer[] = [];
   let i = 12;

@@ -132,7 +132,7 @@ export function QuestionCard(props: QuestionCardProps) {
       </header>
       <div className={styles.cardBody}>
         <div className={styles.gridText}>
-          {/* Up to 2000 characters (R42): a multi-line field, not one line (DEVCR-M3-8 N3). */}
+          {/* Up to 2000 characters (R42): a multi-line field, not one line. */}
           <TextArea
             pointer={`${pointer}/questionText`}
             label={t('card.text')}

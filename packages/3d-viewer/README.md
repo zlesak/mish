@@ -440,9 +440,9 @@ textura, takže barevné oblasti leží na skutečném povrchu. Volba se pamatuj
   původní; posuvník průhlednosti a zaměření oblasti fungují v obou režimech beze změny.
 - **Bez lemu při každém zvětšení i zmenšení:** filtrování (bilineární i mipmapy) premultiplikované textury míchá
   oblast s „ničím“ (rgb 0, alfa 0), ne s bílou, a zbytek doplní hlavní textura – bílá mezi oblastmi se do okraje
-  nepřimíchá na žádné úrovni detailu. (Klíčování filtrovaného vzorku v shaderu, verze před review, nechávalo při
+  nepřimíchá na žádné úrovni detailu. (Klíčování filtrovaného vzorku v shaderu, dřívější verze, nechávalo při
   zmenšení světlou linku: mipmapa textury oblastí už bílou s barvou smíchala.)
-- **Odmíchání k barvám z CSV** (`premultiplyParts`, `PARTS_UNMIX`; QA #455: bledá linka a tečky JPEG, review r4:
+- **Odmíchání k barvám z CSV** (`premultiplyParts`, `PARTS_UNMIX`; #455: bledá linka a tečky JPEG,
   bledé oblasti průsvitné u okraje). Textura oblastí má své CSV (`#barva;Název`), takže známe barvy oblastí; scéna
   je bere od hostitele (`getAreas`, barvy oblastí té textury) a posílá workeru. Texel je to, co malování a JPEG
   udělaly z barev oblastí a bílé, smíchané v sRGB (canvas i JPEG míchají tam). Každý texel zvlášť se vysvětlí
@@ -491,7 +491,7 @@ textura, takže barevné oblasti leží na skutečném povrchu. Volba se pamatuj
   shader) vrátí scénu na „Tak, jak je“ a volba to ukáže i s poznámkou „Průhlednou texturu oblastí se nepodařilo
   zobrazit, zobrazuje se tak, jak je.“ (`onPartsAsIs`); uložená volba zůstane. Nová volba to zkusí znovu po nenačteném kódu nebo klíčování; po chybě shaderu zůstane
   prolnutí v této scéně vypnuté a nová volba hned znovu skončí na „Tak, jak je“ s toutéž poznámkou. Výsledek klíčování, které už neplatí (režim se mezitím přepnul tam a zpět), se zahodí – platí jen poslední.
-- **Known limitations** (review r5, not fixed):
+- **Known limitations** (not fixed):
   - With a large palette and a low JPEG quality, faint ringing 3–6 px outside a saturated edge can be explained as
     20–50 % of a pale palette colour (the femur CSV has pale complements of its reds, blues and magentas). It is past
     `reach`, so no sure colour corrects it, and above `min`, so it is drawn: a faint light speck over a dark main

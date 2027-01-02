@@ -5,7 +5,7 @@ import { STATEMENTS_COLLECTION } from './statements';
 export const STUDY_MIN_STUDENTS = 5;
 /** The share of the chapter's subchapters finished before the attempt that makes a student a "reader". */
 export const READER_THRESHOLD = 0.8;
-/** Width of the band the average is rounded down to (DEVCR-AN-1 R2-M1, difference attack). */
+/** Width of the band the average is rounded down to (difference attack). */
 export const AVERAGE_BAND = 5;
 
 export interface StudyGroup {

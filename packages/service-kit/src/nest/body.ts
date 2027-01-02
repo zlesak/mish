@@ -112,7 +112,7 @@ const hasBody = (req: Request): boolean =>
   (req.headers['content-length'] !== undefined && req.headers['content-length'] !== '0');
 
 /**
- * A larger JSON limit only for callers `admit` lets in (T-B7-04, DEVCR-M2-5 MAJOR-1): the body is read and parsed only
+ * A larger JSON limit only for callers `admit` lets in (T-B7-04): the body is read and parsed only
  * after the caller is known to be allowed to send it, so an anonymous or unprivileged client cannot make the app buffer
  * and `JSON.parse` megabytes before authentication. Everyone else falls through: a body within the default limit goes
  * to the default parser (so the guard still answers 401/403 and malformed JSON stays deferred), a larger or chunked one
@@ -147,7 +147,7 @@ export const malformedBody = (): ProblemException =>
 
 /**
  * Global backstop for the deferred parse error: interceptors run after the guards (401/403 first, AUTH-021) and before
- * the pipes, so a malformed body is refused with 400 even on a route that takes the body without ZodBody (R2-1).
+ * the pipes, so a malformed body is refused with 400 even on a route that takes the body without ZodBody.
  */
 @Injectable()
 export class MalformedBodyInterceptor implements NestInterceptor {

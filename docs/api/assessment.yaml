@@ -1778,7 +1778,7 @@ components:
                 minimum: 0
                 description: |
                   Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
-                  Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (DEVCR M3-1 NIT 5, main 30. 11.).
+                  Dřív `answeredCount` – jméno klamalo, protože započítává i nezodpovězené (main 30. 11.).
               correctShare:
                 type: number
                 format: double

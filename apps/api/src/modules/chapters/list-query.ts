@@ -27,7 +27,7 @@ export function chapterFilter(query: ListQuery, facts: ChapterFilterFacts): Filt
 
 function textConditions(query: ListQuery, textIds: readonly string[] | undefined): Filter<ChapterDocument>[] {
   const and: Filter<ChapterDocument>[] = [];
-  // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
+  // `name` and `searchText` both given = both apply (AND), neither silently wins.
   // SRC-008: every name is matched on its stored folded key, the typed text folded the same way and then escaped.
   const name = normalizeSearchText(query.name ?? '');
   if (name) and.push({ nameKey: { $regex: literalRegex(name) } });

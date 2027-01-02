@@ -6,7 +6,7 @@ export const MAX_STORED_DURATION_MS = 30 * 60_000;
 /**
  * docs/api/analytics.yaml `LearningEventBatch` (AN-040…AN-042), strict: an unknown field anywhere (`learnerKey`, `sub`,
  * `ts`, a T1 verb in `kind`) refuses the whole batch with 400 and nothing is written. The generated zod of
- * @mish/api-client is not strict (DEVCR-AN-1 N5), so the schema is written here like rum.schema.ts. The bounds are
+ * @mish/api-client is not strict, so the schema is written here like rum.schema.ts. The bounds are
  * the contract's: values above the stored caps (AN-045: 30 min, 10 000 gestures, UV on 1/256) are accepted here and
  * cut by the service, so one long value does not drop a whole batch; anything beyond the contract is 400.
  */

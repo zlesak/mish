@@ -199,7 +199,7 @@ describe('Ověřte si znalosti', () => {
     await vi.waitFor(() => expect(requests('/api/results')[0]!.searchParams.get('size')).toBe('100'));
   });
 
-  it('while the results load, each quiz keeps the place of its result line (no layout shift, DEVCR-M3-10 NIT-2)', async () => {
+  it('while the results load, each quiz keeps the place of its result line (no layout shift)', async () => {
     let open: () => void = () => undefined;
     resultsGate = new Promise((resolve) => (open = resolve));
     quizzes = [quiz('q1', 'Kosti stehna'), quiz('q2', 'Pánev')];
@@ -212,7 +212,7 @@ describe('Ověřte si znalosti', () => {
     expect(container.querySelectorAll('[data-pending]')).toHaveLength(0);
   });
 
-  it('DEVCR-M3-12 NIT-6: the latest result is a whole percent rounded down, as on the result page (89.6 % → 89 %)', async () => {
+  it('the latest result is a whole percent rounded down, as on the result page (89.6 % → 89 %)', async () => {
     resultPercentage = 89.6;
     quizzes = [quiz('q1', 'Kosti stehna')];
     render(remote(i18n, '/chapters/c1'));

@@ -107,7 +107,7 @@ export async function applyCourseEvent(db: Db, event: CourseEvent, session: Clie
   const stored = await projections(db).findOne({ _id: event.courseId }, { session });
   if (stored !== null && stored.deletedAtVersion !== null) return;
   const p: CourseProjectionDocument = stored ?? emptyProjection(event.courseId);
-  // The chapters before the event are written too (S1, DEVCR-PV-3 MAJOR-1): a chapter that leaves the course
+  // The chapters before the event are written too (S1): a chapter that leaves the course
   // (CourseChaptersChanged without it, CourseDeleted) while holding none of its grants gets its courseSync bump, so a
   // concurrent changeChapterOwner that recomputes it from the old projection conflicts and is retried.
   const before = [...p.chapterIds];

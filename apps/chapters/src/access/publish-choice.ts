@@ -110,7 +110,7 @@ export function publishAccess(
 }
 
 /**
- * DEVCR MAJOR-2: a publish refused after the draft was saved (409 ACCESS_ALL_EXISTS / ALREADY_PUBLISHED, 422
+ * A publish refused after the draft was saved (409 ACCESS_ALL_EXISTS / ALREADY_PUBLISHED, 422
  * GROUP_NOT_FOUND): the edit page shows the problem's own text and the dialog starts from the same choice again (never
  * silently back to "all signed-in"). Carried in the navigation state to the edit page.
  */

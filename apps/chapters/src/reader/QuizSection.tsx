@@ -130,8 +130,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                 </span>
               </div>
               {!read ? (
-                // The line keeps its place while the reads run, so nothing below jumps when they arrive (DEVCR-M3-10
-                // NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
+                // The line keeps its place while the reads run, so nothing below jumps when they arrive (the
+                // perf spec measures CLS on the seed chapter, which has quizzes).
                 <p className={`${styles.result} ${styles.pending}`} aria-hidden="true" data-pending="" />
               ) : (
                 <>

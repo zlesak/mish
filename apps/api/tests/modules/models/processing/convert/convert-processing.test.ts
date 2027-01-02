@@ -485,7 +485,7 @@ describe('a 150 MB OBJ converts off the event loop (R29)', () => {
     const samples: { ms: number; converting: boolean }[] = [];
     let peakRss = rssBefore;
     const started = Date.now();
-    // The event loop itself (DEVCR-M2-12 MINOR-1): a 5 ms timer measures how late it fires. A block that started while a
+    // The event loop itself: a 5 ms timer measures how late it fires. A block that started while a
     // conversion ran counts even if the conversion ended inside the block (`wasConverting`), so a conversion on the main
     // thread is always caught, not only when a probe request happens to be in flight.
     const TICK = 5;

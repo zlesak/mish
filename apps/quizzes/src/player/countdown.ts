@@ -66,7 +66,7 @@ export class Countdown {
 
   /**
    * A newer server timing. The time left can only shrink: a response that arrives late (slow network, a retried save)
-   * says more than is left by now, so the count keeps the smaller of the two (DEVCR NIT-1) – the client may submit a
+   * says more than is left by now, so the count keeps the smaller of the two – the client may submit a
    * little early, never after the server's deadline. Never brings a passed expiry back (ASM-013).
    */
   sync(timing: ServerTiming, now: number): void {

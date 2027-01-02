@@ -75,7 +75,7 @@ describe('a Moodle book becomes a draft chapter', () => {
       [1, 'Obličejová část'],
     ]);
     expect(summary.subchapters).toBe(2);
-    // The link "Otevřít obrázek" to lebka.png becomes an image block after its paragraph (user decision, round 4).
+    // The link "Otevřít obrázek" to lebka.png becomes an image block after its paragraph (user decision).
     expect(summary.images).toBe(4);
     const images = content.blocks.flatMap((b) => (b.type === 'image' ? [b.data] : []));
     expect(images.map((i) => urlOf(i.file).slice(0, 22))).toEqual([
@@ -412,8 +412,8 @@ function countingSource(zip: Buffer): { source: ZipSource; ops: () => number } {
   };
 }
 
-describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-hostile)", () => {
-  it('reread-page: 500 items on one page whose stream is empty deflate blocks → tooLarge (F3), not 50 GB', async () => {
+describe('hostile archives, scaled down', () => {
+  it('reread-page: 500 items on one page whose stream is empty deflate blocks → tooLarge, not 50 GB', async () => {
     const items = Array.from({ length: 500 }, (_, k) => ({ id: `i${k}`, ref: 'r', title: 't' }));
     const zip = buildZip([
       {
@@ -431,7 +431,7 @@ describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-
     expect(counted.ops()).toBeLessThan(40);
   });
 
-  it('reread-img: a refused image (1 B, 2 MiB of empty deflate) behind 2000 <img> is read once (F4) → ok', async () => {
+  it('reread-img: a refused image (1 B, 2 MiB of empty deflate) behind 2000 <img> is read once → ok', async () => {
     const zip = oneChapter(page(`<p>a</p>${'<p><img src="x.png"></p>'.repeat(2000)}`), [
       {
         name: 'x.png',
@@ -462,7 +462,7 @@ describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-
     expect(counted.ops()).toBeLessThanOrEqual(3 * (3 + 20) + 2);
   });
 
-  it('fanout: 500 items × 8000 file refs of one resource import with one shared map (F5)', async () => {
+  it('fanout: 500 items × 8000 file refs of one resource import with one shared map', async () => {
     const files = ['p.html', ...Array.from({ length: 7999 }, (_, k) => `a.png#${k}.png`)];
     const items = Array.from({ length: 500 }, (_, k) => ({ id: `i${k}`, ref: 'r', title: 't' }));
     const zip = buildZip([
@@ -474,7 +474,7 @@ describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-
     expect(summary.subchapters).toBe(500);
   });
 
-  it('svg-url and svg-use: the import keeps the SVG linear and without <use> (F1, F2)', async () => {
+  it('svg-url and svg-use: the import keeps the SVG linear and without <use>', async () => {
     const urls = `<svg xmlns="http://www.w3.org/2000/svg"><g fill="${'url(#a)'.repeat(60_000)}"/></svg>`;
     let uses = '<g id="l0"><path d="M0 0h1v1z"/></g>';
     for (let l = 1; l <= 7; l++)
@@ -496,7 +496,7 @@ describe("F8: the reviewer's hostile generators, scaled down (DEVCR-M2-11 m2-11-
   });
 });
 
-describe('linked archive images (user decision, M2-11 round 4)', () => {
+describe('linked archive images (user decision, M2-11)', () => {
   it('a JPG linked three times on two pages is read once, each link adds an image block; ../ outside the root is missing', async () => {
     const items = [
       { ref: 'r1', title: 'A' },

@@ -14,7 +14,7 @@ export const CHAPTERS_COLLECTION = 'chapters';
 /**
  * One document per group a chapter was granted to (CRS-020, docs/events.md): `deletedAtVersion` is the tombstone the
  * `GroupDeleted` consumer leaves; createChapterAccessGrant writes the same document in its transaction, so the two
- * cannot both commit on stale snapshots (write conflict, DEVCR-V11-1 N9). TTL on `expiresAt` (7 days, events.md).
+ * cannot both commit on stale snapshots (write conflict). TTL on `expiresAt` (7 days, events.md).
  */
 export const GROUP_GUARDS_COLLECTION = 'chapters_groups';
 export const GROUP_GUARD_TTL_MS = 7 * 24 * 60 * 60_000;
@@ -127,7 +127,7 @@ export interface ChapterDocument {
 
 /** At most this many direct grants per chapter: the grants live in the chapter document. */
 export const MAX_ACCESS_GRANTS = 500;
-/** Mongo's limit for one document: 16 MiB of BSON (DEVCR-M2-5 MINOR-2: more than the JSON of the same content). */
+/** Mongo's limit for one document: 16 MiB of BSON (more than the JSON of the same content). */
 export const MAX_DOCUMENT_BSON = 16 * 1024 * 1024;
 /**
  * What a content write (create, update) may leave the stored document at: the BSON limit minus room for the grants
@@ -268,7 +268,7 @@ const expectedVersion = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
  */
 export const chapterInputSchema = z.object({
   name: z.string().min(1).max(200),
-  /** DEVCR-M2-5 MINOR-4: a list row carries the description, so it is bounded (contract `maxLength: 2000`). */
+  /** A list row carries the description, so it is bounded (contract `maxLength: 2000`). */
   description: z.string().max(2000).nullable().optional(),
   content: z.unknown().refine((v) => v !== undefined, 'required'),
   mainModelId: idSchema,

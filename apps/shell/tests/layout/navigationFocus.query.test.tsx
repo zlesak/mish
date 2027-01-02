@@ -71,7 +71,7 @@ describe('focus after navigation (#253)', () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it('reader steps (DEVCR round 2): same path and fragment, new query → the fragment target takes the focus each time', () => {
+  it('reader steps: same path and fragment, new query → the fragment target takes the focus each time', () => {
     renderAt('/chapters?subchapter=s1#contact');
     const input = screen.getByRole('textbox', { name: 'Hledat' });
     input.focus();

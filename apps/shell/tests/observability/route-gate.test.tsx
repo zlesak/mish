@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// DEVCR-V5 MAJOR 1: TTFB and FCP arrive before a remote's page renders. They must carry that page's template, never
+// TTFB and FCP arrive before a remote's page renders. They must carry that page's template, never
 // /unmatched (which is for 404s only): RUM holds events until the first real page publishes its template.
 import { act, lazy, Suspense, type ComponentType } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -10,7 +10,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import type { RumOptions } from '@mish/rum';
 import { freshAuth } from '../auth';
 
-// Each test imports fresh modules (vi.resetModules); on a loaded machine that can take seconds (DEVCR-V4 MINOR-5).
+// Each test imports fresh modules (vi.resetModules); on a loaded machine that can take seconds.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 type Metric = Parameters<Parameters<NonNullable<RumOptions['observeVitals']>>[0]>[0];
@@ -151,7 +151,7 @@ describe('RUM route of early vitals', () => {
     expect((await sent()).map(({ route }) => route)).toEqual(['/models']);
   });
 
-  it('boundary errors before RUM starts are kept (a few) and sent once it runs (NIT 5)', async () => {
+  it('boundary errors before RUM starts are kept (a few) and sent once it runs', async () => {
     const rum = await import('../../src/observability/rum');
     for (let i = 0; i < 8; i++) rum.reportBoundaryError(new TypeError(`early ${i}`));
     const send = vi.fn((_url: string, _body: Blob) => true);
@@ -162,7 +162,7 @@ describe('RUM route of early vitals', () => {
     expect(events.map((e) => e.message)).toEqual(['early 0', 'early 1', 'early 2', 'early 3', 'early 4']);
   });
 
-  // DEVCR-V5 MINOR 3: a remote whose code fails to load is not a 404: its events go under the mount point.
+  // A remote whose code fails to load is not a 404: its events go under the mount point.
   it('a remote that fails to load: its events and the boundary error go under /models, not /unmatched', async () => {
     await freshAuth(null);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -198,7 +198,7 @@ describe('RUM route of early vitals', () => {
     expect(bodies.map(({ route, remote }) => `${route} ${remote}`)).toEqual(['/models models']);
   });
 
-  // DEVCR-V5 MINOR 2: web-vitals reports LCP only after the first input (often the click that navigates away). Load
+  // web-vitals reports LCP only after the first input (often the click that navigates away). Load
   // metrics (TTFB, FCP, LCP) belong to the page that loaded, the first one that settled.
   it('LCP reported after a navigation goes to the page that loaded; a page-lifetime metric to the current one', async () => {
     const gate = await import('../../src/observability/route-template');

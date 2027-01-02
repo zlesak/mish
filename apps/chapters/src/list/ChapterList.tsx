@@ -386,7 +386,7 @@ function ChapterRow({
 }) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
-  // Name and description are the teacher's plain text (DEVCR-M2-5 note): rendered as text, never as markup.
+  // Name and description are the teacher's plain text: rendered as text, never as markup.
   const name = chapter.name ?? t('common.unnamed');
   // Left out (unlike null): the names could not be read, so none is shown.
   const owner =

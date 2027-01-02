@@ -81,7 +81,7 @@ describe('chapters listing for a teacher (#91)', () => {
     expect(screen.getByText(i18n.t('chapters:list.count', { count: 2 }))).toBeTruthy();
     expect(within(rows()[0]!).getByText(i18n.t('chapters:list.state.published'))).toBeTruthy();
     expect(within(rows()[1]!).getByText(i18n.t('chapters:list.state.draft'))).toBeTruthy();
-    // The description is plain text (DEVCR-M2-5 note): its markup is shown, never interpreted.
+    // The description is plain text: its markup is shown, never interpreted.
     expect(within(rows()[0]!).getByText('<b>není HTML</b>')).toBeTruthy();
     expect(requested().pathname).toBe('/api/chapters');
   });

@@ -62,7 +62,7 @@ describe('loadConfig (KD-05)', () => {
     expect(() => loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: DEV_ANALYTICS_LEARNER_KEY })).toThrow(
       /ANALYTICS_LEARNER_KEY: the development key is not allowed/,
     );
-    // A key from the public repo (the staging template's style) would let anyone re-identify learners (N4).
+    // A key from the public repo (the staging template's style) would let anyone re-identify learners.
     expect(() => loadConfig({ ...valid, ANALYTICS_LEARNER_KEY: 'local-staging-only-analytics-key-0000' })).toThrow(
       /ANALYTICS_LEARNER_KEY: a public example key is not allowed/,
     );

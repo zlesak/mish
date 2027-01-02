@@ -38,7 +38,7 @@ konzumentům zaregistrovaným v `onModuleInit` (`relay.register({ name, types, h
 Po `maxAttempts` selháních jde událost do stavu `dead` a do logu řádek `error` s `event.action: dead-letter`
 (podklad pro alert, #96). `MalformedEventError` (událost mimo registr aplikace, `readEvent`,
 `interface EventCatalog`) jde do `dead` hned při prvním pokusu ([katalog](../../docs/events.md)). Selhání je
-**každá** chyba konzumenta, i duplicitní klíč z jeho vlastních zápisů; jako „už zpracováno“ platí jen nalezený záznam o zpracování (DEVCR M3). Zveřejněné události maže TTL index po 7 dnech.
+**každá** chyba konzumenta, i duplicitní klíč z jeho vlastních zápisů; jako „už zpracováno“ platí jen nalezený záznam o zpracování. Zveřejněné události maže TTL index po 7 dnech.
 Mrtvé události dostanou `deadAt` a TTL index `deadAt_ttl` (jen nad `status: 'dead'`) je smaže po
 `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní, 7–395: ne déle než retence učebních záznamů s pseudonymem, R73; #317).
 Změnu hodnoty převezme index při dalším startu: relay ho smaže a založí znovu (uživatel aplikace má jen `readWrite`,
@@ -61,10 +61,10 @@ jiný. Neúspěch = nový pokus po `base · 2^(n−1)` (strop), po `maxAttempts`
 zpracování modelu) a všechny dohromady `QUEUE_MAX_CONCURRENCY`; worker má vlastní pool spojení do Monga
 (`QUEUE_POOL_SIZE`), oddělený od obsluhy požadavků (bulkhead). Pokus nad `timeoutMs` se zruší signálem a
 počítá se jako selhání – ale až když handler skončí: do té doby drží slot i lhůtu, takže se úloha nikdy
-nespustí dvakrát souběžně a limity souběhu platí i pro handler, který signál ignoruje (DEVCR M2; takový handler
+nespustí dvakrát souběžně a limity souběhu platí i pro handler, který signál ignoruje (takový handler
 je chyba, log ho hlásí). Výjimkou je druh s `returnSettles`, jehož handler se normálně vrátí jen s uloženým
 výsledkem: takový návrat je úspěch i po `timeoutMs` (operace, #566). Úlohu, kterou mezitím převzal jiný worker, původní worker už nezapíše jako selhanou ani
-`dead` (DEVCR m1). **Fencing:** finální zápisy handleru patří do transakce s `job.fence(session)`; ta selže,
+`dead`. **Fencing:** finální zápisy handleru patří do transakce s `job.fence(session)`; ta selže,
 když lhůtu drží někdo jiný, takže zastaralý pokus nic nepotvrdí (operace to dělají pro svůj koncový stav).
 **Výsledek, který nejde zapsat** (výpadek Monga): worker zapíše `warn` s `event.action: job-outcome-unrecorded`,
 uvolní slot a pokračuje; úloha zůstane `running` a po vypršení lhůty ji někdo převezme (pokus se počítá, po
@@ -76,8 +76,8 @@ pokus vedle stále běžícího (M2), tedy dvojí zpracování a porušený limi
 slot svého druhu až do restartu procesu; alert je signál k restartu. Při vypnutí aplikace dostanou běžící úlohy
 lhůtu `QUEUE_SHUTDOWN_GRACE_MS` (7 s, pod výchozími 10 s `docker stop`), pak se zruší a vrátí do fronty bez
 započítaného pokusu; kdo ani po zrušení do `abortWaitMs` (1 s) neskončí, toho `stop()` nechá být: neobnovuje mu
-lhůtu ani nezapíše jeho výsledek a před návratem počká na zápisy, které už odeslal (obnovy lhůty, výsledky; DEVCR r3-1), takže úlohu po vypršení lhůty převezme jiná instance (DEVCR n1). Lhůta úlohy
-nese i číslo pokusu, takže zastaralý pokus téhož workeru nic nezapíše ani přes `fence` (DEVCR n2). `WORKERS_ENABLED=false` vypne relay, worker i
+lhůtu ani nezapíše jeho výsledek a před návratem počká na zápisy, které už odeslal (obnovy lhůty, výsledky), takže úlohu po vypršení lhůty převezme jiná instance. Lhůta úlohy
+nese i číslo pokusu, takže zastaralý pokus téhož workeru nic nezapíše ani přes `fence`. `WORKERS_ENABLED=false` vypne relay, worker i
 úklid (nástroje, testy).
 
 **Operace.** Zdroj `/operations` (stav, SSE, zrušení) je modul `apps/api/src/modules/operations`; modul,
@@ -98,7 +98,7 @@ s `Idempotent-Replay: true` bez druhého zápisu, jiný požadavek se stejným k
 chybějící povinný klíč `400`. Ukládají se jen úspěšné odpovědi; neúspěšný pokus klíč uvolní. Souběžný
 duplikát počká na první požadavek (`waitMs`). Běžící požadavek prodlužuje zámek klíče každou třetinu `lockMs`,
 takže i dlouhé nahrávání si klíč drží; převzít jde jen zámek, který se přestal prodlužovat (požadavek zemřel), a
-zápisy původního požadavku jsou pak oplocené tokenem zámku (DEVCR m2). Otisk zahrnuje i query string. Transakce, která zapisuje,
+zápisy původního požadavku jsou pak oplocené tokenem zámku. Otisk zahrnuje i query string. Transakce, která zapisuje,
 volá `noteIdempotentWrite(session, { id })` (#737): takový klíč se neuvolní ani nepřevezme, a když se k němu
 nepodařilo uložit odpověď, opakování dostane `409 REQUEST_ALREADY_DONE` s `params.id`.
 
@@ -106,7 +106,7 @@ nepodařilo uložit odpověď, opakování dostane `409 REQUEST_ALREADY_DONE` s 
 Čistý je jen přesně `stream: OK` ukončené NUL, které přišlo až po konci proudu. `FOUND` = zavirovaný;
 `INSTREAM size limit exceeded` a `Heuristics.Limits.Exceeded.* FOUND` (AlertExceedsMax) = `size-limit` (soubor
 nikdy neprojde); odpověď bez NUL, useknutá, neznámá nebo předčasná odpověď, výpadek, timeout a otevřený obvod =
-chyba (DEVCR M1). `virusScanStep` z chyby (kromě `size-limit`) udělá výjimku, takže fronta úlohu zopakuje a
+chyba. `virusScanStep` z chyby (kromě `size-limit`) udělá výjimku, takže fronta úlohu zopakuje a
 nakonec ji pošle do dead-letter; cesta „chyba → čistý“ neexistuje (T-B4-02, T-B4-03).
 
 **Úklid (AS-06).** Moduly registrují úklidové úlohy do `CleanupRegistry`; kit je spouští v opakované úloze
@@ -136,7 +136,7 @@ Veřejná route si musí sama omezit tvar a velikost vstupu. `applyServiceKit(ap
 dá cestě menší limit těla než výchozích 100 kB (větší tělo = `413` ještě před parsováním).
 **Větší** limit dává jen podoba `{ limit, roles }` (např. 2 MiB pro dokument kapitoly, T-B7-04): tělo se přečte a
 parsuje až po ověření tokenu s jednou z rolí. Komukoli jinému zůstane výchozí limit a větší tělo se zahodí bez
-čtení do paměti a bez parsování (`UNREAD_BODY`), takže guard odpoví `401`/`403` podle `checkOrder` (DEVCR-M2-5 MAJOR-1).
+čtení do paměti a bez parsování (`UNREAD_BODY`), takže guard odpoví `401`/`403` podle `checkOrder`.
 Holý řetězec větší než 100 kB by velké tělo četl od kohokoli ještě před autentizací, proto se tak nepoužívá.
 
 `applyServiceKit` také nastaví výchozí hlavičky odpovědí (#367, ASVS 8.2.1, 14.3.3): `Cache-Control: no-store`

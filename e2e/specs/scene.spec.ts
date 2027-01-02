@@ -159,7 +159,7 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.info().annotations.push({ type: 'webgl2', description: `${browserName}: ${webgl2}` });
-    // Expected per engine (DEVCR-V5 m4): Chromium (SwiftShader on Linux) and WebKit draw the scene; headless Firefox
+    // Expected per engine: Chromium (SwiftShader on Linux) and WebKit draw the scene; headless Firefox
     // on a GPU-less Linux runner has no WebGL 2 (not even with webgl.force-enabled), so there the viewer's notice is
     // what a user gets and what is checked. An engine losing WebGL 2 fails here instead of passing on the notice.
     expect(webgl2, `WebGL 2 in ${browserName}`).toBe(browserName !== 'firefox');
@@ -289,7 +289,7 @@ test(
   { tag: ['@models', '@stack'] },
   async ({ page, context }) => {
     // A low window, where the viewer has its own height: "?" starts below the fold, so the click scrolls the page first
-    // (QA D1: that scroll closed it).
+    // (that scroll closed it).
     await page.setViewportSize({ width: 1280, height: 420 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await useSession(context, 'alice');
@@ -415,7 +415,7 @@ test(
   },
 );
 
-// #452 QA D2: on the narrowest phones the folded camera bar (the toggle, fullscreen, "?") fits the stage, and focusing
+// #452: on the narrowest phones the folded camera bar (the toggle, fullscreen, "?") fits the stage, and focusing
 // any of its buttons never scrolls the stage (`overflow: hidden`) sideways.
 for (const width of [320, 360]) {
   test(
@@ -619,7 +619,7 @@ for (const [width, colorScheme] of [
 /**
  * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are not in
  * it: on the stack 2 px of the palette icon came out different in every element shot, which kept `settledShot` from
- * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, set on the
+ * ever settling, and a turned cube must not stand in for a moved camera. Cleared with `opacity`, set on the
  * elements themselves, which the CSP allows (a `<style>` added to the page it refuses), and read back before the shot.
  */
 const canvasShot = async (page: Page) => {
@@ -648,7 +648,7 @@ const movedFrom = async (page: Page, shot: string) =>
   !samePicture(Buffer.from(shot, 'base64'), Buffer.from(await canvasShot(page), 'base64'));
 
 /**
- * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
+ * #268: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
  * pass for a move, so wait until two shots in a row show the same (the camera stopped) and return the last.
  */
 const settledShot = async (page: Page) => {
@@ -803,7 +803,7 @@ test(
 // are reached by mouse and by keyboard (roving focus).
 test(
   'the view cube: a face shows the model from its axis and then faces the viewer',
-  // In every engine (DEVCR m6): the faces are CSS 3D transforms (one matrix per part, no preserve-3d, #305), hit-tested by each browser.
+  // In every engine: the faces are CSS 3D transforms (one matrix per part, no preserve-3d, #305), hit-tested by each browser.
   { tag: ['@models', '@cross-browser', '@stack'] },
   async ({ page, context, browserName }) => {
     // Headless Firefox on the GPU-less runner has no WebGL 2 (see the test above): no scene, so no cube to press.
@@ -815,7 +815,7 @@ test(
     await expectTexturedModel(page);
     const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
     // An element shot of the canvas (taller than the window) scrolls the page; the cube sits at the stage's top edge,
-    // so it is brought fully into view before every hit test and press (VUI R4).
+    // so it is brought fully into view before every hit test and press.
     const showCube = () => cube.evaluate((root) => root.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
     // #290: the face that looks at the camera (labelled), not what lies in the middle of the cube – in the oblique default
     // view that is the edge area between +Z and −X.

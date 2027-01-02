@@ -19,7 +19,7 @@ export const cellRect = (cell: Pick<HeatmapCell, 'x' | 'y'>) => ({ x: cell.x, y:
 export const cellPosition = (cell: Pick<HeatmapCell, 'x' | 'y'>) => ({ column: cell.x + 1, row: GRID - cell.y });
 
 const BANDS: readonly HeatmapBand[] = ['5-9', '10-19', '20-49', '50+'];
-/** The bands in order (round 3: the server sends bands, never exact counts): 0 = 5-9 … 3 = 50+. */
+/** The bands in order (the server sends bands, never exact counts): 0 = 5-9 … 3 = 50+. */
 export const bandRank = (band: HeatmapBand): number => BANDS.indexOf(band);
 /** A band as the page writes it: a range with an en dash (`5–9`), `50+` as it is. */
 export const bandLabel = (band: HeatmapBand): string => band.replace('-', '–');

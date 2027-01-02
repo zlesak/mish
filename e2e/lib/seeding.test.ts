@@ -51,7 +51,7 @@ describe('seeder reuse (M2 follow-up: lost record file)', () => {
   });
 });
 
-describe('seed:quiz reuse (round 2: a seed unpublished by hand)', () => {
+describe('seed:quiz reuse (a seed unpublished by hand)', () => {
   const api = (quiz: { name: string; state: string; version: number }) => {
     const post = vi.fn(async () => ({
       ok: () => true,
@@ -82,7 +82,7 @@ describe('seed:quiz reuse (round 2: a seed unpublished by hand)', () => {
   });
 });
 
-describe('lookup by name past the first page (DEVCR-M3-3 NIT-5)', () => {
+describe('lookup by name past the first page', () => {
   // A substring listing like the API: every item whose name contains the filter, paged by `page` and `size`.
   const paged = (names: string[]) => {
     const get = vi.fn(async (url: string) => {

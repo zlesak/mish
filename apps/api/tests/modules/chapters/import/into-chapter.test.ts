@@ -53,7 +53,6 @@ describe('CH-041: replace keeps the model of a subchapter with the same name', (
   });
 
   it("two same-named headings both with a model: the first one's model is kept (the order the teacher sees)", () => {
-    // DEVCR-PV-12 NIT 3 (d6).
     const current = chapter(
       [h('a', 'Úvod'), h('b', 'Úvod')],
       [

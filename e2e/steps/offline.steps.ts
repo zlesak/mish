@@ -145,7 +145,7 @@ When('bez spojení zodpoví otázku 2', async ({ page }) => {
 
 Then('vidí hlášku o výpadku spojení se {int} odpověďmi na odeslání', async ({ page }, count: number) => {
   const banner = page.getByText(p.offline.title, { exact: true }).locator('xpath=ancestor::*[@aria-live][1]');
-  // A real browser has IndexedDB: the banner says the answers are kept here (DEVCR NIT-2).
+  // A real browser has IndexedDB: the banner says the answers are kept here.
   await expect(banner).toContainText(p.offline.kept);
   await expect(banner).toContainText(`${count} odpověd`);
 });

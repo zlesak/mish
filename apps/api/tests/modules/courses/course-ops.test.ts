@@ -261,7 +261,7 @@ describe('createCourse and updateCourse (CRS-004, CRS-024, CRS-031)', () => {
   });
 });
 
-describe('the bounds of the code are the contract’s (DEVCR-PV-3 MAJOR-2)', () => {
+describe('the bounds of the code are the contract’s', () => {
   const schema = (name: string) => {
     const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/course.yaml'), 'utf8')) as {
       components: { schemas: Record<string, Record<string, unknown>> };
@@ -513,7 +513,7 @@ describe('CRS-030: Moje kurzy (listCourses visible, mine, chapterId)', () => {
     expect((await c.call('get', '/api/courses?mine=true', bart)).body.total).toBe(0);
     const byChapter = await c.call('get', `/api/courses?chapterId=${open}`, bart);
     expect(byChapter.body.elements.map((e: { id: string }) => e.id)).toEqual([a]);
-    // MINOR-3: a chapter bart cannot read does not narrow the list (nothing tells him which course holds it).
+    // A chapter bart cannot read does not narrow the list (nothing tells him which course holds it).
     const closed = await c.chapter(alice, 'Zavřená');
     await c.call('put', `/api/courses/${a}`, alice, { name: 'A kurz', chapterIds: [open, closed], version: 2 });
     const probe = await c.call('get', `/api/courses?chapterId=${closed}`, bart);

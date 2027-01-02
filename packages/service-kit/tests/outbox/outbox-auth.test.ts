@@ -6,7 +6,7 @@ import { captureLogger, ciMs } from '../../src/testing';
 import { MONGO_IMAGE } from '../../src/testing/mongo';
 import { CONSUMED_COLLECTION, DEAD_TTL_INDEX, OutboxRelay } from '../../src/outbox/relay';
 
-// #317 (DEVCR round 1, finding 1): the app connects with readWrite on its own database only (infra/mongo/
+// #317: the app connects with readWrite on its own database only (infra/mongo/
 // init-app-user.js, T-B3-03), which has no collMod. Changing OUTBOX_DEAD_RETENTION_DAYS must still work for that user.
 // The shared Testcontainers replica set has no auth, so this file starts its own auth-enabled standalone Mongo
 // (ensureIndexes needs no transactions).

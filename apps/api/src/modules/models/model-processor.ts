@@ -308,7 +308,7 @@ export class ModelProcessor implements OnModuleInit {
       if (mode === 'create') {
         // A new model disappears only while no chapter uses it (the same condition as deleteModel, W7-B): a draft
         // chapter may already name it. Otherwise it stays as a failed draft without files: `processing` with the
-        // failed operation, so it cannot be published, may get new files or be deleted once unused (DEVCR MINOR-3).
+        // failed operation, so it cannot be published, may get new files or be deleted once unused.
         const gone = await models.findOneAndDelete(
           { _id: model._id, 'pending.operationId': operationId, ...NOT_IN_USE },
           { session },
@@ -328,7 +328,7 @@ export class ModelProcessor implements OnModuleInit {
           );
       } else
         // A replacement leaves the previous files. A failed draft has none: it stays failed (`processing` with the
-        // failed operation) and never becomes `ready` without files (DEVCR R2-MINOR-1).
+        // failed operation) and never becomes `ready` without files.
         await models.updateOne(
           { _id: model._id, 'pending.operationId': operationId },
           {

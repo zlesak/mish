@@ -67,7 +67,7 @@ export interface ViewerDebugState {
 type SceneFactory = (callbacks: SceneCallbacks) => ThreeJSScene;
 
 /**
- * Which model a failed operation belonged to (DEVCR-M2-6 F1): the viewer loads the files of every model in `models`,
+ * Which model a failed operation belonged to: the viewer loads the files of every model in `models`,
  * not only the active one, so a failure is attributed to its own model; `null` = the scene as a whole (init,
  * background).
  */
@@ -355,7 +355,7 @@ export class ViewerController {
     let focused = false;
     const untouched = this.scene?.holdView();
     return this.run(async (s) => {
-      // The focus settles after its highlight operation (DEVCR-268 m1): wait for it, not for a timer.
+      // The focus settles after its highlight operation: wait for it, not for a timer.
       await s.areaFocusSettled();
       // The user took the camera while it was waited for: it stays theirs (#615).
       if (!untouched?.()) return;

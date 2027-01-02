@@ -197,8 +197,8 @@ describe('#528 StrictMode', () => {
   });
 });
 
-describe('DEVCR-V3 round 2', () => {
-  it('F4: hidden and shown again (Activity), the scene gets a fresh canvas, never the one whose context was lost', async () => {
+describe('a scene hidden and shown again', () => {
+  it('hidden and shown again (Activity), the scene gets a fresh canvas, never the one whose context was lost', async () => {
     network();
     rendererLog.length = 0;
     const i18n = await createI18n({ language: 'cs', namespaces: ['viewer'] });
@@ -225,7 +225,7 @@ describe('DEVCR-V3 round 2', () => {
     expect(document.querySelector('[data-viewer-state="error"]')).toBeNull();
   });
 
-  it('F5: after Cancel the focus goes to "Načíst znovu", after Retry to the new scene', async () => {
+  it('after Cancel the focus goes to "Načíst znovu", after Retry to the new scene', async () => {
     const requests = network();
     await renderWithI18n(viewer());
     const cancel = await screen.findByRole('button', { name: 'Zrušit načítání' });
@@ -239,7 +239,7 @@ describe('DEVCR-V3 round 2', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('application')));
   });
 
-  it('N2: the progress live region exists before its text changes', async () => {
+  it('the progress live region exists before its text changes', async () => {
     const requests = network();
     await renderWithI18n(viewer());
     const region = await screen.findByTestId('progress-status');

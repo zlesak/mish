@@ -42,7 +42,7 @@ describe('cellRect / cellPosition', () => {
   });
 });
 
-describe('bands (round 3: the server sends only bands)', () => {
+describe('bands (the server sends only bands)', () => {
   it('rank orders the bands; the label is the range with an en dash', () => {
     expect(['5-9', '10-19', '20-49', '50+'].map((b) => bandRank(b as never))).toEqual([0, 1, 2, 3]);
     expect(['5-9', '10-19', '20-49', '50+'].map((b) => bandLabel(b as never))).toEqual([
@@ -97,7 +97,7 @@ describe('areaOfCells (the mask decides the cell’s area in the browser)', () =
     expect(areaOfCells(image, [cell(16, 0)], areas).get('16,0')).toBe('a-green');
   });
 
-  it('the majority decides, not the first area hit (DEVCR-PV-9 N1)', () => {
+  it('the majority decides, not the first area hit', () => {
     // 320 px: a cell is 10 px wide, every column sampled. In cell x = 0 the first 3 columns are red, the other 7 green:
     // red is met first on every sampled row, green has most pixels.
     const size = 320;

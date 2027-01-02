@@ -70,7 +70,7 @@ export class ChapterAccessGrants {
    * in one transaction with the group's guard document (`chapters_groups`): a tombstone left there by the `GroupDeleted`
    * consumer refuses the grant (GROUP_NOT_FOUND), and because both transactions write that document, a deletion that
    * races this write either commits first (then the tombstone is seen here) or conflicts and retries after this grant
-   * committed (then the consumer removes it). No interleaving leaves a grant to a deleted group (CRS-020, N9).
+   * committed (then the consumer removes it). No interleaving leaves a grant to a deleted group (CRS-020).
    * `check` decides `access-grant.manage` again on the chapter as that transaction reads it.
    */
   async create(

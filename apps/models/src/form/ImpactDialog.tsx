@@ -10,7 +10,7 @@ import styles from './ModelForm.module.css';
 export interface PendingImpact {
   publish: boolean;
   impact: ModelImpact;
-  /** DEVCR-PV-6 MINOR-3: the proposed main texture was another texture (it loses its id). */
+  /** The proposed main texture was another texture (it loses its id). */
   promotes: boolean;
 }
 
@@ -18,7 +18,7 @@ export interface ImpactDialogProps {
   pending: PendingImpact | null;
   /** The model detail: the preview names areas by id only, their current names come from here. */
   model: Pick<Model, 'mainTexture' | 'otherTextures'> | undefined;
-  /** The preview again with the teacher's manual assignment (MOD-031, PV-7: MINOR-4). */
+  /** The preview again with the teacher's manual assignment (MOD-031, PV-7). */
   recheck: (areaMapping: AreaMapping[]) => Promise<ModelImpact>;
   onBack: () => void;
   onSave: (publish: boolean, areaMapping: AreaMapping[]) => void;
@@ -75,7 +75,7 @@ function ImpactBody({ pending, model, recheck, onBack, onSave }: ImpactDialogPro
   const textureRemoved = quizzes.some((q) => q.questions.some((x) => x.reason === 'TEXTURE_REMOVED'));
   // A mapped area is listed once, at its removed row with the assignment.
   const relinked = splitRelinked(current.relinked.filter((r) => !choices[r.areaId]));
-  // MOD-031: a target is a colour within the texture of the removed area (DEVCR-PV-7 MAJOR-1), so the same colour in
+  // MOD-031: a target is a colour within the texture of the removed area, so the same colour in
   // another texture is another target.
   const targetKey = (textureId: string, color: string) => `${textureId}|${color.toLowerCase()}`;
   const taken = new Set(

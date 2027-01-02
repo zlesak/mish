@@ -35,7 +35,7 @@ import { PREFERENCES_COLLECTION, STATEMENTS_COLLECTION } from '../../../src/modu
 // `area-select` statements (`interacted` `model-area`, T2). Real guard, real matrix, real Mongo with the real migrations;
 // the model facts and the clock are a fake of the port the heatmap owns. Privacy first: a cell only with >= 5 different
 // learners without an objection, the texture's learner count null below 5, nothing of one learner in the answer; only
-// picks stored before midnight (Europe/Prague) of today, and counts only in bands (round 3, DEVCR-PV-9 MAJOR-1: polling
+// picks stored before midnight (Europe/Prague) of today, and counts only in bands (polling
 // before and after one student's session gave that student's cells); the quiz context is not offered (planned).
 
 const repoRoot = path.resolve(__dirname, '../../../../..');
@@ -337,7 +337,7 @@ describe('getModelSelectionHeatmap: only the current version of the texture (AN-
 });
 
 // ------------------------------------------------------------------------------------------------ context
-describe('getModelSelectionHeatmap: only the model context; the quiz context is planned (round 3)', () => {
+describe('getModelSelectionHeatmap: only the model context; the quiz context is planned', () => {
   it('picks made in a quiz player never count in the model context', async () => {
     await seed([
       ...picksAt(learners(5, 1), [0.1, 0.1]),
@@ -350,7 +350,7 @@ describe('getModelSelectionHeatmap: only the model context; the quiz context is 
   });
 
   it('`context=quiz` or a `quizId` is refused: 400 REQUEST_INVALID, code PLANNED, for the owner and the administrator', async () => {
-    // Deferred (DEVCR-PV-9 MAJOR-1, option b): the quiz owner sees each attempt with its time (R49), so polling the
+    // Deferred (option b): the quiz owner sees each attempt with its time (R49), so polling the
     // quiz context after an attempt would show that student's exploratory clicks.
     await seed(picksAt(learners(5), [0.5, 0.5], { quizId: 'qz-alice' }));
     for (const who of [alice, admin])
@@ -369,7 +369,7 @@ describe('getModelSelectionHeatmap: only the model context; the quiz context is 
 });
 
 // ------------------------------------------------------------------------------------- daily cut-off, bands
-describe('getModelSelectionHeatmap: daily cut-off and bands (round 3, DEVCR-PV-9 MAJOR-1)', () => {
+describe('getModelSelectionHeatmap: daily cut-off and bands', () => {
   it('bands: under 5 none; 5-9, 10-19, 20-49, 50+ with their edges', () => {
     const cases: [number, string | null][] = [
       [0, null],
@@ -410,8 +410,8 @@ describe('getModelSelectionHeatmap: daily cut-off and bands (round 3, DEVCR-PV-9
     expect((await heatmap()).body).toMatchObject({ learnerCount: '5-9', cells: [cell(16, 16, '5-9')] });
   });
 
-  // DEVCR-PV-9 probe P1: 11 learners; "jana" then clicks cell A (6 learners), cell C (4, hidden) and a lonely cell.
-  // Before round 3 the diff of two answers was exactly her cells and "+1 learner".
+  // 11 learners; "jana" then clicks cell A (6 learners), cell C (4, hidden) and a lonely cell.
+  // With exact counts the diff of two answers was exactly her cells and "+1 learner".
   async function probeP1(): Promise<string> {
     await seed([
       ...picksAt(learners(6, 1), [0.1, 0.1]), // A = 3,3
@@ -422,7 +422,7 @@ describe('getModelSelectionHeatmap: daily cut-off and bands (round 3, DEVCR-PV-9
     return jana;
   }
 
-  it('P1, same day: a student’s picks today change neither the answer nor its ETag', async () => {
+  it('same day: a student’s picks today change neither the answer nor its ETag', async () => {
     const jana = await probeP1();
     const before = await heatmap();
     expect(before.body).toEqual({ ...EMPTY, learnerCount: '10-19', cells: [cell(3, 3, '5-9')] });
@@ -436,7 +436,7 @@ describe('getModelSelectionHeatmap: daily cut-off and bands (round 3, DEVCR-PV-9
     expect(after.headers['etag']).toBe(before.headers['etag']);
   });
 
-  it('P1, next day: her picks show only as band steps (a hidden cell reaching 5), never as +1', async () => {
+  it('next day: her picks show only as band steps (a hidden cell reaching 5), never as +1', async () => {
     const jana = await probeP1();
     const before = await heatmap();
     await seed([
@@ -459,7 +459,7 @@ describe('getModelSelectionHeatmap: daily cut-off and bands (round 3, DEVCR-PV-9
     for (const c of (next.body as { cells: { learners: unknown }[] }).cells) expect(typeof c.learners).toBe('string');
   });
 
-  it('P2: a returning learner changes nothing, today or the next day', async () => {
+  it('a returning learner changes nothing, today or the next day', async () => {
     const ks = learners(5);
     await seed(picksAt(ks, [0.5, 0.5]));
     const before = await heatmap();

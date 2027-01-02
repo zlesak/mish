@@ -117,7 +117,7 @@ describe('premultiplyParts', () => {
     ['red #d01010', [208, 16, 16], [219, 169, 158]],
     ['blue #1030d0', [16, 48, 208], [170, 182, 238]],
   ] as const)(
-    'QA #455: a pale fringe texel beside %s is part of the area colour over the main texture, not a pale line',
+    '#455: a pale fringe texel beside %s is part of the area colour over the main texture, not a pale line',
     (_name, colour, fringe) => {
       // The white key alone gave it coverage 1 and its own pale colour.
       expect(partsCoverage(fringe[0], fringe[1], fringe[2])).toBe(1);
@@ -128,10 +128,10 @@ describe('premultiplyParts', () => {
     },
   );
 
-  it('QA #455: a JPEG speck in the white – (255, 255, 207) alone or a few together – is empty', () => {
+  it('#455: a JPEG speck in the white – (255, 255, 207) alone or a few together – is empty', () => {
     const speck: Rgb = [255, 255, 207];
     expect(partsCoverage(...speck)).toBe(1);
-    // (A yellow area far away, as in QA's texture.)
+    // (A yellow area far away, as in the texture of #455.)
     const area = (x: number, y: number) => x < 4 && y < 4;
     const alone = image(16, 16, (x, y) => (area(x, y) ? YELLOW : x === 8 && y === 8 ? speck : WHITE));
     expect(texel(alone, [YELLOW], 8, 8).a).toBe(0);
@@ -342,7 +342,7 @@ describe('premultiplyParts on a JPEG of quality 60', () => {
       } else if (away(i, 2) && a > 0.25) specks++;
     }
     expect(interior).toBeGreaterThan(5000);
-    // The old keying left 600–1400 such texels in blotches along the inside of the edge (review r4).
+    // The old keying left 600–1400 such texels in blotches along the inside of the edge.
     expect(see).toBe(0);
     expect(error / edges).toBeLessThan(0.2);
     expect(specks).toBe(0);

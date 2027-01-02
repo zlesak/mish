@@ -10,7 +10,7 @@ describe('route template (FE-07: only the template, never the real path)', () =>
     '/models/:modelId/edit',
     '/info',
     '/sign-in',
-    // Round 2b: Czech URLs with hyphens stay templates (main's decision); digits stay forbidden.
+    // Czech URLs with hyphens stay templates (main's decision); digits stay forbidden.
     '/moje-studium',
     '/quiz-results/:resultId',
     `/${'a'.repeat(14)}-${'b'.repeat(15)}`,
@@ -29,7 +29,7 @@ describe('route template (FE-07: only the template, never the real path)', () =>
     ['an empty segment', '//chapters'],
     ['no leading slash', 'chapters'],
     ['too long', `/${'a'.repeat(130)}`],
-    // F4 (DEVCR-V4): only static words and :params; anything slug- or id-like is not a template.
+    // Only static words and :params; anything slug- or id-like is not a template.
     ['a digit in a hyphenated word', '/users/jan-novak2'],
     ['an upper-case letter in a hyphenated word', '/moje-Studium'],
     ['a double hyphen', '/moje--studium'],
@@ -57,7 +57,6 @@ describe('error message scrubbing (FE-07: no personal data in RUM)', () => {
     ['a UUID (Keycloak sub)', 'user 0b9a5c2e-7d4f-4a8e-9c1b-2f3e4d5a6b7c', 'user [id]'],
     ['a JWT', 'bad token eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln', 'bad token [token]'],
     ['a long number', 'row 1234567 failed', 'row [n] failed'],
-    // F4 (DEVCR-V4)
     ['a non-ASCII e-mail', 'mail jiří.novák@příklad.cz now', 'mail [email] now'],
     ['an e-mail with a non-ASCII domain', 'jan@příklad.cz', '[email]'],
     ['a URL-encoded e-mail', 'jan%40example.com failed', '[email] failed'],
@@ -65,7 +64,7 @@ describe('error message scrubbing (FE-07: no personal data in RUM)', () => {
     ['a phone number with dashes', 'tel. 777-123-456', 'tel. [phone]'],
     ['a relative path without a query', 'GET /users/jan-novak/results failed', 'GET [path] failed'],
     ['a bearer token', 'header Bearer abc.def opaque', 'header Bearer [token] opaque'],
-    // Round 3 (best effort)
+    // Best effort
     ['an IPv4 address', 'connect 192.168.10.20 refused', 'connect [ip] refused'],
     ['a token= pair', 'missing token=aaaabbbbcccc in state', 'missing token=[redacted] in state'],
     ['an access_token= pair', 'got access_token=xyzXYZ&state=1', 'got access_token=[redacted]'],
@@ -82,7 +81,7 @@ describe('error message scrubbing (FE-07: no personal data in RUM)', () => {
   });
 });
 
-describe('closed formats for the other logged fields (F4, DEVCR-V4)', () => {
+describe('closed formats for the other logged fields', () => {
   it.each(['TypeError', 'ChunkLoadError', 'Error', 'NonError', 'DOMException', 'AbortError'])(
     'keeps the error class %s',
     (name) => expect(errorType(name)).toBe(name),
@@ -109,7 +108,7 @@ describe('closed formats for the other logged fields (F4, DEVCR-V4)', () => {
   );
 });
 
-describe('remote names are a closed set (round 3)', () => {
+describe('remote names are a closed set', () => {
   it('RUM_REMOTES is the shell plus exactly the Module Federation remotes of tools/mf-config', () => {
     expect([...RUM_REMOTES].sort()).toEqual(['shell', ...remoteNames].sort());
   });

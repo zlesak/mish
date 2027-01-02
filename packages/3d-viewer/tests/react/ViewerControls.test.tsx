@@ -162,7 +162,7 @@ describe('ViewerControls (old GUIManager)', () => {
     expect(calls).toEqual(['in']);
   });
 
-  it('N1: Tab walks the pad in visual order (rows of the grid, left to right)', async () => {
+  it('Tab walks the pad in visual order (rows of the grid, left to right)', async () => {
     const { pad } = await setup();
     const order = within(pad)
       .getAllByRole('button')
@@ -180,7 +180,7 @@ describe('ViewerControls (old GUIManager)', () => {
     ]);
   });
 
-  it('F6: every icon-only button has a tooltip with its name, shown on hover and focus and dismissed by Escape', async () => {
+  it('every icon-only button has a tooltip with its name, shown on hover and focus and dismissed by Escape', async () => {
     await setup();
     // The tooltip is visual (aria-hidden): the accessible name is the button's aria-label, read once, not twice.
     const tipOf = (button: HTMLElement) =>
@@ -204,7 +204,7 @@ describe('ViewerControls (old GUIManager)', () => {
     expect(tipOf(zoomIn)!.hidden).toBe(true);
   });
 
-  it('N5: an area colour is shown as a small square next to its name (stylesheet)', () => {
+  it('an area colour is shown as a small square next to its name (stylesheet)', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8');
     const swatch = /\.swatch \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(swatch).toContain('inline-size: 1rem');
@@ -565,7 +565,7 @@ describe('#268 tooltip placement at the stage edge', () => {
   });
 });
 
-describe('#268 fullscreen details (DEVCR m6)', () => {
+describe('#268 fullscreen details', () => {
   function fallbackStage() {
     const page = document.createElement('main');
     const viewer = document.createElement('div');
@@ -636,7 +636,7 @@ describe('#268 fullscreen details (DEVCR m6)', () => {
   });
 });
 
-describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
+describe('#268 tooltip and toggle details', () => {
   it('#268 Escape that hides a tooltip is consumed, so it does not also leave fullscreen', async () => {
     await setup();
     const zoomIn = screen.getByRole('button', { name: 'Přiblížit' });

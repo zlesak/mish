@@ -22,7 +22,7 @@ export default defineConfig({
       experiments: remoteExperiments,
     }),
   ],
-  // Every shared fallback and expose is one self-contained chunk (prototype finding, zlesak/mish#5).
+  // Every shared fallback and expose is one self-contained chunk (zlesak/mish#5).
   splitChunks: false,
   // Served from the same release as the shell, under /remotes/chapters/ (MF-04). No HTML page of its own.
   // 8 hex digits of the hash, not 10: remoteEntry.js lists one for every chunk and is near its budget (nfr.md).

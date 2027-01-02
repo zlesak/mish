@@ -675,7 +675,7 @@ describe('submission (ASM-013, ASM-018…021, ASM-041, R45)', () => {
     });
   });
 
-  it('R45 / NIT-9 / ASM-052: questions without a saved or submitted answer, or with an empty one, are unanswered (0 points, answer null)', async () => {
+  it('R45 / ASM-052: questions without a saved or submitted answer, or with an empty one, are unanswered (0 points, answer null)', async () => {
     const id = await startId();
     await save(id, 'q1', 1, { type: 'SINGLE_CHOICE', itemId: 'o1-2' });
     await save(id, 'q3', 1, { type: 'OPEN_TEXT', text: ' ' });
@@ -922,7 +922,7 @@ describe('close after the deadline (ASM-048, ASM-008)', () => {
 
 // ------------------------------------------------------------------------------------- time passing mid-request
 
-describe('the deadline passes during a request (R44, DEVCR-M3-5 NIT-1)', () => {
+describe('the deadline passes during a request (R44)', () => {
   // Each read of the scripted clock takes the next instant: the request starts within the tolerance and its later
   // reads are past it. The write decides on its own reading, never on an earlier one of the same request.
   it('ASM-047: a save that was in time at the lazy check but past the tolerance at its write is refused (409 + resultId)', async () => {

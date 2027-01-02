@@ -36,7 +36,7 @@ export interface SessionOptions {
   readonly name: string;
   /**
    * A GLB larger than this is not re-coded (`unchanged`, served as uploaded; R28: a GLB on input is only optimised).
-   * The writer needs up to ~17× a GLB's size (DEVCR-M2-12 round 3b, G3), and a large GLB gains little.
+   * The writer needs up to ~17× a GLB's size, and a large GLB gains little.
    */
   readonly glbRecodeMaxBytes: number;
 }
@@ -145,14 +145,14 @@ export function createSession(options: SessionOptions): ConversionSession {
         }
         parts.length = 0;
         budget.give(inputBytes); // the chunks are gone
-        // Everything gltf-transform will allocate for this file, reading and writing (MAJOR-1, round 3b), checked
+        // Everything gltf-transform will allocate for this file, reading and writing, checked
         // BEFORE it reads anything; or not re-coded at all (an extension outside the allowlist, too many images).
         const plan = planGlb(source);
         if (plan.kind === 'unchanged') return { kind: 'unchanged', stats: stats(inputBytes), reason: plan.reason };
         try {
           budget.take(plan.chargeBytes);
         } catch (e) {
-          // NIT-7: re-coding a GLB is only an optimisation, and the original renders fine: a plan over the budget
+          // re-coding a GLB is only an optimisation, and the original renders fine: a plan over the budget
           // (rare incompressible 1–2 byte data) is served as uploaded, with no warning. An OBJ has no such fallback.
           if (!(e instanceof MemoryBudgetError)) throw e;
           return { kind: 'unchanged', stats: stats(inputBytes), reason: 'the re-code plan exceeds the memory budget' };

@@ -319,7 +319,7 @@ export class Model {
   /**
    * A replaced map is freed only when nothing else needs it: not the model's main or other texture (shown again by a
    * switch) and not the file's own map kept in the base materials (put back by restoreBaseMaterials). What remains is
-   * the highlight result, a full-size CanvasTexture per area click (DEVCR-V3 H3).
+   * the highlight result, a full-size CanvasTexture per area click.
    */
   private isDisposableMap(map: THREE.Texture): boolean {
     if (map === this.loadedMainTexture || this.otherTextures.some((t) => t.texture === map)) return false;

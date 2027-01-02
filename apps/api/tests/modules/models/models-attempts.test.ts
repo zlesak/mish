@@ -324,7 +324,7 @@ describe('V11-9: a model replaced during a running attempt (MOD-019, MOD-020, MO
     ).toBe(204);
     await t.db.collection('chapters').deleteOne({ _id: 'ch-v119' } as never);
     await settled(async () => expect((await modelDoc(modelId)).usage.quizzes ?? []).toHaveLength(0));
-    // ASM-043: the quiz is gone, bart's result keeps its scene until the model itself is deleted (DEVCR NIT-2).
+    // ASM-043: the quiz is gone, bart's result keeps its scene until the model itself is deleted.
     expect(await download(modelId, oldViewer, 'bart', ['student'])).toBe(200);
     expect(await download(modelId, first.detail, 'bart', ['student'])).toBe(200);
     expect(await download(modelId, oldViewer, 'erik', ['student'])).toBe(404);

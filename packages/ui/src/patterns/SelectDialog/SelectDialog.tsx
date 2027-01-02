@@ -88,7 +88,7 @@ export function SelectDialog({
   const listId = useId();
   // One item with a picture gives every item its place, so the names stand under each other.
   const pictured = items.some((item) => item.picture !== undefined);
-  // Opening again starts fresh: empty search (also the server's, DEVCR M2-3-3), the current item chosen. Works in the
+  // Opening again starts fresh: empty search (also the server's), the current item chosen. Works in the
   // controlled mode (`isOpen`); inside a DialogTrigger the state outlives closing.
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (isOpen !== wasOpen) {

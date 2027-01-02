@@ -343,7 +343,7 @@ export class ImagesService {
       .map(({ index }) => `/content/blocks/${index}/data/file/url`);
     if (withDataUrl.length > 0) return err(dataUrlRefused(withDataUrl.slice(0, 20)));
 
-    // MAJOR-1 (DEVCR-V11-5): each image block gains its size once resolved, so a request of 2 MiB is not necessarily a
+    // Each image block gains its size once resolved, so a request of 2 MiB is not necessarily a
     // document of 2 MiB. Checked first on the document as it will be stored (the largest dimensions), so a document
     // that could never be stored costs no query; then again exactly, below.
     if (storedDocumentBytes(projected(content)) > CONTENT_LIMITS.documentBytes) return err(STORED_DOCUMENT_TOO_LARGE);

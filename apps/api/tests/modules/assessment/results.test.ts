@@ -488,7 +488,7 @@ describe('the admin reads results with an audit record (Q4, R49, main 30. 11. de
   });
 });
 
-describe('the admin who owns the quiz as a teacher (Q4, DEVCR-M3-5 NIT-2)', () => {
+describe('the admin who owns the quiz as a teacher (Q4)', () => {
   it('Q4: admin + teacher reading results of a quiz they own is not audited; of a foreign quiz it is', async () => {
     const ada = () => h.auth('ada', ['admin', 'teacher']);
     await ownerEvent('quiz-1', 'ada', 1);
@@ -514,7 +514,7 @@ describe('the admin who owns the quiz as a teacher (Q4, DEVCR-M3-5 NIT-2)', () =
   });
 });
 
-describe('the erasure port (#110, R49, DEVCR-M3-5 NIT-3)', () => {
+describe('the erasure port (#110, R49)', () => {
   it('R49: AssessmentPublicApi.erase is exported for the erasure operation and refuses loudly until #110 (M4)', async () => {
     const api = h.app.get(AssessmentPublicApi, { strict: false });
     expect(api).toBeInstanceOf(AssessmentPublicApi);

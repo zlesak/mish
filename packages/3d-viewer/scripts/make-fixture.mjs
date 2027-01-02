@@ -4,7 +4,7 @@
 // fixtures/sample_main.png (#455: a dark checker as the main texture under sample_bands.png) and fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
 // grid), a few tens of kB, and fixtures/sample_model_meshopt.glb: the same sphere with its geometry compressed by
 // EXT_meshopt_compression (M2-6, R28: Meshopt for geometry, the texture stays lossless PNG for the area mask). Stories and the WebGL render check use it instead of the old system's 3.7 MB scan
-// (DEVCR-V3, open point 3): the scene has only ambient light, so the colour variety the check needs comes from the
+// The scene has only ambient light, so the colour variety the check needs comes from the
 // texture. Deterministic output; run `node scripts/make-fixture.mjs` after changing it and commit the result.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -160,7 +160,7 @@ const rgbPng = (/** @type {number} */ size, /** @type {(u: number, v: number) =>
 const checker = (/** @type {number} */ u, /** @type {number} */ v) =>
   (Math.floor(u * 16) + Math.floor(v * 16)) % 2 ? [0x6e, 0x40, 0x2a] : [0x2a, 0x50, 0x6e];
 const mainPng = rgbPng(128, checker);
-// The same bands and checker at 2048² (#455 review): on the story's sphere they are sampled *minified* (mipmaps), as a
+// The same bands and checker at 2048² (#455): on the story's sphere they are sampled *minified* (mipmaps), as a
 // real 4096² areas texture is on a real canvas – where the white of the bands would bleed into the edges through the mips.
 const bands2kPng = rgbPng(2048, inBand);
 const main2kPng = rgbPng(2048, checker);

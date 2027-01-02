@@ -78,7 +78,7 @@ export const DEFAULT_CAMERA_POSITION = [-1.8, 0.6, 2.7] as const;
 export const DEFAULT_TARGET = [0, 0, -0.2] as const;
 
 /**
- * Direction of "Výchozí pohled" (#268, DEVCR M1): the initial 3/4 front view, from the default target towards the
+ * Direction of "Výchozí pohled" (#268): the initial 3/4 front view, from the default target towards the
  * default camera. Fixed, so the button restores it from any angle instead of recentring the current one.
  */
 export const DEFAULT_VIEW_DIRECTION: readonly [number, number, number] = (() => {

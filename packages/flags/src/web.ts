@@ -85,7 +85,7 @@ export async function initWebFlags(options: WebFlagsOptions = {}): Promise<void>
   const client = OpenFeature.getClient(domain);
   client.addHooks(unknownFlagHook(logger));
   clients.set(domain, client);
-  // F2: components that rendered before the values arrived re-read them now.
+  // Components that rendered before the values arrived re-read them now.
   for (const listener of listeners.get(domain) ?? []) listener();
 }
 
@@ -114,7 +114,7 @@ export function useFlag(name: WebFlagName, domain: string = WEB_FLAGS_DOMAIN): b
   const subscribe = useCallback(
     (onChange: () => void) => {
       // Told by initWebFlags when this domain is configured. A client's own handlers would not do: the client that
-      // exists at the first render is not the one initWebFlags configures later (DEVCR-V4 F2). The store lives in
+      // exists at the first render is not the one initWebFlags configures later. The store lives in
       // this module, so shell and remotes must share @mish/flags as one Module Federation singleton (W13).
       const own = listeners.get(domain) ?? new Set<() => void>();
       listeners.set(domain, own);

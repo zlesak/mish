@@ -72,7 +72,7 @@ export class LearningEventPublisher {
       aggregate: { type: 'learner', id: k },
       data,
       // Never the request's trace id: every log line of the request carries trace.id next to user.id (= sub), so it
-      // would pair the pseudonym with the subject without the key (S1, DEVCR-AN-2 M2).
+      // would pair the pseudonym with the subject without the key (S1).
       correlationId: randomUUID(),
     });
   }

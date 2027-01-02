@@ -219,7 +219,7 @@ Then(
     await expect(region.getByRole('listitem')).toHaveText([
       fill(catalogText('models:form.impact.relinked.item'), { name: area, texture: 'Oblasti', changes }),
     ]);
-    // NIT-3: the two poles only got the new texture file: one count line, no rows.
+    // The two poles only got the new texture file: one count line, no rows.
     await expect(region).toContainText('2 oblasti mají jen nový soubor textury');
     // Nothing breaks: no question, link or removed area.
     await expect(dialog.getByRole('link')).toHaveCount(0);
@@ -255,7 +255,7 @@ When(
 );
 
 Then('dialog dopadů už kvíz s rozbitou otázkou neukazuje', async ({ page, versions }) => {
-  // MINOR-4: the preview with the assignment (areaMapping) no longer reports the question.
+  // The preview with the assignment (areaMapping) no longer reports the question.
   await expect(quizLink(page, versions.data!)).toHaveCount(0, { timeout: 15_000 });
   await expect(dialogOf(page)).not.toContainText(catalogText('models:form.impact.after'));
 });

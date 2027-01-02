@@ -4,7 +4,7 @@ import { FAILURE_EVENT, FAILURE_KINDS, type FailureDetail } from '@mish/rum/fail
 import { currentRumRoute, enqueueVital, settleRumRoute, whenRouteKnown } from './route-template';
 
 let rum: Rum | undefined;
-/** Boundary errors from before RUM runs (release.json not read yet), a few at most (DEVCR-V5 NIT 5). */
+/** Boundary errors from before RUM runs (release.json not read yet), a few at most. */
 const early: [error: unknown, code?: string | undefined][] = [];
 const MAX_EARLY_ERRORS = 5;
 /** How long events wait for the first page's template (a remote's code is loading). */
@@ -60,7 +60,7 @@ export async function startShellRum(
     console.warn('RUM off: no release version (release.json)');
     return undefined;
   }
-  // Events wait for the first page's template (DEVCR-V5 MAJOR 1), at most ROUTE_WAIT_MS, and never past the page
+  // Events wait for the first page's template, at most ROUTE_WAIT_MS, and never past the page
   // being hidden: these listeners are added before the collector's own, so held events are queued before it flushes.
   const settleOnHide = () => {
     if (document.visibilityState === 'hidden') settleRumRoute();

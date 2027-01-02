@@ -110,7 +110,7 @@ describe('Meshopt GLB (EXT_meshopt_compression, R28)', () => {
     expect(triangles(b.index!.array)).toEqual(triangles(a.index!.array));
   });
 
-  it('DEVCR F3: also for the ratified KHR_meshopt_compression (GLTFLoader decodes both with the same decoder)', async () => {
+  it('also for the ratified KHR_meshopt_compression (GLTFLoader decodes both with the same decoder)', async () => {
     const khr = withMeshoptExtension(withoutTexture(fixture('sample_model_meshopt.glb')), 'KHR_meshopt_compression');
     expect(gltfExtensionsUsed(khr)).toEqual(['KHR_meshopt_compression']);
 

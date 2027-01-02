@@ -19,7 +19,7 @@ export default defineConfig({
       experiments: remoteExperiments,
     }),
   ],
-  // Every shared fallback and expose is one self-contained chunk (prototype finding, zlesak/mish#5).
+  // Every shared fallback and expose is one self-contained chunk (zlesak/mish#5).
   splitChunks: false,
   // Served from the same release as the shell, under /remotes/courses/ (MF-04). No HTML page of its own.
   output: { assetPrefix: remotePublicPath('courses'), distPath: { root: 'dist' } },

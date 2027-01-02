@@ -452,7 +452,7 @@ describe('stored problems of quizzes and chapters after a model change (QZ-049, 
     });
   });
 
-  // DEVCR-PV-8 MINOR-1: the events each consumer subscribes to, delivered by the relay (not `handle()` called directly).
+  // The events each consumer subscribes to, delivered by the relay (not `handle()` called directly).
   it('ModelUnpublished and ModelPublished reach the quizzes (MODEL_NOT_PUBLISHED is a finding of the detail)', async () => {
     const model = await seedModel('Lebka', 'published');
     const quizId = await createQuiz(model);

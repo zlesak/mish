@@ -291,7 +291,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
   // reaches the margin (ASM-013, ASM-015), so jumping the page's clock past the minute is the student's minute without
   // waiting for it (~60 s before). The server keeps its real clock: the submission arrives before its deadline, as a
   // client one always does. The server's own end of a limit (deadline + 15 s on its clock) is ASM-048 below and the
-  // fourth scenario of kvizy-offline.feature, which wait for the real minute (DEVCR MAJOR-2). Chromium only.
+  // fourth scenario of kvizy-offline.feature, which wait for the real minute. Chromium only.
   test('ASM-013, ASM-014: at the end of a 1-minute limit the page submits once, with the answer being typed', async ({
     page,
     context,

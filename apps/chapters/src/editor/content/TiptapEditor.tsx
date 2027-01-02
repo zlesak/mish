@@ -108,7 +108,7 @@ export function TiptapEditor({
   // Re-renders the toolbar after every transaction (its pressed and disabled states read the editor).
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [dialog, setDialog] = useState<Dialog>(null);
-  // Texts of pasted area links that were not kept (garbage attributes, DEVCR-M2-10 MINOR 5): told until dismissed.
+  // Texts of pasted area links that were not kept (garbage attributes): told until dismissed.
   const [droppedLinks, setDroppedLinks] = useState<string[]>([]);
   // Pictures of pasted content that were left out, and pictures that could not be stored: told until dismissed.
   const [droppedImages, setDroppedImages] = useState(0);
@@ -589,7 +589,7 @@ export function TiptapEditor({
       id: 'areaLink',
       // Greyed out, it says why.
       label: editor && canLinkArea(editor) ? t('editor.toolbar.areaLink') : t('editor.toolbar.areaLinkNeedsText'),
-      // extensions.ts binds Mod-Shift-a; the menu shows it (DEVCR-M3-14 NIT 2: it was on the old button only).
+      // extensions.ts binds Mod-Shift-a; the menu shows it (it was on the old button only).
       shortcut: 'Mod+Shift+A',
       pressed: areaActive,
       disabled: !editor || !canLinkArea(editor),
@@ -888,8 +888,7 @@ function findAreaLink(editor: Editor, blockPos: number, link: AreaLinkTarget): {
 
 /**
  * The texts (trimmed) Kontrola may name a link by: the whole link, or a stored part of it. A link with other formatting
- * inside is stored in parts (`<mark>svalový </mark><b><mark>úpon</mark></b>`) and each part is its own finding (QA
- * F1), so every run of its text nodes counts; the whole link is selected, and its one fix clears every part.
+ * inside is stored in parts (`<mark>svalový </mark><b><mark>úpon</mark></b>`) and each part is its own finding, so every run of its text nodes counts; the whole link is selected, and its one fix clears every part.
  */
 function partTexts(editor: Editor, range: { from: number; to: number }): string[] {
   const pieces: string[] = [];

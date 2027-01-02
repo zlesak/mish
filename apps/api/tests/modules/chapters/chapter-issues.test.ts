@@ -342,7 +342,7 @@ describe('listChapters?hasIssues=true (CH-039, PV-8, #233)', () => {
   });
 });
 
-describe('own write vs model event, concurrently (CH-039, DEVCR-PV-8 MAJOR-1)', () => {
+describe('own write vs model event, concurrently (CH-039)', () => {
   // The write read the areas before the model changed, and the consumer of that change runs while the write's
   // transaction is still open; the write touches the per-model guard first, so one of them conflicts and retries.
   async function race(write: () => Promise<string>) {

@@ -95,7 +95,7 @@ describe('offline queue of answers (R65)', () => {
     expect(notCounted(local, server)).toEqual(['q1', 'q3']);
   });
 
-  it('ASM-063 (#250, DEVCR NIT-2): a cleared local answer is never "not counted" – the result is unanswered either way', () => {
+  it('ASM-063 (#250): a cleared local answer is never "not counted" – the result is unanswered either way', () => {
     const cleared = (questionId: string) => ({
       questionId,
       answer: { type: 'MULTIPLE_CHOICE', itemIds: [] } as StudentAnswer,
@@ -153,7 +153,7 @@ describe('offline queue of answers (R65)', () => {
     expect(store.records.size).toBe(0);
   });
 
-  it('DEVCR NIT-4: records with an invalid answer or seq are dropped on read, never replayed', async () => {
+  it('records with an invalid answer or seq are dropped on read, never replayed', async () => {
     const bad = (attemptId: string, entry: unknown) =>
       ({ ...record({ attemptId }), entries: { q1: entry } }) as unknown as QueueRecord;
     const store = memoryStore([
@@ -271,7 +271,7 @@ describe('offline queue of answers (R65)', () => {
     // Only the error's name is logged, never the answers (S9, CONTEXT: answers are never logged).
     expect(warn).toHaveBeenCalledWith('[quizzes] offline queue: write failed', { name: 'QuotaExceededError' });
     expect(JSON.stringify(warn.mock.calls)).not.toContain('SINGLE_CHOICE');
-    expect(queue.healthy).toBe(false); // the banner no longer says the browser keeps them (DEVCR NIT-2)
+    expect(queue.healthy).toBe(false); // the banner no longer says the browser keeps them
   });
 
   it('setTiming anchors the expiry on the server clock', async () => {

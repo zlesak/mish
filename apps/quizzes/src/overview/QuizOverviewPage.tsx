@@ -79,7 +79,7 @@ export function QuizOverviewPage({
       { replace: true },
     );
   const query = useGetQuizResultsOverview({ quizId, ...scope });
-  // MINOR-4: a 403 / 404 with a filter is the filter's only if the quiz itself answers without it; otherwise (another
+  // A 403 / 404 with a filter is the filter's only if the quiz itself answers without it; otherwise (another
   // teacher's quiz, a deleted one) it is the quiz's own error. One request more, only on that refusal.
   const refusedWithScope =
     scoped && query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);

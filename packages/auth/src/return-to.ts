@@ -5,7 +5,7 @@ const MAX_LENGTH = 2048;
  * Where to go after sign-in: only a path of this origin (open-redirect guard). Anything that would or could leave the
  * app becomes the home page:
  * - an absolute URL of another origin, `javascript:` and other schemes;
- * - a protocol-relative `//host`, also when dot segments resolve to one (`/a/..//evil`, `/%2e%2e//evil`, DEVCR-V4);
+ * - a protocol-relative `//host`, also when dot segments resolve to one (`/a/..//evil`, `/%2e%2e//evil`);
  * - backslashes, control characters, tabs and newlines (the URL parser drops or rewrites them);
  * - encoded slashes and backslashes (`%2F`, `%5C`), which no route of ours uses;
  * - very long input.

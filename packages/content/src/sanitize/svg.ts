@@ -9,7 +9,7 @@
 // - one pass over the text, every step moves forward; the open-element stack is at most MAX_SVG_DEPTH deep and each
 //   element has at most MAX_SVG_ATTRIBUTES attributes (a Set finds duplicates), so time is linear in the input;
 // - memory is the output (never longer than the input plus the root's xmlns) and the stack.
-// No `use`/`symbol` (DEVCR-M2-11 MAJOR-4: nested `<use>` multiplies instances, 10^7 from 2 kB, and freezes the reader's
+// No `use`/`symbol` (nested `<use>` multiplies instances, 10^7 from 2 kB, and freezes the reader's
 // browser even inside <img>); `href` then only chains gradients, which is linear.
 // Kept: drawing elements and presentation attributes; `href`/`xlink:href` only as `#fragment` (written as `href`); `url(…)` only as
 // `url(#fragment)`. Dropped with everything inside: script, style, foreignObject, image, a, animation and any element
@@ -122,7 +122,7 @@ const ATTRIBUTES = new Set([
 const NAME = /^[A-Za-z_][A-Za-z0-9_.:-]*$/;
 const FRAGMENT = /^#[A-Za-z_][A-Za-z0-9_.:-]{0,127}$/;
 const URL_CALL = /url\s*\(/gi;
-/** Sticky: tested at each `url(` without copying the rest of the value (linear, DEVCR-M2-11 MAJOR-1). */
+/** Sticky: tested at each `url(` without copying the rest of the value (linear). */
 const LOCAL_URL_AT = /url\(#[A-Za-z_][A-Za-z0-9_.:-]{0,127}\)/iy;
 // eslint-disable-next-line no-control-regex -- control characters other than tab, LF and CR are what it looks for
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;

@@ -271,7 +271,7 @@ describe('AN-043: limits per user and per process (429 with Retry-After)', () =>
     expect((await send([dwell()])).status).toBe(202);
   });
 
-  it('NIT-3: refusals log one counts-only warning per window, not one per batch', async () => {
+  it('refusals log one counts-only warning per window, not one per batch', async () => {
     limits.perUser = 5;
     const warnings = () => log.lines().filter((l) => l['event.action'] === 'learning-rate-limited');
     const before = warnings().length;
@@ -426,7 +426,7 @@ describe('AN-044: objects the caller may not read are dropped and counted, the b
     expect(
       (
         await send(
-          // DEVCR-AN-7 MINOR-2: a texture the attempt's model does not have is junk, not a pick.
+          // A texture the attempt's model does not have is junk, not a pick.
           [q(), q({ modelId: MODEL_DRAFT }), q({ quizId: 'quiz-2' }), q({ textureId: 'tex-junk' })],
           auth('erik-sub', ['student']),
         )

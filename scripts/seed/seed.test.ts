@@ -83,7 +83,7 @@ describe('synthetic files', () => {
       content: { blocks: { type: string; data: { alt?: string; file?: unknown } }[] };
     };
     expect(input.content.blocks.filter((b) => b.type === 'image').map((b) => b.data.alt)).toEqual([SEED_IMAGE.alt]);
-    // The picture is an uploaded file's id, never a data URL (the server refuses one, #234 T4).
+    // The picture is an uploaded file's id, never a data URL (the server refuses one, #234).
     expect(input.content.blocks.find((b) => b.type === 'image')!.data.file).toEqual({ imageId: 'img-1' });
     // CH-037: the area links name the area by its stable id, never by colour
     expect(JSON.stringify(input)).toContain('data-area-id=\\"a-g\\"');
@@ -139,7 +139,7 @@ describe('seed quizzes (M3-12, PLAN-M3 §5.3)', () => {
   });
 });
 
-describe('SeedApi.findByName (DEVCR-M3-3 NIT-5: the exact name past the first 50 substring matches)', () => {
+describe('SeedApi.findByName (the exact name past the first 50 substring matches)', () => {
   // A listing like the API: every item whose name contains the filter, paged.
   function listing(names: string[]) {
     const urls: string[] = [];

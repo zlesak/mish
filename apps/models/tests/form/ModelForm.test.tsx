@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The upload form as the teacher uses it (DEVCR-M2-7 MAJOR 3/4): the real form, @mish/auth with a fake Keycloak and
+// The upload form as the teacher uses it: the real form, @mish/auth with a fake Keycloak and
 // the real generated client over a fake API (fetch). Only the upload transport is replaced: uploadFile (XHR) answers
 // with a file-check operation and its stream ends clean at once.
 import { fireEvent, act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
@@ -699,7 +699,7 @@ describe('a refused areas file (#909)', () => {
   });
 });
 
-describe('a failed publish after a successful create (MAJOR 4)', () => {
+describe('a failed publish after a successful create', () => {
   it('moves to the edit page of the created draft with a precise message; Publikovat there only publishes', async () => {
     publishAnswers = [json({ type: 'x', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503)];
     const user = await fillForm(objWithUv());

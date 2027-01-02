@@ -24,7 +24,7 @@ export interface WorldMesh {
   radius: number;
   /**
    * The world matrix mirrors (negative determinant): three then draws the mesh with the winding reversed, so corners
-   * 1 and 2 are swapped here to keep the normal of the visible front (DEVCR-268 M1).
+   * 1 and 2 are swapped here to keep the normal of the visible front.
    */
   mirrored: boolean;
 }
