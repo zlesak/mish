@@ -26,9 +26,9 @@ export interface VersionListProps {
   current: ChapterVersionSummary;
   /** Newest first, without the current state. */
   earlier: readonly ChapterVersionSummary[];
-  /** The versions chosen for the comparison. */
-  older: number;
-  newer: number;
+  /** The versions chosen for the comparison; none while there is nothing to compare. */
+  older: number | undefined;
+  newer: number | undefined;
   onCompare: (version: number) => void;
 }
 
@@ -108,6 +108,8 @@ export function VersionList({ chapterId, current, earlier, older, newer, onCompa
           isCurrent={named.version === current.version}
           // With the current state, which becomes a version at the next save (CH-042).
           newerUnnamed={versions.filter((v) => v.version > named.version && v.label === null).length}
+          // The save that made the next newer state is the one that replaced this one.
+          replacedAt={versions[versions.indexOf(named) - 1]?.savedAt ?? named.savedAt}
           onClose={() => setNaming(undefined)}
         />
       ) : null}
@@ -120,12 +122,14 @@ function NameDialog({
   version,
   isCurrent,
   newerUnnamed,
+  replacedAt,
   onClose,
 }: {
   chapterId: string;
   version: ChapterVersionSummary;
   isCurrent: boolean;
   newerUnnamed: number;
+  replacedAt: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation('chapters');
@@ -136,6 +140,7 @@ function NameDialog({
   const [asked, setAsked] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
   const values = { version: version.version };
 
   async function save(label: string | null) {
@@ -162,7 +167,7 @@ function NameDialog({
   // CH-042, CH-080: without a name the limits hold again.
   const consequence = () => {
     if (isCurrent) return t('editor.history.clearCurrent');
-    if (asked! - Date.parse(version.savedAt) > KEPT_DAYS * 86_400_000) return t('editor.history.clearOld');
+    if (asked! - Date.parse(replacedAt) > KEPT_DAYS * 86_400_000) return t('editor.history.clearOld');
     return newerUnnamed >= KEPT_SAVES ? t('editor.history.clearBeyond') : t('editor.history.clearKept');
   };
 
@@ -177,7 +182,10 @@ function NameDialog({
         className={styles.sections}
         onSubmit={(event) => {
           event.preventDefault();
-          if (value.trim()) void save(value.trim());
+          if (!value.trim()) return;
+          // What the server cleans away leaves no name (CH-080): said at the field.
+          if (!value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]/gu, '')) return setInvalid(true);
+          void save(value.trim());
         }}
       >
         {failure ? (
@@ -191,7 +199,9 @@ function NameDialog({
               label={t('editor.history.nameField')}
               description={t('editor.history.nameHint')}
               value={value}
-              onChange={setValue}
+              onChange={(next) => (setValue(next), setInvalid(false))}
+              isInvalid={invalid}
+              {...(invalid ? { errorMessage: t('editor.history.nameInvisible') } : null)}
               maxLength={80}
               autoFocus
             />

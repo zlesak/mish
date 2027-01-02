@@ -1,9 +1,9 @@
 // CH-081: the editor's side of the page with the versions: its address, what stands in its place and the way back.
-import { useEffect, useRef, type ComponentProps, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { Chapter } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
-import { LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { hrefs } from '../routes';
@@ -38,11 +38,15 @@ export function useVersionsEntry(basePath: string, chapterId: string | undefined
   useEffect(() => {
     movingRef.current = false;
   }, [open]);
+  /** A restore is on its way: the editor under the page takes nothing that its new start would drop. */
+  const [restoring, setRestoring] = useState(false);
   /** What the editor's screen shows. */
   const mode: 'versions' | 'preview' | 'edit' = open ? 'versions' : previewing ? 'preview' : 'edit';
   return {
     open,
     mode,
+    restoring,
+    setRestoring,
     title: (editing: boolean) =>
       open ? t('editor.history.title') : editing ? t('editor.title.edit') : t('editor.title.create'),
     show: () => {
@@ -62,20 +66,54 @@ export function useVersionsEntry(basePath: string, chapterId: string | undefined
   };
 }
 
-/** The page over the editor. */
+/**
+ * A notice of the editor (a refused or failed save, a chapter read again) that comes while the page covers the editor
+ * leads back to it: it says what to mend there. `signals`: each truthy value that is new counts.
+ */
+export function useReturnForNotices(
+  versions: { open: boolean; close: () => void },
+  signals: readonly unknown[],
+  forgetPlace: () => void,
+  notices: readonly RefObject<HTMLElement | null>[],
+) {
+  // Empty at first: an editor started again under the page says so by its first values.
+  const seenRef = useRef<readonly unknown[]>([]);
+  const focusRef = useRef(false);
+  useEffect(() => {
+    const news = signals.some((signal, i) => Boolean(signal) && signal !== seenRef.current[i]);
+    seenRef.current = signals;
+    if (news && versions.open) {
+      forgetPlace();
+      focusRef.current = true;
+      versions.close();
+    }
+  });
+  useEffect(() => {
+    if (versions.open || !focusRef.current) return;
+    focusRef.current = false;
+    // Two frames: after the shell's own move of the focus for the step back.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => notices.find((notice) => notice.current)?.current!.focus()),
+    );
+  });
+}
+
+/** The page over the editor; after it was left, a restore still on its way is said at the editor. */
 export function VersionsSlot({
-  open,
+  versions,
   chapter,
   ...props
-}: Omit<ComponentProps<typeof VersionsPage>, 'chapter' | 'chapterId'> & {
-  open: boolean;
+}: Omit<ComponentProps<typeof VersionsPage>, 'chapter' | 'chapterId' | 'onPending'> & {
+  versions: { open: boolean; restoring: boolean; setRestoring: (restoring: boolean) => void };
   chapter: Chapter | undefined;
 }) {
   const { t } = useTranslation('chapters');
-  if (!open || !chapter?.id) return null;
+  if (!versions.open)
+    return versions.restoring ? <Notification tone="info" title={t('editor.history.restoring')} /> : null;
+  if (!chapter?.id) return null;
   return (
     <LazySection name={t('editor.history.title')} fallback={<Skeleton label={t('editor.history.loading')} rows={4} />}>
-      <VersionsPage {...props} chapter={chapter} chapterId={chapter.id} />
+      <VersionsPage {...props} onPending={versions.setRestoring} chapter={chapter} chapterId={chapter.id} />
     </LazySection>
   );
 }

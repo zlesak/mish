@@ -13,13 +13,17 @@ const SAVE_BUDGET = 20_000_000;
 
 interface State {
   readonly name: string;
+  readonly description?: string | null | undefined;
+  readonly mainModelId?: string | null | undefined;
   readonly content: ChapterContent;
   readonly subchapterModels: readonly SubchapterModel[];
   readonly mainAreas?: readonly MainArea[] | undefined;
 }
 
-const side = ({ name, content, subchapterModels, mainAreas = [] }: State) => ({
+const side = ({ name, description, mainModelId, content, subchapterModels, mainAreas = [] }: State) => ({
   name,
+  description: description ?? '',
+  mainModelId: mainModelId ?? '',
   content,
   mainAreas,
   subchapterModels: Object.fromEntries(subchapterModels.map((s) => [s.headingBlockId, s.modelId])),

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { useSearchParams, useLocation } from 'react-router';
 import { useListChapterVersions, type Chapter, type ChapterVersionSummary } from '@mish/api-client/chapters';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -70,10 +70,14 @@ function Versions({
   const { state } = useLocation();
   const listId = useId();
   const compareId = useId();
+  const compareRef = useRef<HTMLHeadingElement>(null);
 
   /** CH-081: the address holds the choice; without one it is the previous save against the current state. */
-  const numberOf = (value: string | null, fallback: number) =>
-    value === null ? fallback : value === 'current' ? current.version : Number(value);
+  const numberOf = (value: string | null, fallback: number) => {
+    if (value === 'current') return current.version;
+    // Anything that is no version number is no choice.
+    return value !== null && /^[1-9]\d{0,14}$/.test(value) ? Number(value) : fallback;
+  };
   const older = numberOf(params.get('from'), earlier[0]?.version ?? current.version);
   const newer = numberOf(params.get('to'), current.version);
   // Replaced, not added: Back leaves the page, as before a choice.
@@ -98,16 +102,21 @@ function Versions({
           chapterId={chapterId}
           current={current}
           earlier={earlier}
-          older={older}
-          newer={newer}
-          onCompare={(version) => choose(version, current.version)}
+          // With one version nothing is compared.
+          older={earlier.length ? older : undefined}
+          newer={earlier.length ? newer : undefined}
+          onCompare={(version) => {
+            choose(version, current.version);
+            // The comparison stands below the fold: the reader is taken to it.
+            compareRef.current?.focus();
+          }}
         />
       </section>
       {earlier.length === 0 ? (
         <p>{t('editor.history.empty')}</p>
       ) : (
         <section className={styles.sections} aria-labelledby={compareId}>
-          <h2 id={compareId} className={styles.panelTitle}>
+          <h2 id={compareId} ref={compareRef} tabIndex={-1} className={styles.panelTitle}>
             {t('editor.history.compareTitle')}
           </h2>
           <div className={styles.pair}>
@@ -142,6 +151,7 @@ function Versions({
                   lostRef={props.lostRef}
                   onRestored={props.onRestored}
                   onConflict={props.onConflict}
+                  {...(props.onPending ? { onPending: props.onPending } : null)}
                   subchapterModels={props.subchapterModels}
                   mainAreas={props.mainAreas}
                 />
@@ -184,7 +194,8 @@ function VersionSelect({
   const options = versions.map((v) => ({
     id: v.version,
     label: t('editor.history.option', {
-      name: text.name(v),
+      // Two versions may bear one name: a named one says its number too.
+      name: v.label === null ? text.name(v) : t('editor.history.numbered', { name: text.name(v), version: v.version }),
       when: format.dateTime(new Date(v.savedAt)),
       who: text.who(v),
     }),

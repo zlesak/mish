@@ -73,6 +73,13 @@ const json = (body: unknown, status = 200) =>
 const problem = (status: number, code: string, extra: object = {}) =>
   json({ type: 'about:blank', title: code, status, code, ...extra }, status);
 
+const model = (id: string) => ({
+  id,
+  name: id === 'm1' ? 'Femur' : 'Tibia',
+  state: 'published',
+  model: { id: `f-${id}` },
+  otherTextures: [{ id: `x-${id}`, name: 'Povrch', areas: [{ areaId: 'a1', name: `Oblast ${id}`, color: '#ff0000' }] }],
+});
 const summary = (v: typeof older) => ({
   version: v.version,
   name: v.name,
@@ -84,6 +91,9 @@ const summary = (v: typeof older) => ({
 let history: (typeof older)[];
 let current: ReturnType<typeof summary>;
 let listStatus: number;
+/** What the server holds now: the editor reads it once, the comparison again when it was saved meanwhile. */
+let served: Record<string, unknown>;
+let modelStatus: number;
 let labelLimit: boolean;
 const calls: { method: string; path: string; body: unknown }[] = [];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -112,9 +122,11 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const found = history.find((v) => v.version === Number(one[1]));
     return found ? json(found) : problem(404, 'NOT_FOUND');
   }
-  if (url.pathname === '/api/chapters/c1') return json(chapter);
+  if (url.pathname === '/api/chapters/c1') return json(served);
   if (url.pathname === '/api/models/batch')
-    return json([{ id: 'm1', name: 'Femur', state: 'published', model: { id: 'f' }, otherTextures: [] }]);
+    return modelStatus === 200
+      ? json(['m1', 'm2'].filter((id) => url.searchParams.getAll('ids').includes(id)).map(model))
+      : problem(modelStatus, 'INTERNAL_ERROR');
   if (url.pathname === '/api/quizzes') return json({ elements: [], total: 0, page: 0 });
   return json([]);
 });
@@ -143,6 +155,8 @@ beforeEach(() => {
     changes: { changes: 3, subchapters: 1, wordsAdded: 12, wordsRemoved: 9, wordsApproximate: true },
   };
   listStatus = 200;
+  served = chapter;
+  modelStatus = 200;
   labelLimit = false;
   calls.length = 0;
 });
@@ -295,6 +309,8 @@ describe('CH-080: names of versions', () => {
 
   it('clearing a name asks first and says when the version may be removed for good', async () => {
     history = [{ ...older, label: 'Loni', savedAt: '2026-01-10T09:30:00Z' }];
+    // replaced long ago: the next state is that old too
+    current = { ...current, savedAt: '2026-01-11T09:30:00Z' };
     const u = user();
     open();
     await u.click(await nameButton(2, 'renameOf'));
@@ -341,7 +357,8 @@ describe('CH-082: a large difference and a restore left behind', () => {
       open();
       const region = await comparison();
       expect(await within(region).findByText(t('long'))).toBeTruthy();
-      const closed = within(region).getByRole('button', { name: t('open', { count: 30 }) });
+      const closed = within(region).getByRole('button', { name: t('open', { count: 30, title: 'Podkapitola 4' }) });
+      expect(closed.getAttribute('aria-expanded')).toBe('false');
       const fourth = closed.closest('section')!;
       expect(fourth.textContent).toContain('Podkapitola 4');
       expect(fourth.querySelector('ins')).toBeNull();
@@ -349,6 +366,9 @@ describe('CH-082: a large difference and a restore left behind', () => {
       await waitFor(() => expect(region.querySelectorAll('ins')).toHaveLength(90), { timeout: 10_000 });
       await u.click(closed);
       await waitFor(() => expect(region.querySelectorAll('ins')).toHaveLength(120), { timeout: 10_000 });
+      // the button stays, with the keyboard on it
+      expect(closed.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(closed);
     } finally {
       chapter.content = newerContent;
     }
@@ -382,5 +402,321 @@ describe('CH-082: a large difference and a restore left behind', () => {
     } finally {
       fetchSpy.mockImplementation(usual);
     }
+  });
+});
+
+/** The page with one earlier version and the given two states. */
+function states(before: object, after: object) {
+  history = [{ ...older, name: chapter.name, ...before } as typeof older];
+  served = { ...chapter, ...after };
+  return open();
+}
+const group = async (region: HTMLElement, name: string | RegExp) =>
+  within(region).findByRole('group', { name }, { timeout: 5_000 });
+const titled = (status: string, kind: string) =>
+  t('change', { status: t(`status.${status}`), kind: t(`kind.${kind}`) });
+const blocks = (...list: object[]) => ({ content: { blocks: list } });
+
+describe('CH-082: every kind of change, old and new in their places', () => {
+  it('the chapter data: description, default model and main area, each old to new; an empty side is "žádná"', async () => {
+    const content = blocks(h('s1', 'Hlavice'), p('a', 'Text.'));
+    states(
+      { ...content, description: null, mainModelId: 'm1', mainAreas: [] },
+      {
+        ...content,
+        description: 'Nový popis',
+        mainModelId: 'm2',
+        mainAreas: [{ headingBlockId: 's1', textureId: 'x-m2', areaId: 'a1' }],
+      },
+    );
+    const region = await comparison();
+    const description = await group(region, t('description'));
+    expect(description.querySelector('del')).toBeNull();
+    expect(description.textContent).toContain(t('noArea'));
+    expect(description.querySelector('ins')!.textContent).toContain('Nový popis');
+    const main = await group(region, t('defaultModel'));
+    await waitFor(() => expect(main.querySelector('del')!.textContent).toContain('Femur'));
+    expect(main.querySelector('ins')!.textContent).toContain('Tibia');
+    const area = await group(region, t('mainArea'));
+    await waitFor(() => expect(area.querySelector('ins')!.textContent).toContain('Oblast m2'));
+    expect(area.textContent).toContain(t('noArea'));
+  });
+
+  it('a subchapter model: the older struck out, the newer inserted', async () => {
+    const content = blocks(h('s1', 'Hlavice'), p('a', 'Text.'));
+    states(
+      { ...content, subchapterModels: [{ headingBlockId: 's1', modelId: 'm1' }] },
+      { ...content, subchapterModels: [{ headingBlockId: 's1', modelId: 'm2' }] },
+    );
+    const box = await group(await comparison(), t('model'));
+    await waitFor(() => expect(box.querySelector('del')!.textContent).toContain('Femur'));
+    expect(box.querySelector('ins')!.textContent).toContain('Tibia');
+  });
+
+  it('a moved subchapter, and a block moved to another subchapter', async () => {
+    const one = [h('s1', 'Prvni'), p('a', 'Alfa beta gama.'), p('b', 'Delta epsilon.')];
+    const two = [h('s2', 'Druha'), p('c', 'Zeta eta theta.')];
+    const three = [h('s3', 'Treti'), p('d', 'Jota kappa.'), p('e', 'Lambda my.')];
+    states(blocks(...one, ...two, ...three), blocks(...three, ...one, ...two));
+    await group(await comparison(), t('place'));
+    cleanup();
+    states(blocks(...one, ...two), blocks(one[0]!, one[2]!, ...two, one[1]!));
+    const region = await comparison();
+    await group(region, t('movedAway', { count: 1 }));
+    const first = within(region).getByRole('heading', { level: 3, name: /Prvni/ });
+    expect(first.textContent).not.toContain(t('noChange'));
+  });
+
+  it('a table, a list and an image, with signs and words besides the colour', async () => {
+    const table = (cell: string) => ({ id: 't', type: 'table', data: { content: [['Kost', cell]] } });
+    const list_ = (item: string) => ({
+      id: 'l',
+      type: 'list',
+      data: { style: 'unordered', items: [{ content: item, items: [] }] },
+    });
+    const image = (alt: string) => ({
+      id: 'i',
+      type: 'image',
+      data: { file: { url: 'https://x/y.png' }, alt, caption: 'Popisek obrazku' },
+    });
+    states(
+      blocks(table('stehenni dlouha'), list_('hlavice kulata'), image('lebka zepredu'), p('z', 'Zmizi.')),
+      blocks(table('stehenni silna'), list_('hlavice hladka'), image('lebka zezadu'), p('n', 'Pribude uplne jiny.')),
+    );
+    const region = await comparison();
+    for (const [kind, before, after] of [
+      ['table', 'dlouha', 'silna'],
+      ['list', 'kulata', 'hladka'],
+      ['image', 'zepredu', 'zezadu'],
+    ] as const) {
+      const box = await group(region, titled('changed', kind));
+      expect(box.querySelector('del')!.textContent).toContain(before);
+      expect(box.querySelector('ins')!.textContent).toContain(after);
+      expect(box.querySelector('[aria-hidden="true"]')!.textContent).toContain('±');
+    }
+    const added = await group(region, titled('added', 'paragraph'));
+    expect(added.querySelector('[aria-hidden="true"]')!.textContent).toContain('+');
+    const removed = await group(region, titled('removed', 'paragraph'));
+    expect(removed.querySelector('[aria-hidden="true"]')!.textContent).toContain('−');
+  });
+
+  it('only spaces differ: said as spacing, not as a setting of the block', async () => {
+    states(blocks(p('a', 'Dve slova.')), blocks(p('a', 'Dve  slova.')));
+    const box = await group(await comparison(), titled('changed', 'paragraph'));
+    expect(box.textContent).toContain(t('spacingChanged'));
+    expect(box.textContent).not.toContain(t('otherSetting'));
+  });
+
+  it('an added subchapter has its title once', async () => {
+    states(blocks(p('a', 'Uvod.')), blocks(p('a', 'Uvod.'), h('s9', 'Pridana cast'), p('b', 'Text.')));
+    const region = await comparison();
+    await group(region, t('status.added'));
+    expect(within(region).getAllByRole('heading', { name: /Pridana cast/ })).toHaveLength(1);
+  });
+
+  it('long parts are drawn a slice at a time', async () => {
+    const changed = (word: string) =>
+      Array.from({ length: 70 }, (_, i) => p(`c${i}`, `Odstavec ${i} ${word} text zustava.`));
+    const added = Array.from({ length: 70 }, (_, i) => p(`n${i}`, `Pridany ${i}`));
+    let groups = 0;
+    let paragraphs = 0;
+    const jumps = { groups: 0, paragraphs: 0 };
+    const observer = new MutationObserver(() => {
+      const g = document.querySelectorAll('[role="group"][data-kind="changed"]').length;
+      const a = [...document.querySelectorAll('p')].filter((el) => el.textContent?.startsWith('Pridany ')).length;
+      jumps.groups = Math.max(jumps.groups, g - groups);
+      jumps.paragraphs = Math.max(jumps.paragraphs, a - paragraphs);
+      groups = g;
+      paragraphs = a;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    states(blocks(...changed('stary')), blocks(...changed('novy'), h('s9', 'Nova'), ...added));
+    await waitFor(() => expect([groups, paragraphs]).toEqual([70, 70]), { timeout: 10_000 });
+    observer.disconnect();
+    expect(jumps.groups).toBeLessThanOrEqual(25);
+    expect(jumps.paragraphs).toBeLessThanOrEqual(25);
+  });
+});
+
+describe('CH-081: the choice, and what cannot be read', () => {
+  const two = () => [
+    { ...older, version: 2 },
+    { ...older, version: 1 },
+  ];
+
+  it.each(['?from=abc', '?from=', '?from=0&to=x'])('%s is no choice: the default', async (query) => {
+    open(`/chapters/c1/edit/versions${query}`);
+    await group(await comparison(), titled('removed', 'paragraph'));
+    expect(document.body.textContent).not.toMatch(/NaN|Verze 0/);
+  });
+
+  it('with one version nothing is marked as compared', async () => {
+    history = [];
+    open();
+    await list();
+    expect(screen.queryByText(t('chosenOlder'))).toBeNull();
+  });
+
+  it('a named current state is still said to be current; named choices say their number', async () => {
+    current = { ...current, label: 'Stejne' };
+    history = [{ ...older, label: 'Stejne' }];
+    const u = userEvent.setup();
+    open();
+    expect(within(await list()).getByText(t('currentNamed', { name: 'Stejne' }))).toBeTruthy();
+    await u.click(await screen.findByRole('button', { name: new RegExp(t('newer')) }));
+    const options = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(options[0]).toContain(t('numbered', { name: t('currentNamed', { name: 'Stejne' }), version: 3 }));
+    expect(options[1]).toContain(t('numbered', { name: 'Stejne', version: 2 }));
+  });
+
+  it('a listed version the server no longer has is said to be gone', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) =>
+      String(input).endsWith('/versions/2') ? problem(404, 'NOT_FOUND') : usual(input, init),
+    );
+    try {
+      open();
+      expect(await screen.findByText(t('gone', { version: 2 }))).toBeTruthy();
+    } finally {
+      fetchSpy.mockImplementation(usual);
+    }
+  });
+
+  it('"Porovnat se současnou" chooses that version and takes the reader to the comparison', async () => {
+    history = two();
+    const u = userEvent.setup();
+    open();
+    await u.click(await screen.findByRole('button', { name: t('withCurrentOf', { version: 1 }) }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1/edit/versions?from=1&to=current'));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: t('compareTitle') }));
+  });
+
+  it('restore sends the chosen older version; asking and cancelling keep the keyboard', async () => {
+    history = two();
+    const u = userEvent.setup();
+    open('/chapters/c1/edit/versions?from=1&to=2');
+    const ask = await screen.findByRole('button', { name: t('restore', { version: 1 }) });
+    await u.click(ask);
+    const cancel = screen.getByRole('button', { name: t('cancel') });
+    expect(document.activeElement).toBe(cancel);
+    await u.click(cancel);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('restore', { version: 1 }) }));
+    await u.click(document.activeElement!);
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: t('confirm') });
+    await waitFor(() => expect(confirm.disabled).toBe(false));
+    await u.click(confirm);
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === 'POST')?.path).toBe('/api/chapters/c1/versions/1/restore'),
+    );
+  });
+
+  it('a version that cannot be read for the restore has a retry; offline it is said', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    history = two();
+    let status = 500;
+    fetchSpy.mockImplementation(async (input, init) =>
+      String(input).endsWith('/versions/1') && status !== 200 ? problem(status, 'INTERNAL_ERROR') : usual(input, init),
+    );
+    try {
+      const u = userEvent.setup();
+      open('/chapters/c1/edit/versions?from=1&to=2');
+      await u.click(await screen.findByRole('button', { name: t('restore', { version: 1 }) }));
+      const group_ = screen.getByRole('group', { name: t('confirmText', { version: 1 }) });
+      const retry = await within(group_).findByRole('button', { name: i18n.t('chapters:common.retry') });
+      status = 200;
+      await u.click(retry);
+      await waitFor(() =>
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: t('confirm') }).disabled).toBe(false),
+      );
+    } finally {
+      fetchSpy.mockImplementation(usual);
+    }
+  });
+
+  it('offline, a version not read yet is said to need a connection', async () => {
+    history = two();
+    const u = userEvent.setup();
+    open();
+    await group(await comparison(), titled('removed', 'paragraph'));
+    const { onlineManager } = await import('@tanstack/react-query');
+    onlineManager.setOnline(false);
+    try {
+      await u.click(screen.getByRole('button', { name: t('withCurrentOf', { version: 1 }) }));
+      expect(await screen.findByText(t('offline'))).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('model names that could not be read are not said to be unavailable, and can be read again', async () => {
+    const content = blocks(h('s1', 'Hlavice'), p('a', 'Text.'));
+    modelStatus = 500;
+    states({ ...content, mainModelId: 'm1' }, { ...content, mainModelId: 'm2' });
+    const region = await comparison();
+    const retry = await within(region).findByRole(
+      'button',
+      { name: i18n.t('chapters:common.retry') },
+      { timeout: 5_000 },
+    );
+    expect(region.textContent).toContain(t('modelUnread'));
+    expect(region.textContent).not.toContain(i18n.t('chapters:editor.models.unknown'));
+    modelStatus = 200;
+    await userEvent.setup().click(retry);
+    await waitFor(() => expect(region.textContent).toContain('Tibia'));
+  });
+
+  it('a chapter saved by somebody else meanwhile: the current side is read, not the editor’s copy', async () => {
+    const u = userEvent.setup();
+    open('/chapters/c1/edit');
+    await screen.findByDisplayValue(chapter.name);
+    served = { ...chapter, version: 4, content: { blocks: [p('x', 'Ulozil nekdo jiny.')] } };
+    current = { ...current, version: 4 };
+    await u.click(screen.getByRole('button', { name: ta('history') }));
+    const region = await comparison();
+    await waitFor(() => expect(region.textContent).toContain('Ulozil nekdo jiny.'));
+  });
+});
+
+describe('CH-080: names and what clearing them does', () => {
+  const clearDialog = async (version: number) => {
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: t('renameOf', { version }) }));
+    await u.click(
+      within(await screen.findByRole('dialog', { name: t('nameTitle', { version }) })).getByRole('button', {
+        name: t('clear'),
+      }),
+    );
+    return screen.findByRole('dialog', { name: t('clearTitle', { version }) });
+  };
+  const old = '2026-01-10T09:30:00Z';
+
+  it('of the current state: only the name goes', async () => {
+    current = { ...current, label: 'Ted' };
+    open();
+    expect(within(await clearDialog(3)).getByText(t('clearCurrent'))).toBeTruthy();
+  });
+
+  it('the 180 days run from the replacement, not from the save', async () => {
+    history = [{ ...older, label: 'Stara', savedAt: old }];
+    open();
+    expect(within(await clearDialog(2)).getByText(t('clearKept'))).toBeTruthy();
+  });
+
+  it('19 newer states without a name: kept among the last 20', async () => {
+    history = [...Array.from({ length: 18 }, (_, i) => ({ ...older, version: 30 - i })), { ...older, label: 'Stara' }];
+    current = { ...current, version: 31 };
+    open('/chapters/c1/edit/versions?from=2&to=30');
+    expect(within(await clearDialog(2)).getByText(t('clearKept'))).toBeTruthy();
+  });
+
+  it('a name of invisible characters only is said at the field and not sent', async () => {
+    const u = userEvent.setup();
+    open();
+    await u.click(await screen.findByRole('button', { name: t('nameOf', { version: 2 }) }));
+    const dialog = await screen.findByRole('dialog', { name: t('nameTitle', { version: 2 }) });
+    await u.type(within(dialog).getByRole('textbox', { name: new RegExp(t('nameField')) }), '\u200B\u2060');
+    await u.click(within(dialog).getByRole('button', { name: t('nameSave') }));
+    expect(await within(dialog).findByText(t('nameInvisible'))).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
   });
 });

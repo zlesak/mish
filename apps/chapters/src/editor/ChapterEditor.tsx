@@ -13,7 +13,6 @@ import { flushSync } from 'react-dom';
 import { type LostSave, type OpenCreate } from '@mish/api-client';
 import { useListChapterAccessGrants, type Chapter, type ChapterInput } from '@mish/api-client/chapters';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
-import { useFlag } from '@mish/flags/web';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -43,6 +42,7 @@ import { ConflictDialog } from './ConflictDialog';
 import { DeleteChapterDialog } from './DeleteChapterDialog';
 import { EditorActionBar } from './EditorActionBar';
 import { EditorLeaveDialog } from './EditorLeaveDialog';
+import { EditorPageActions } from './EditorPageActions';
 import { ImportChapterDialog } from './ImportChapterDialog';
 import { PublishDialog } from './PublishDialog';
 import { DEFAULT_CHOICE, type ChapterReaders, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
@@ -50,7 +50,7 @@ import type { LostRestore } from './VersionRestore';
 import { DeleteFailure, SaveNotices } from './SaveNotices';
 import { useChapterSave } from './useChapterSave';
 import { PreviewBoundary } from './PreviewBoundary';
-import { useOpenerReturn, useVersionsEntry, VersionsSlot } from './versionsEntry';
+import { useOpenerReturn, useReturnForNotices, useVersionsEntry, VersionsSlot } from './versionsEntry';
 import { usePreviewEntry, markOf } from './usePreviewEntry';
 import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
@@ -170,7 +170,6 @@ function ChapterEditorForm(props: FormProps) {
   const format = useFormat();
   const viewer = useViewer();
   const problemText = useProblemText();
-  const moodleImport = useFlag('chapters.moodle-import');
   const baseId = useId();
   const editing = chapter !== undefined;
   // ADR 0010 O1 (#394): a co-author saves the content (and a published chapter stays published), but never publishes or
@@ -188,9 +187,7 @@ function ChapterEditorForm(props: FormProps) {
   const shownAreas = useMemo(() => activeAreas(mainAreas), [mainAreas]);
   const [areaPick, setAreaPick] = useState<{ key: string; row: string; modelId: string }>();
   const preview = usePreviewEntry();
-  // CH-081: the page with the versions stands over the editor, which stays mounted under it.
-  const versions = useVersionsEntry(basePath, chapter?.id, preview.open);
-  const { mode } = versions;
+  const { mode, ...versions } = useVersionsEntry(basePath, chapter?.id, preview.open);
   const [open, setOpen] = useState<Open>(null);
   // #248, CRS-023: who a draft is published for, chosen in the publish dialog (it starts from the chapter's access).
   // A refused publish starts from the refused choice, never silently from "all signed-in".
@@ -436,6 +433,12 @@ function ChapterEditorForm(props: FormProps) {
 
   // #443: "Zahodit" unmounts the offer with the focused button; the keyboard goes on in the name field (the first input of
   // the form), or, while the student preview hides the form, on the preview toggle ("Zpět k úpravám").
+  useReturnForNotices(
+    versions,
+    [save.state.refusals, publishFailure, save.failure, reloaded, reloadFailed],
+    () => (placeRef.current = undefined),
+    [blockedRef, publishFailedRef, reloadFailedRef, reloadedRef],
+  );
   const sectionsRef = useRef<HTMLDivElement>(null);
   const discardLocalDraft = () => {
     localDraft.discard();
@@ -545,6 +548,7 @@ function ChapterEditorForm(props: FormProps) {
 
   function closeConflict() {
     setOpen(null);
+    if (versions.open) return versions.close();
     setReturnFocus({ to: save.returnsTo() });
   }
 
@@ -630,32 +634,22 @@ function ChapterEditorForm(props: FormProps) {
     <Page
       title={title}
       actions={
-        versions.open ? (
-          <Button variant="secondary" onPress={versions.close}>
-            {t('editor.actions.backToEdit')}
-          </Button>
-        ) : editing ? (
-          <>
-            {/* Not while a save is on its way: its end may leave the editor. */}
-            <Button variant="quiet" data-opens="history" isDisabled={save.saving !== null} onPress={openVersions}>
-              {t('editor.actions.history')}
-            </Button>
-            {moodleImport ? (
-              <Button variant="quiet" data-opens="import" onPress={() => setOpen('import')}>
-                {t('import.open')}
-              </Button>
-            ) : null}
-            {manages ? (
-              <Button variant="quiet" data-opens="delete" onPress={() => (save.forgetFailure(), setOpen('delete'))}>
-                {t('editor.actions.delete')}
-              </Button>
-            ) : null}
-          </>
+        versions.open || editing ? (
+          <EditorPageActions
+            versionsOpen={versions.open}
+            onBackToEdit={versions.close}
+            historyDisabled={save.saving !== null || versions.restoring}
+            restoring={versions.restoring}
+            manages={manages}
+            onHistory={openVersions}
+            onImport={() => setOpen('import')}
+            onDelete={() => (save.forgetFailure(), setOpen('delete'))}
+          />
         ) : undefined
       }
     >
       <VersionsSlot
-        open={versions.open}
+        versions={versions}
         chapter={chapter}
         lostRef={restoreRef}
         // A stored draft on offer is dropped by a restore as well.
@@ -668,7 +662,7 @@ function ChapterEditorForm(props: FormProps) {
         subchapterModels={savedSubchapterModels}
         mainAreas={savedMainAreas}
       />
-      <div className={styles.editor} hidden={versions.open}>
+      <div className={styles.editor} hidden={versions.open} inert={versions.restoring}>
         <DeleteFailure failure={save.failure} />
         {published && chapter?.id ? (
           <Suspense>

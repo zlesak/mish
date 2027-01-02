@@ -656,7 +656,7 @@
       "noChange": "beze změny",
       "subchapterAdded": "nová podkapitola",
       "subchapterRemoved": "smazaná podkapitola",
-      "open": "Zobrazit {count, plural, one {# změnu} few {# změny} other {# změn}}",
+      "open": "Zobrazit {count, plural, one {# změnu} few {# změny} other {# změn}}: {title}",
       "long": "Změn je hodně: rozbalené jsou jen první tři podkapitoly se změnami, ostatní otevřete tlačítkem.",
       "unchanged": "Beze změny: {count, plural, one {# blok} few {# bloky} other {# bloků}}",
       "show": "Zobrazit",
@@ -720,7 +720,16 @@
       "areasUnchecked": "Oblasti modelů se nepodařilo zkontrolovat, obnovení může odebrat i další hlavní oblasti.",
       "errors": {
         "VERSION_LABEL_LIMIT_REACHED": "Kapitola má nejvýš {max} pojmenovaných verzí. Zrušte jméno u verze, kterou už nepotřebujete."
-      }
+      },
+      "currentNamed": "{name} (současná verze)",
+      "restoring": "Obnovuji verzi. Editor bude do dokončení zamčený.",
+      "spacingChanged": "jiné mezery nebo prázdná místa",
+      "movedAway": "{count, plural, one {# blok přesunut} few {# bloky přesunuty} other {# bloků přesunuto}} do jiné podkapitoly",
+      "close": "Skrýt změny: {title}",
+      "numbered": "{name} (verze {version})",
+      "nameInvisible": "Název musí obsahovat aspoň jeden viditelný znak.",
+      "modelUnread": "model se nepodařilo načíst",
+      "modelsFailed": "Názvy modelů se nepodařilo načíst."
     },
     "left": {
       "notSaved": "Kapitola nebyla uložena",

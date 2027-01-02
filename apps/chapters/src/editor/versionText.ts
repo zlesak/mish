@@ -5,9 +5,11 @@ import { useTranslation } from '@mish/i18n';
 export function useVersionText(current: number) {
   const { t } = useTranslation('chapters');
   return {
-    name: (v: ChapterVersionSummary) =>
-      v.label ??
-      (v.version === current ? t('editor.history.current') : t('editor.history.version', { version: v.version })),
+    // A named current state is still said to be the current one.
+    name: (v: ChapterVersionSummary) => {
+      if (v.version !== current) return v.label ?? t('editor.history.version', { version: v.version });
+      return v.label === null ? t('editor.history.current') : t('editor.history.currentNamed', { name: v.label });
+    },
     who: (v: ChapterVersionSummary) => v.savedBy.name ?? t('editor.history.unknownAuthor'),
     /** CH-079: how much a save changed; "asi" where the words were not all compared. */
     changes: (c: ChapterVersionChanges) => {

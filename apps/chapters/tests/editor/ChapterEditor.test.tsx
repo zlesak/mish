@@ -2296,6 +2296,133 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
   });
 
+  const backToEdit = () => screen.getByRole('button', { name: t('editor.actions.backToEdit') });
+  const atTheEditor = () =>
+    waitFor(() => expect(screen.queryByRole('heading', { name: t('editor.history.title') })).toBeNull());
+  /** The notice itself has the keyboard, not something that merely holds it. */
+  const holdsFocus = (title: string) =>
+    waitFor(() => expect(document.activeElement).toBe(screen.getByText(title).closest('[tabindex]')), {
+      timeout: 5_000,
+    });
+
+  /** As a browser does, unlike jsdom: nothing under `hidden` takes the focus. */
+  function hiddenTakesNoFocus() {
+    const { focus } = HTMLElement.prototype;
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      if (!this.closest('[hidden]')) focus.call(this, options);
+    });
+    onTestFinished(() => spy.mockRestore());
+  }
+
+  it('a save refused while the versions cover the editor leads back to what blocks it', async () => {
+    hiddenTakesNoFocus();
+    await openStored({}, testQueryClient(), async () => {
+      render(browserRemote(i18n, '/chapters'));
+      await act(async () => void (await goTo('/chapters/c1/edit')));
+    });
+    await user().clear(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }));
+    await openHistory();
+    // two steps back at once: past the editor, out of the chapter
+    await browserStep(-2);
+    const leaving = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user().click(within(leaving).getByRole('button', { name: t('editor.leave.saveDraft') }));
+    await atTheEditor();
+    await holdsFocus(t('editor.blocked.title'));
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+  });
+
+  it('"Načíst aktuální verzi" after a conflict of a restore shows the editor with its notice, which has the keyboard', async () => {
+    hiddenTakesNoFocus();
+    await openStored();
+    restoreStatus = 409;
+    const page = await openHistory();
+    await askRestore(page);
+    await user().click(within(page).getByRole('button', { name: t('editor.history.confirm') }));
+    const conflict = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    stored = { ...stored, version: 4 };
+    await user().click(within(conflict).getByRole('button', { name: t('editor.conflict.reload') }));
+    await atTheEditor();
+    await holdsFocus(t('editor.reloaded.title'));
+  });
+
+  it('"Zpět k úpravám" of that conflict leads to the editor', async () => {
+    await openStored();
+    restoreStatus = 409;
+    const page = await openHistory();
+    await askRestore(page);
+    await user().click(within(page).getByRole('button', { name: t('editor.history.confirm') }));
+    const conflict = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    await user().click(within(conflict).getByRole('button', { name: t('editor.conflict.back') }));
+    await atTheEditor();
+  });
+
+  it('while a restore is on its way the editor takes no typing, and says why', async () => {
+    let release!: () => void;
+    restoreGate = new Promise<void>((resolve) => (release = resolve));
+    await openStored();
+    const page = await openHistory();
+    await askRestore(page);
+    await user().click(within(page).getByRole('button', { name: t('editor.history.confirm') }));
+    await user().click(backToEdit());
+    await atTheEditor();
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    expect(name().closest('[inert]')).not.toBeNull();
+    expect(screen.getByText(t('editor.history.restoring'))).toBeTruthy();
+    for (const button of [t('editor.actions.history'), t('editor.actions.delete')])
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: button }).disabled).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect((name() as HTMLInputElement).value).toBe('Stehenní kost (dřív)'));
+    expect(name().closest('[inert]')).toBeNull();
+    expect(screen.queryByText(t('editor.history.restoring'))).toBeNull();
+    restoreGate = null;
+  });
+
+  it('a draft on offer counts as unsaved changes on the page', async () => {
+    await drafts.store!.put('alice-sub:chapter:c1', {
+      baseVersion: 3,
+      savedAt: Date.now() + 1000,
+      body: { name: 'Rozepsaná', description: '', mainModelId: 'femur', subModels: {}, content: threeSubchapters() },
+    });
+    await openStored();
+    await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    await openHistory();
+    expect(screen.getByText(t('editor.history.unsaved'))).toBeTruthy();
+  });
+
+  it('what was typed just before the page opens is counted as unsaved', async () => {
+    await openStored();
+    const typed: ChapterContent = { blocks: [p('p1', 'Napsáno těsně před historií.')] };
+    // Within the editor's debounce: the page has not heard of the text.
+    editor.current = typed;
+    editor.pending = () => editor.props!.onChange(typed);
+    await openHistory();
+    expect(await screen.findByText(t('editor.history.unsaved'))).toBeTruthy();
+  });
+
+  it('the history waits for a save on its way', async () => {
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: t('editor.actions.history') }).disabled).toBe(true);
+    await act(async () => release());
+    writeGate = null;
+  });
+
+  it('opened from the editor, "Zpět k úpravám" is the step back: the next Back leaves the editor', async () => {
+    await openStored({}, testQueryClient(), async () => {
+      render(browserRemote(i18n, '/chapters'));
+      await act(async () => void (await goTo('/chapters/c1/edit')));
+    });
+    await openHistory();
+    await user().click(backToEdit());
+    await atTheEditor();
+    await browserStep(-1);
+    await waitFor(() => expect(window.location.pathname).toBe('/chapters'));
+  });
+
   it('CH-069: the preview of a version shows the origin of its pictures', async () => {
     const before = savedVersion2.content;
     savedVersion2.content = {
@@ -4299,6 +4426,10 @@ describe('the browser’s Back and Forward leaving the chapter editor (NAV-006)'
     await browserStep(-1);
     expect(window.location.pathname).toBe('/chapters/c1/edit');
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    await browserStep(1);
+    expect(window.location.pathname).toBe('/chapters/c1/edit/versions');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await browserStep(-1);
     await browserStep(-1);
     expect(await leaveDialog()).toBeTruthy();
     expect(window.location.pathname).toBe('/chapters/c1/edit');

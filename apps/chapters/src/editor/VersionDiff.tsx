@@ -30,6 +30,8 @@ const SLICE_BLOCKS = 25;
 
 type Kind = 'added' | 'removed' | 'changed' | 'moved';
 const SIGNS: Readonly<Record<Kind, string>> = { added: '+', removed: '−', changed: '±', moved: '↕' };
+/** What of a block is compared word by word. */
+const COMPARED_PARTS: readonly string[] = ['text', 'caption', 'items', 'content', 'code', 'alt'];
 const KINDS = ['paragraph', 'header', 'quote', 'list', 'table', 'code', 'image'] as const;
 
 /** The words that go by what happened to a block or a row, and by the block's type. */
@@ -360,7 +362,12 @@ const BlockChange = memo(function BlockChange({ entry, detail }: { entry: BlockE
     ...(detail.wordsAdded ? [t('editor.history.wordsAdded', { count: detail.wordsAdded })] : []),
     ...(detail.wordsRemoved ? [t('editor.history.wordsRemoved', { count: detail.wordsRemoved })] : []),
     ...(entry.status === 'changed' && detail.fields.includes('file') ? [t('editor.history.otherFile')] : []),
-    ...(entry.status === 'changed' && detail.fields.some((f) => f !== 'file' && f !== 'type')
+    // Named only when no word shows it: spaces, an empty cell or item.
+    ...(entry.status === 'changed' && detail.fields.some((f) => COMPARED_PARTS.includes(f))
+      ? [t('editor.history.spacingChanged')]
+      : []),
+    ...(entry.status === 'changed' &&
+    detail.fields.some((f) => f !== 'file' && f !== 'type' && !COMPARED_PARTS.includes(f))
       ? [t('editor.history.otherSetting')]
       : []),
   ];
@@ -450,10 +457,14 @@ const changesOf = (s: SubchapterEntry, entries: readonly BlockEntry[]) =>
 
 /** A value that changed, old and new. */
 function Value({ label, older, newer }: { label: string; older: string; newer: string }) {
+  const { t } = useTranslation('chapters');
+  // An empty side was not removed or added: it is said to be none.
+  const side = (kind: 'added' | 'removed', value: string) =>
+    value ? <Mark kind={kind}>{value}</Mark> : <span>{t('editor.history.noArea')}</span>;
   return (
     <ChangeBox kind="changed" title={label}>
       <p className={styles.text}>
-        <Mark kind="removed">{older}</Mark> <span aria-hidden="true">→</span> <Mark kind="added">{newer}</Mark>
+        {side('removed', older)} <span aria-hidden="true">→</span> {side('added', newer)}
       </p>
     </ChangeBox>
   );
@@ -463,6 +474,7 @@ function Subchapter({
   subchapter: s,
   entries,
   count,
+  left,
   startsOpen,
   older,
   newer,
@@ -471,6 +483,8 @@ function Subchapter({
   subchapter: SubchapterEntry;
   entries: readonly BlockEntry[];
   count: number;
+  /** Blocks moved from here to another subchapter. */
+  left: number;
   startsOpen: boolean;
   older: ComparedState;
   newer: ComparedState;
@@ -507,7 +521,8 @@ function Subchapter({
         <ChangeBox kind={kind} title={words.status[kind]}>
           <div className={styles.whole} data-kind={kind}>
             <p className={styles.visuallyHidden}>{words.said[kind]}</p>
-            <Blocks blocks={entries.map((e) => (kind === 'added' ? e.newer : e.older))} />
+            {/* Its heading is the section's title. */}
+            <Blocks blocks={entries.filter((e) => e.id !== s.id).map((e) => (kind === 'added' ? e.newer : e.older))} />
           </div>
         </ChangeBox>
       );
@@ -515,6 +530,7 @@ function Subchapter({
     return (
       <>
         {s.moved ? <ChangeBox kind="moved" title={t('editor.history.place')} /> : null}
+        {left ? <ChangeBox kind="moved" title={t('editor.history.movedAway', { count: left })} /> : null}
         {s.model ? (
           <Value
             label={t('editor.history.model')}
@@ -538,15 +554,15 @@ function Subchapter({
       <h3 id={titleId} className={styles.panelTitle}>
         {title} <span className={styles.muted}>· {status}</span>
       </h3>
-      {open ? (
-        body()
-      ) : (
+      {startsOpen ? null : (
+        // Stays on the page once opened: the keyboard stays on it.
         <div>
-          <Button variant="secondary" onPress={() => setOpen(true)}>
-            {t('editor.history.open', { count })}
+          <Button variant="secondary" aria-expanded={open} onPress={() => setOpen(!open)}>
+            {open ? t('editor.history.close', { title }) : t('editor.history.open', { count, title })}
           </Button>
         </div>
       )}
+      {open ? body() : null}
     </section>
   );
 }
@@ -568,20 +584,28 @@ export function VersionDiff({
     const byId = new Map(diff.blocks.map((b) => [b.id, b]));
     return diff.subchapters.map((s) => {
       const entries = s.blockIds.map((id) => byId.get(id)!);
-      return { subchapter: s, entries, count: changesOf(s, entries) };
+      const left = whole(s)
+        ? 0
+        : diff.blocks.filter(
+            (b) =>
+              b.moved &&
+              b.olderSubchapter === s.id &&
+              b.newerSubchapter !== s.id &&
+              b.olderId !== null &&
+              b.newerId !== null,
+          ).length;
+      return { subchapter: s, entries, left, count: changesOf(s, entries) + left };
     });
   }, [diff]);
   const data = [
     ...(diff.name ? [{ label: t('editor.history.chapterName'), ...diff.name }] : []),
-    ...(older.description !== newer.description
-      ? [{ label: t('editor.history.description'), older: older.description, newer: newer.description }]
-      : []),
-    ...(older.mainModelId !== newer.mainModelId
+    ...(diff.description ? [{ label: t('editor.history.description'), ...diff.description }] : []),
+    ...(diff.mainModel
       ? [
           {
             label: t('editor.history.defaultModel'),
-            older: names.model(older.mainModelId),
-            newer: names.model(newer.mainModelId),
+            older: names.model(diff.mainModel.older),
+            newer: names.model(diff.mainModel.newer),
           },
         ]
       : []),

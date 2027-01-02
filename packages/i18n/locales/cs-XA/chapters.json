@@ -656,7 +656,7 @@
       "noChange": "⟦běěžě žměěňý⟧",
       "subchapterAdded": "⟦ňóóvá póóďkápííťóláá⟧",
       "subchapterRemoved": "⟦šmáážáňáá póďkáápíťóólá⟧",
-      "open": "⟦Žóóbřážííť {count,plural,one{# žměěňů} few{# žměěňý} other{# žměěň}}⟧",
+      "open": "⟦Žóóbřážííť {count,plural,one{# žměěňů} few{# žměěňý} other{# žměěň}}: {title}⟧",
       "long": "⟦Žměěň jě hóóďňě: řóóžbálěěňé jšóóů jěěň přvňí ťříí póďkáápíťóólý šěě žměňáámí, óóšťáťňíí óťěěvřěťěě ťláčííťkěm.⟧",
       "unchanged": "⟦Běěžě žměěňý: {count,plural,one{# blóók} few{# blóóký} other{# blóóků}}⟧",
       "show": "⟦Žóóbřážííť⟧",
@@ -720,7 +720,16 @@
       "areasUnchecked": "⟦ÓÓblášťíí móďěělů šěě ňěpóóďářííló žkóóňťřólóóváť, óóbňóvěěňí můůžě óóďěbřááť í ďáálší hláávňí óóblášťíí.⟧",
       "errors": {
         "VERSION_LABEL_LIMIT_REACHED": "⟦Káápíťóólá máá ňějvýýš {max} póójměňóóváňýýčh věřžíí. Žřůšťěě jméňóó ů věěřžě, kťěěřóůů ůž ňěěpóťřěěbůjěěťě.⟧"
-      }
+      },
+      "currentNamed": "⟦{name} (šóóůčáášňá věěřžě)⟧",
+      "restoring": "⟦ÓÓbňóvůůjí věěřží. ĚĚďíťóóř bůďěě ďó ďóókóňčěěňí žáámčěňýý.⟧",
+      "spacingChanged": "⟦jííňé měěžěřýý ňěbóó přážďňáá míšťáá⟧",
+      "movedAway": "⟦{count,plural,one{# blóók přěšůůňůť} few{# blóóký přěěšůňůůťý} other{# blóóků přěěšůňůůťó}} ďóó jíňéé póďkáápíťóólý⟧",
+      "close": "⟦Škřýýť žměňýý: {title}⟧",
+      "numbered": "⟦{name} (věěřžě {version})⟧",
+      "nameInvisible": "⟦Ňáážěv můůší óóbšáhóóváť áášpóň jěěďěň vííďíťěělňý žňáák.⟧",
+      "modelUnread": "⟦móóďěl šěě ňěpóóďářííló ňááčíšť⟧",
+      "modelsFailed": "⟦Ňáážvý móóďělůů šě ňěěpóďáářílóó ňáčííšť.⟧"
     },
     "left": {
       "notSaved": "⟦Káápíťóólá ňěěbýláá ůlóóžěňáá⟧",

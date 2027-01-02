@@ -58,7 +58,8 @@ function useSide({ chapterId, chapter, current }: VersionCompareProps, version: 
   const query = isCurrent ? stored : earlier;
   const data = held ?? query.data;
   const state = useMemo(() => (data ? stateOf(data) : undefined), [data]);
-  return { state, error: held ? null : query.error, retry: () => void query.refetch(), version };
+  const offline = !data && query.fetchStatus === 'paused';
+  return { state, offline, error: held ? null : query.error, retry: () => void query.refetch(), version };
 }
 
 /** CH-082: reads both sides and shows how they differ. */
@@ -72,18 +73,25 @@ export function VersionCompare(props: VersionCompareProps) {
   // One request a side: a chapter holds at most as many models as one lookup takes (CH-029).
   const olderModels = useListModelsByIds({ ids: olderIds }, { query: { enabled: olderIds.length > 0 } });
   const newerModels = useListModelsByIds({ ids: newerIds }, { query: { enabled: newerIds.length > 0 } });
+  const unreadModels = [olderModels, newerModels].filter((q) => q.isError || q.fetchStatus === 'paused');
+  const unread = unreadModels.length > 0;
   const names = useMemo<VersionNames>(() => {
     const models = [...(newerModels.data ?? []), ...(olderModels.data ?? [])];
     const { choices } = areaCatalog(models);
     const loading = olderModels.isLoading || newerModels.isLoading;
+    // Not read is not the same as not there.
+    const missing = unread
+      ? t('editor.history.modelUnread')
+      : loading
+        ? t('editor.models.loading')
+        : t('editor.models.unknown');
     return {
-      model: (id) =>
-        models.find((m) => m.id === id)?.name ?? (loading ? t('editor.models.loading') : t('editor.models.unknown')),
+      model: (id) => models.find((m) => m.id === id)?.name ?? missing,
       area: (modelId, textureId, areaId) =>
         choices.find((c) => c.modelId === modelId && c.textureId === textureId && c.areaId === areaId)?.areaName ??
         t('editor.mainArea.unknown'),
     };
-  }, [olderModels.data, olderModels.isLoading, newerModels.data, newerModels.isLoading, t]);
+  }, [olderModels.data, olderModels.isLoading, newerModels.data, newerModels.isLoading, unread, t]);
   const diff = useMemo(
     () => (older.state && newer.state ? compareChapters(older.state, newer.state) : null),
     [older.state, newer.state],
@@ -105,14 +113,29 @@ export function VersionCompare(props: VersionCompareProps) {
       />
     );
   }
+  if (!diff && (older.offline || newer.offline))
+    return <Notification tone="warning" title={t('editor.history.offline')} />;
   if (!diff) return <Skeleton label={t('editor.history.compareLoading')} rows={6} variant="text" />;
   return (
-    <VersionDiff
-      key={`${older.version}-${newer.version}`}
-      diff={diff}
-      older={older.state!}
-      newer={newer.state!}
-      names={names}
-    />
+    <>
+      {unread ? (
+        <Notification
+          tone="warning"
+          title={t('editor.history.modelsFailed')}
+          action={
+            <Button variant="secondary" onPress={() => unreadModels.forEach((q) => void q.refetch())}>
+              {t('common.retry')}
+            </Button>
+          }
+        />
+      ) : null}
+      <VersionDiff
+        key={`${older.version}-${newer.version}`}
+        diff={diff}
+        older={older.state!}
+        newer={newer.state!}
+        names={names}
+      />
+    </>
   );
 }

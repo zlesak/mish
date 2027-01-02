@@ -656,7 +656,7 @@
       "noChange": "no change",
       "subchapterAdded": "new subchapter",
       "subchapterRemoved": "removed subchapter",
-      "open": "Show {count, plural, one {# change} other {# changes}}",
+      "open": "Show {count, plural, one {# change} other {# changes}}: {title}",
       "long": "There are many changes: only the first three changed subchapters are open, open the others with their buttons.",
       "unchanged": "Unchanged: {count, plural, one {# block} other {# blocks}}",
       "show": "Show",
@@ -720,7 +720,16 @@
       "areasUnchecked": "The areas of the models could not be checked; restoring may remove further main areas.",
       "errors": {
         "VERSION_LABEL_LIMIT_REACHED": "A chapter has at most {max} named versions. Clear the name of a version you no longer need."
-      }
+      },
+      "currentNamed": "{name} (current version)",
+      "restoring": "Restoring the version. The editor is locked until it ends.",
+      "spacingChanged": "other spacing or empty parts",
+      "movedAway": "{count, plural, one {# block} other {# blocks}} moved to another subchapter",
+      "close": "Hide the changes: {title}",
+      "numbered": "{name} (version {version})",
+      "nameInvisible": "The name needs at least one visible character.",
+      "modelUnread": "the model could not be loaded",
+      "modelsFailed": "The names of the models could not be loaded."
     },
     "left": {
       "notSaved": "The chapter was not saved",

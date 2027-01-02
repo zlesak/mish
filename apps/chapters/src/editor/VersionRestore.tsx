@@ -57,6 +57,8 @@ export interface VersionRestoreProps {
   onRestored: (chapter: Chapter, restoredVersion: number) => void;
   /** 409: the chapter changed meanwhile (the editor's conflict dialog takes over). */
   onConflict: (error: unknown) => void;
+  /** The restore was sent, or has ended: meanwhile the editor takes no typing. */
+  onPending?: (pending: boolean) => void;
 }
 
 /** Level-1 headings of a content (the subchapters, CH-015), by block id: what the API keeps models for. */
@@ -74,6 +76,8 @@ export function VersionRestore(props: VersionRestoreProps) {
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
   const [confirming, setConfirming] = useState(false);
+  /** Once asked, the button that asks gets the keyboard back after "Zrušit". */
+  const [asked, setAsked] = useState(false);
   const version = useGetChapterVersion(chapterId, versionNumber, { query: { enabled: confirming } });
   const [restoring, setRestoring] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -85,6 +89,11 @@ export function VersionRestore(props: VersionRestoreProps) {
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('editor.history.offline'));
     setRestoring(true);
+    props.onPending?.(true);
+    await send().finally(() => props.onPending?.(false));
+  }
+
+  async function send() {
     const old = version.data;
     const sent: LostRestore | undefined = old && {
       versionNumber,
@@ -135,7 +144,12 @@ export function VersionRestore(props: VersionRestoreProps) {
   if (!confirming)
     return (
       <div className={styles.actionButtons}>
-        <Button variant="secondary" data-opens="restore" onPress={() => setConfirming(true)}>
+        <Button
+          variant="secondary"
+          data-opens="restore"
+          autoFocus={asked}
+          onPress={() => (setAsked(true), setConfirming(true))}
+        >
           {t('editor.history.restore', { version: versionNumber })}
         </Button>
       </div>
@@ -147,11 +161,21 @@ export function VersionRestore(props: VersionRestoreProps) {
           {failure}
         </p>
       ) : null}
-      {version.isPending ? (
+      {version.data ? null : version.isError ? (
+        <Notification
+          tone="danger"
+          title={t('editor.history.compareError', { reason: problemText(version.error) })}
+          action={
+            <Button variant="secondary" onPress={() => void version.refetch()}>
+              {t('common.retry')}
+            </Button>
+          }
+        />
+      ) : version.fetchStatus === 'paused' ? (
+        <Notification tone="warning" title={t('editor.history.offline')} />
+      ) : (
         <Skeleton label={t('editor.history.compareLoading')} rows={2} variant="text" />
-      ) : version.isError ? (
-        <Notification tone="danger" title={t('editor.history.compareError', { reason: problemText(version.error) })} />
-      ) : null}
+      )}
       <Notification tone="warning" title={t('editor.history.confirmTitle', { version: versionNumber })}>
         <span id={titleId}>
           {t('editor.history.confirmText', { version: versionNumber })}
@@ -173,7 +197,7 @@ export function VersionRestore(props: VersionRestoreProps) {
         ) : null}
       </Notification>
       <div className={styles.actionButtons}>
-        <Button variant="secondary" onPress={() => setConfirming(false)} isDisabled={restoring}>
+        <Button variant="secondary" autoFocus onPress={() => setConfirming(false)} isDisabled={restoring}>
           {t('editor.history.cancel')}
         </Button>
         <Button

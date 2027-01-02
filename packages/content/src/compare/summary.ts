@@ -88,7 +88,8 @@ export function summarize(diff: ChapterDiff, budget = BUDGET): DiffSummary {
     if (!whole.has(s.id)) continue;
     for (const id of s.blockIds) inWhole.add(id);
   }
-  let changes = diff.name ? 1 : 0;
+  // The chapter's own data are each a change, of no subchapter.
+  let changes = [diff.name, diff.description, diff.mainModel].filter(Boolean).length;
   const worded: BlockEntry[] = [];
   for (const block of diff.blocks) {
     if (block.status === 'unchanged') continue;
