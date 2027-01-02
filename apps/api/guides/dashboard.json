@@ -101,7 +101,7 @@
         "meta": {},
         "items": [
           {
-            "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkazy pod blokem vypíšou všechny kvízy nebo všechny kapitoly k opravě. Když je co opravit, stojí tento blok první přes celou šířku; když je vše v pořádku, je to jeden řádek pod koncepty a odevzdanými kvízy.",
+            "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkazy pod blokem vypíšou všechny kvízy nebo všechny kapitoly k opravě. Když je co opravit, stojí tento blok první přes celou šířku; když je vše v pořádku, je to jeden řádek pod koncepty a odevzdanými kvízy. Kdo je i správce, má tu k opravě obsah všech vlastníků, se jménem vlastníka.",
             "meta": {},
             "items": []
           },
@@ -158,7 +158,7 @@
             "items": []
           },
           {
-            "content": "<b>Vyžaduje pozornost</b>: kapitoly a kvízy všech vlastníků, které potřebují opravu, se jménem vlastníka. <b>Opravit</b> otevře editor. Když je vše v pořádku, je to jeden řádek.",
+            "content": "<b>Vyžaduje pozornost</b>: kapitoly a kvízy všech vlastníků, které potřebují opravu, se jménem vlastníka. <b>Opravit</b> otevře editor. Když je co opravit, stojí pod blokem <b>Správa</b>; když je vše v pořádku, je to jeden řádek níž.",
             "meta": {},
             "items": []
           },
@@ -168,7 +168,7 @@
             "items": []
           },
           {
-            "content": "Kdo je správce i vyučující, má pod blokem <b>Správa</b> přehled učitele.",
+            "content": "Kdo je správce i vyučující, má pod blokem <b>Správa</b> přehled učitele; <b>Vyžaduje pozornost</b> v něm hlásí k opravě obsah všech vlastníků.",
             "meta": {},
             "items": []
           }

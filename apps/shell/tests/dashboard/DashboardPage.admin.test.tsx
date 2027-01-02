@@ -17,6 +17,7 @@ let running: unknown[] = [];
 let read: unknown[] = [];
 let readingAnswer: (() => Response | Promise<Response>) | null = null;
 let broken = false;
+let chapterIssues: (() => Response | Promise<Response>) | null = null;
 const quizzes = [quiz('q9', 'Nevyplněný')];
 const api = fakeApi({
   '/api/chapters/reading-progress': () => readingAnswer?.() ?? json(page(read)),
@@ -28,7 +29,9 @@ const api = fakeApi({
   '/api/results': empty,
   '/api/chapters': (url) =>
     url.searchParams.has('hasIssues')
-      ? json(page(broken ? [chapter('c9', 'Cizí kapitola', { issueCount: 1, ownerId: 'x', ownerName: null })] : []))
+      ? chapterIssues
+        ? chapterIssues()
+        : json(page(broken ? [chapter('c9', 'Cizí kapitola', { issueCount: 1, ownerId: 'x', ownerName: null })] : []))
       : empty(),
   '/api/analytics/me/summary': () => json(studySummary()),
   '/api/courses': empty,
@@ -84,6 +87,58 @@ describe('admin overview: no Moje studium (AN-6)', () => {
 describe('admin overview: their own tasks and what needs repair (NAV-033)', () => {
   afterEach(() => {
     broken = false;
+    chapterIssues = null;
+    running = [];
+    read = [];
+  });
+
+  const started = () => {
+    read = [
+      {
+        chapter: { id: 'c1', name: 'Kosti' },
+        subchapterCount: 2,
+        progress: { readSubchapterIds: ['a'], lastSubchapterId: 'a' },
+      },
+    ];
+    running = [{ attemptId: 'a1', quizId: 'q1', quizName: 'Lebka', answeredCount: 1, questionCount: 6 }];
+  };
+  const follows = (a: string, b: string) =>
+    expect(block(a)!.compareDocumentPosition(block(b)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  it('a problem stands before reading and quizzes; nothing to repair after them', async () => {
+    started();
+    broken = true;
+    await loaded();
+    follows('attention', 'reading');
+    follows('attention', 'todo');
+    cleanup();
+    broken = false;
+    await loaded();
+    follows('reading', 'attention');
+    follows('todo', 'attention');
+    follows('attention', 'news');
+  });
+
+  it('an answer that comes after the blocks are shown moves none of those above it', async () => {
+    started();
+    broken = true;
+    let answer = (_: Response) => {};
+    chapterIssues = () => new Promise<Response>((resolve) => (answer = resolve));
+    show();
+    await screen.findByText(i18n.t('dashboard:loadingAll'));
+    await waitFor(() => expect(screen.queryByText(i18n.t('dashboard:loadingAll'))).toBeNull(), { timeout: 3000 });
+    await act(async () => answer(json(page([]))));
+    await screen.findByText(/Vlastník: Dana D\./);
+    follows('reading', 'attention');
+    follows('todo', 'attention');
+  });
+
+  it('a failed request is a failure, never "nothing to repair"', async () => {
+    chapterIssues = () => json({ code: 'INTERNAL_ERROR', status: 500 }, 500);
+    await loaded();
+    const attention = within(block('attention')!);
+    expect(attention.getByRole('button', { name: i18n.t('dashboard:error.retry') })).toBeTruthy();
+    expect(attention.queryByText(i18n.t('dashboard:attention.emptyAll'))).toBeNull();
   });
 
   it('the tasks come first, every one shown on a phone too, with the ways into the content', async () => {
@@ -128,6 +183,9 @@ describe('admin overview: their own tasks and what needs repair (NAV-033)', () =
     expect(attention.getByText(new RegExp(i18n.t('dashboard:news.unknownOwner')))).toBeTruthy();
     expect(attention.getAllByRole('listitem')).toHaveLength(2);
     expect(attention.getByRole('link', { name: /Cizí kvíz/ }).getAttribute('href')).toBe('/quizzes/q1/edit');
+    // The list remembers "mine": the link says everybody's.
+    const all = attention.getAllByRole('link', { name: /Zobrazit všechny/ }).map((a) => a.getAttribute('href'));
+    expect(all).toEqual(['/quizzes?issues=1&scope=all', '/chapters?issues=1&scope=all']);
   });
 });
 

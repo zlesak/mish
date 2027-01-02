@@ -10,7 +10,7 @@ import { ModelPicture } from '@mish/remote-kit/model-picture';
 import { PartFailed } from '../errors/PartFailed';
 import { StudyBlock, useMyStudy } from '../profile/MyStudy';
 import { WithTexts } from '../texts';
-import { AttentionRows, attentionData } from './Attention';
+import { AttentionBlock, attentionData, useAttentionPlace } from './Attention';
 import { Block, BlockGrid, blockState, ButtonLink, Item, useHold } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useStudentData } from './data';
@@ -176,8 +176,8 @@ function StudyWaiting() {
  * The student's overview (NAV-005, R55): five calls, four blocks, each with its own state – and a sixth call for "Moje
  * studium" (AN-6) and a seventh for "Moje kurzy" (PV-4).
  *
- * An admin who does not teach (NAV-033) has "Vyžaduje pozornost" over everyone's content first, then "Pokračovat ve
- * čtení" and "Kvízy k vyplnění" only with something of their own started there (the latter with the running attempts
+ * An admin who does not teach (NAV-033) has "Vyžaduje pozornost" over everyone's content (first when it reports,
+ * placed like the teacher's), "Pokračovat ve čtení" and "Kvízy k vyplnění" only with something of their own started there (the latter with the running attempts
  * only), no "Poslední výsledky" (that listing holds everyone's), and the news.
  */
 export function StudentDashboard() {
@@ -238,7 +238,6 @@ export function StudentDashboard() {
   );
 
   const attention = blockState([q.issues, q.chapterIssues], () => attentionData(q.issues.data, q.chapterIssues.data));
-  const reports = attention.status === 'ready' && attention.data.rows.length > 0;
 
   // Everything but the news, which come last (NAV-016). An admin has "Vyžaduje pozornost" instead of results, courses
   // and "Moje studium".
@@ -248,6 +247,9 @@ export function StudentDashboard() {
     ...(learner ? [latest, blockState([q.courses], () => null), blockState([myStudy], () => null)] : [attention]),
   ];
   const holding = useHold(above);
+  // The admin's "Vyžaduje pozornost" stands as the teacher's does (NAV-016); a student's is never drawn.
+  const placed = useAttentionPlace(attention, holding);
+  const attentionBlock = learner ? null : <AttentionBlock attention={placed} admin />;
 
   // An admin's two student blocks: not there while nothing of theirs is started (a failed one is shown, R55). Where they
   // stand is chosen once, when the blocks are shown: one that answers later goes to the end, so nothing moves.
@@ -320,21 +322,11 @@ export function StudentDashboard() {
 
   return (
     <BlockGrid holding={holding} blocks={[...above, news]}>
-      {learner ? null : (
-        <Block
-          title={t('attention.title')}
-          // All in order is one line; something to report stands out (as the teacher's).
-          className={[styles.wide, reports ? styles.warn : attention.status === 'ready' ? styles.line : ''].join(' ')}
-          state={attention}
-          isEmpty={(d) => d.rows.length === 0}
-          empty={<p>{t('attention.emptyAll')}</p>}
-        >
-          {(d) => <AttentionRows data={d} admin />}
-        </Block>
-      )}
+      {placed.place === 'first' ? attentionBlock : null}
       {readingFirst ? readingBlock : null}
       {learner ? <CoursesBlock query={q.courses} teacher={false} /> : null}
       {todoFirst ? todoBlock : null}
+      {placed.place === 'first' ? null : attentionBlock}
 
       {learner ? (
         <Block
