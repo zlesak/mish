@@ -16,6 +16,8 @@ export const NOT_A_KEY = new Set([
   'TextureArea.properties.areaId',
   // chapter.yaml (CH-050, #615): the same area id as the area the text opens on; no quiz is involved.
   'MainArea.properties.areaId',
+  // chapter.yaml (CH-078): the same area id in the public sample's models; the sample holds no quiz.
+  'PublicTextureArea.properties.areaId',
 ]);
 
 /**

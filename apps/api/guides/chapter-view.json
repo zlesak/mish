@@ -12,6 +12,13 @@
       }
     },
     {
+      "id": "psample",
+      "type": "paragraph",
+      "data": {
+        "text": "Je-li v MISH <b>veřejná ukázka</b>, vede na ni z úvodní stránky odkaz <b>Prohlédnout ukázku</b>. Tu jednu kapitolu si i s obrázky a 3D modelem přečte kdokoli bez přihlášení; nic se o tom nezaznamenává. Odkazy z jejího textu na další obsah chtějí přihlášení."
+      }
+    },
+    {
       "id": "s2",
       "type": "list",
       "data": {

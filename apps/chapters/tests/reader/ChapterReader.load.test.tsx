@@ -22,9 +22,9 @@ const chapter = {
   content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Head', level: 1 } }] },
 };
 
-it('keeps the chapter: the search field, the quizzes and the three panels of its owner each say so', async () => {
+it('keeps the chapter: the search field, the quizzes and the panels of its owner and admin each say so', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.
-  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher', 'admin'], 'alice')).restore();
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) =>
@@ -40,11 +40,13 @@ it('keeps the chapter: the search field, the quizzes and the three panels of its
   const i18n = await loadI18n();
   render(remote(i18n, '/chapters/c1'));
   const retry = { name: i18n.t('common:lazyFailed.retry') };
-  await waitFor(() => expect(screen.queryAllByRole('button', retry)).toHaveLength(4));
+  await waitFor(() => expect(screen.queryAllByRole('button', retry)).toHaveLength(5));
+  const sample = i18n.t('common:lazyFailed.partTitle', { part: i18n.t('chapters:publicSample.part') });
+  expect(screen.getByText(sample)).toBeDefined();
   const user = userEvent.setup();
   const toc = screen.getByRole('button', { name: i18n.t('chapters:reader.toc.open') });
   await user.click(toc);
-  await waitFor(() => expect(screen.queryAllByRole('button', retry)).toHaveLength(5));
+  await waitFor(() => expect(screen.queryAllByRole('button', retry)).toHaveLength(6));
   // Enter on the retry in place of the search field is that button's, not the next match of a search.
   const panel = within(document.getElementById(toc.getAttribute('aria-controls')!)!);
   panel.getByRole('button', retry).focus();

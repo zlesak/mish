@@ -31,7 +31,14 @@ beforeAll(async () => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = new URL(String(input), 'https://app').pathname;
-      const body = path === '/api/chapters/c1' ? chapter : [];
+      const body =
+        path === '/api/chapters/c1'
+          ? chapter
+          : path === '/api/chapters/c2'
+            ? { ...chapter, id: 'c2', state: 'published' }
+            : path === '/api/chapters/c2/public-sample'
+              ? { sample: true, current: { chapterId: 'c2', name: chapter.name } }
+              : [];
       return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }),
   );
@@ -45,6 +52,11 @@ describe('the editor for an admin', () => {
     expect(await screen.findByRole('textbox', { name: i18n.t('chapters:editor.content.label') })).toBeTruthy();
     expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
     expect(screen.queryByText(i18n.t('chapters:editor.notOwner.title'))).toBeNull();
+  });
+
+  it('says on the sample chapter that a stored change is public at once (CH-078)', async () => {
+    render(remote(i18n, '/chapters/c2/edit'));
+    expect(await screen.findByText(i18n.t('chapters:publicSample.is.text'))).toBeTruthy();
   });
 
   it('meets the teacher guard on /chapters/new (creating is for teachers only)', async () => {

@@ -8,7 +8,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | Soubor | Modul backendu | Cesty (za `/api`) |
 |---|---|---|
 | [`model.yaml`](model.yaml) | `models` | `/models/**` |
-| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**` |
+| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**`, `/public-sample/**` |
 | [`quiz.yaml`](quiz.yaml) | `quizzes` | `/quizzes/**` |
 | [`assessment.yaml`](assessment.yaml) | `assessment` | `/attempts`, `/results/**` |
 | [`search.yaml`](search.yaml) | `search` | `/search/**` |
@@ -259,7 +259,8 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 `getModelUsage`), chapter 3 (`publishChapter`, `unpublishChapter`, `changeChapterOwner`), users 1 (`listUsers`)
 = **65**; docs 3 (M2-14a) = **68**; v M3 ([ADR 0006](../adr/0006-kvizy-v1.md)) quiz 3 (`publishQuiz`, `unpublishQuiz`,
 `changeQuizOwner`), assessment 4 (`getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`,
-`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`. Ve fázi 3 přibylo v
+`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`
+(a od #1056 čtyři veřejná čtení ukázkové kapitoly v `chapter.yaml`). Ve fázi 3 přibylo v
 `analytics.yaml` 9 operací (všechny už obsluhované: `ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
 `updateMyLearningPreferences`, `getChapterReach`, `getModelProblemAreas`, `getQuizStudyImpact`, `startLearningExport`,
 `downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)). Po v1 ([ADR 0009](../adr/0009-po-v1.md), PV-1)

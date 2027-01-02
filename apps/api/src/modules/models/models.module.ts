@@ -3,6 +3,7 @@ import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { OperationsModule } from '../operations';
 import { ModelsCleanup, PreviousTreesCleanup } from './cleanup';
 import { ModelFileAccess } from './model-file-access';
+import { PublicModels, PublicModelsImpl } from './public-models';
 import { ModelImpactPreview } from './model-impact-preview';
 import { ModelLoader } from './model.loader';
 import { ModelsController } from './models.controller';
@@ -48,6 +49,7 @@ import { ModelUseSource, ModelUseSourceImpl } from './use-source';
     UploadReservations,
     ModelImpactPreview,
     ModelFileAccess,
+    { provide: PublicModels, useClass: PublicModelsImpl },
     ModelProcessor,
     ModelConversion,
     UploadsService,
@@ -60,6 +62,6 @@ import { ModelUseSource, ModelUseSourceImpl } from './use-source';
     { provide: ModelAreaNames, useClass: ModelAreaNamesImpl },
     { provide: ModelOwnerSource, useClass: ModelOwnerSourceImpl },
   ],
-  exports: [ModelsPublicApi, ModelAreaNames, ModelOwnerSource, ModelUseSource],
+  exports: [ModelsPublicApi, ModelAreaNames, ModelOwnerSource, ModelUseSource, PublicModels],
 })
 export class ModelsModule {}

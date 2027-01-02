@@ -28,6 +28,8 @@ tags:
     description: Postup čtení kapitol (v1.1, ADR 0007 R56).
   - name: images
     description: Obrázky v obsahu kapitol jako soubory (v1.1, ADR 0007 R58).
+  - name: public-sample
+    description: Veřejná ukázková kapitola (#1056).
 paths:
   /chapters:
     get:
@@ -635,6 +637,209 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /public-sample/status:
+    get:
+      tags: [public-sample]
+      operationId: getPublicSampleStatus
+      summary: Je nějaká veřejná ukázka?
+      description: |
+        Bez tokenu (CH-078). Úvodní stránka podle toho ukáže odkaz „Prohlédnout ukázku“. `Cache-Control: no-store`.
+      x-mish-public: true
+      security: []
+      responses:
+        '200':
+          description: "Zda je ukázka."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSampleStatus'
+              examples:
+                none:
+                  value: { available: false }
+
+  /public-sample:
+    get:
+      tags: [public-sample]
+      operationId: getPublicSample
+      summary: Veřejná ukázková kapitola
+      description: |
+        Bez tokenu (CH-078). Kapitola, kterou správce označil a která je právě publikovaná, s modely, které ukazuje.
+        Bez id lidí, stavu, verze a dat; kvízy, koncepty, zpřístupnění ani spolupracovníky neobsahuje. Bez ukázky
+        `404`. Odkazy v textu na jiný obsah vedou na přihlášení. `Cache-Control: no-store`.
+      x-mish-public: true
+      security: []
+      responses:
+        '200':
+          description: Ukázka.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSample'
+              examples:
+                femur:
+                  value:
+                    name: Stehenní kost
+                    description: Stavba stehenní kosti.
+                    content:
+                      blocks:
+                        - { id: b1, type: paragraph, data: { text: Stehenní kost je nejdelší kost těla. } }
+                    mainModelId: 665f1c2a9d3e4b0012345678
+                    subchapterModels: []
+                    mainAreas: []
+                    models:
+                      - id: 665f1c2a9d3e4b0012345678
+                        name: Femur
+                        fileId: 665f1c2a9d3e4b0012345679
+                        mainTexture: null
+                        otherTextures: []
+                        orientation: null
+                        origin: { author: Anatomický ústav, source: null, license: CC BY 4.0 }
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /public-sample/images/{imageId}:
+    parameters:
+      - name: imageId
+        in: path
+        required: true
+        description: ID obrázku z obsahu ukázky.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [public-sample]
+      operationId: downloadPublicSampleImage
+      summary: Obrázek z ukázky
+      description: |
+        Bez tokenu (CH-078). Jen obrázek, který obsah ukázky právě používá; jakýkoli jiný `404`.
+        `Cache-Control: no-store`; SVG se posílá jako `attachment` s CSP sandbox.
+      x-mish-public: true
+      security: []
+      responses:
+        '200':
+          description: Obsah obrázku.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /public-sample/models/{modelId}/files/{fileId}:
+    parameters:
+      - name: modelId
+        in: path
+        required: true
+        description: ID modelu z ukázky.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+      - name: fileId
+        in: path
+        required: true
+        description: ID souboru modelu z odpovědi `getPublicSample`.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [public-sample]
+      operationId: downloadPublicSampleModelFile
+      summary: Soubor modelu z ukázky
+      description: |
+        Bez tokenu (CH-078). Jen soubor pro prohlížeč (`fileId`) a textury publikovaného modelu, který ukázka právě
+        ukazuje; jiný soubor, starší strom i cizí model `404`. `Cache-Control: no-store`.
+      x-mish-public: true
+      security: []
+      responses:
+        '200':
+          description: Soubor.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
+  /chapters/{chapterId}/public-sample:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+    get:
+      tags: [public-sample]
+      operationId: getChapterPublicSample
+      summary: Je tato kapitola veřejnou ukázkou?
+      description: Pro učitele a správce (`chapter.read-sample-mark`).
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.read-sample-mark]
+      responses:
+        '200':
+          description: Stav ukázky.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSampleMark'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+    put:
+      tags: [public-sample]
+      operationId: setChapterPublicSample
+      summary: Označit kapitolu jako veřejnou ukázku
+      description: |
+        Jen správce (`chapter.publish-sample`), audit `chapter.publish-sample`. Jen publikovaná kapitola v té verzi,
+        kterou správce viděl (`409 VERSION_CONFLICT`; koncept `422 VALIDATION_FAILED`, `CHAPTER_NOT_PUBLISHED`),
+        s potvrzením práv k materiálu (`rightsConfirmed: true`, jinak `400`). Dosavadní ukázka přestane být veřejná.
+        Zrušení publikování i smazání kapitoly označení ruší.
+      x-mish-roles: [admin]
+      x-mish-permission: [chapter.publish-sample]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublicSampleInput'
+            examples:
+              confirm:
+                value: { version: 3, rightsConfirmed: true }
+      responses:
+        '200':
+          description: Kapitola je veřejnou ukázkou.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSampleMark'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+    delete:
+      tags: [public-sample]
+      operationId: deleteChapterPublicSample
+      summary: Zrušit veřejnou ukázku
+      description: |
+        Jen správce (`chapter.publish-sample`), audit `chapter.unpublish-sample`. Platí hned. Kapitola, která ukázkou
+        není, se nemění (`204`).
+      x-mish-roles: [admin]
+      x-mish-permission: [chapter.publish-sample]
+      responses:
+        '204':
+          description: Není veřejnou ukázkou.
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
@@ -1259,6 +1464,122 @@ components:
         minimum: 1
 
   schemas:
+    PublicSampleStatus:
+      type: object
+      required: [available]
+      properties:
+        available: { type: boolean }
+
+    PublicSample:
+      type: object
+      description: Veřejná ukázka (CH-078). Jen to, co čtenář bez účtu vidí.
+      required: [name, description, content, mainModelId, subchapterModels, mainAreas, models]
+      properties:
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        content:
+          $ref: '#/components/schemas/ChapterContent'
+        mainModelId:
+          $ref: './common.yaml#/components/schemas/Id'
+        subchapterModels:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubchapterModel'
+        mainAreas:
+          type: array
+          items:
+            $ref: '#/components/schemas/MainArea'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicModel'
+
+    PublicModel:
+      type: object
+      required: [id, name, fileId, mainTexture, otherTextures, orientation, origin]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        name: { type: string }
+        fileId:
+          $ref: './common.yaml#/components/schemas/Id'
+        mainTexture:
+          oneOf:
+            - type: object
+              required: [textureFileId]
+              properties:
+                textureFileId:
+                  $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+        otherTextures:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicTexture'
+        orientation:
+          type: [object, 'null']
+          description: Anatomická orientace (`ModelOrientation`, MOD-034).
+          required: [front, up]
+          properties:
+            front: { type: string, enum: ['+x', '-x', '+y', '-y', '+z', '-z'] }
+            up: { type: string, enum: ['+x', '-x', '+y', '-y', '+z', '-z'] }
+        origin:
+          type: [object, 'null']
+          description: Původ díla (`ModelOrigin`, MOD-052).
+          properties:
+            author: { type: [string, 'null'] }
+            source: { type: [string, 'null'] }
+            license: { type: [string, 'null'] }
+
+    PublicTexture:
+      type: object
+      required: [id, name, textureFileId, csvContent, areas]
+      properties:
+        id: { type: string }
+        name: { type: [string, 'null'] }
+        textureFileId:
+          $ref: './common.yaml#/components/schemas/Id'
+        csvContent: { type: [string, 'null'] }
+        areas:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicTextureArea'
+
+    PublicTextureArea:
+      type: object
+      description: Oblast, na kterou může mířit odkaz v textu; barva ji zvýrazní na modelu.
+      required: [areaId, color]
+      properties:
+        areaId:
+          # Stabilní id oblasti modelu (jako `TextureArea.areaId` v model.yaml), viditelné stejně jako CSV; není to klíč
+          # odpovědi a ukázka žádný kvíz nemá. Výjimka ze jmenné sítě, answerKeyAllowList.js.
+          type: string
+          x-mish-answer-key: false
+        color: { type: string }
+
+    PublicSampleMark:
+      type: object
+      required: [sample, current]
+      properties:
+        sample: { type: boolean, description: Tato kapitola je veřejnou ukázkou. }
+        current:
+          description: Která kapitola je ukázkou teď; `null` = žádná.
+          oneOf:
+            - type: object
+              required: [chapterId, name]
+              properties:
+                chapterId:
+                  $ref: './common.yaml#/components/schemas/Id'
+                name: { type: string }
+            - type: 'null'
+
+    PublicSampleInput:
+      type: object
+      required: [version, rightsConfirmed]
+      additionalProperties: false
+      properties:
+        version: { type: integer, minimum: 1 }
+        rightsConfirmed: { type: boolean, const: true }
+
     QuickChapter:
       description: Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
       allOf:

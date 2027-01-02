@@ -23,6 +23,7 @@ import {
   type PublishAccess,
 } from './chapter';
 import { directGrant, grantLimit } from './chapter-access-grants';
+import { auditSample, clearSample } from './sample/sample';
 import type { ChapterStore } from './chapter-store';
 import { audited, emit, modelsData, requirePublished, updatedData } from './chapter-writes';
 import { GroupGuards } from './group-guards';
@@ -210,9 +211,12 @@ export class ChapterPublishing {
     const store = this.store;
     if (current.version !== version) return err(await store.conflictOrMissing(current._id));
     let changed = false;
+    let wasSample = false;
     const result = await store.write(current._id, version, async (session, before) => {
       if (before.state === 'draft') return before;
       changed = true;
+      // Publishing it again does not bring the public sample back: an administrator marks it anew.
+      wasSample = await clearSample(store.db, before._id, session);
       const after = await store.set(session, before, { state: 'draft' });
       await emit(this.events, session, 'ChapterUpdated', after, updatedData(after));
       await emit(this.events, session, 'ChapterModelsChanged', after, modelsData(after));
@@ -220,6 +224,10 @@ export class ChapterPublishing {
     });
     if (!result.ok) return result;
     if (changed) audited(this.audit, 'unpublish', result.value);
+    if (wasSample) {
+      const entity = auditSample(result.value);
+      this.audit.record({ action: 'chapter.unpublish-sample', outcome: 'success', entity });
+    }
     return ok(toView(result.value));
   }
 }

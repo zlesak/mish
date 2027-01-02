@@ -110,6 +110,8 @@ export interface ChapterDocument {
    * Not part of any view.
    */
   courseSync?: number;
+  /** Bumped when the chapter is marked as the public sample, so that a concurrent unpublish conflicts. No view. */
+  sampleSync?: number;
   /**
    * CH-039 (PV-8, chapter-issues.ts): the number of broken links to a model area in the content, stored. Written by the
    * chapter's content writes and by the model-event consumer; `hasIssues=true` lists `issueCount > 0`. Missing = 0 (D8).

@@ -82,7 +82,7 @@ export interface Row {
   readonly probe: Probe;
   /** Values of path parameters other than the object's own id (the first path parameter). */
   readonly pathParams?: (object: TestObject) => Record<string, string>;
-  /** Path parameters of a row that loads no object, from the fixture. */
+  /** Path parameters of a row that loads no object, fixed or from the fixture. */
   readonly fixturePathParams?: (fixture: SweepFixture) => Record<string, string>;
   /** Query parameters; `object` is the row's object (null for kind null). */
   readonly query?: (object: TestObject | null, fixture: SweepFixture) => Record<string, string>;
@@ -112,6 +112,12 @@ const foreignGroupHidden: Row['adjust'] = {
 
 const chapterVersion = (o: TestObject) => String((o.kind === 'chapter' && o.versions[0]) || 1);
 const noVersion = (o: TestObject | null) => o?.kind === 'chapter' && o.versions.length === 0;
+
+/** The public sample's reads: 404 where nothing of that id is shown, 200 where the stack has a sample. */
+const NO_SAMPLE: NonNullable<Row['adjust']> = {
+  source: 'CH-078: no public sample on the sweep stack',
+  apply: (e) => (e.status === 'public' ? { ...e, status: 404, code: 'NOT_FOUND', alt: 200 } : e),
+};
 
 export const ROWS: Readonly<Record<string, Row>> = {
   // analytics.yaml
@@ -188,6 +194,10 @@ export const ROWS: Readonly<Record<string, Row>> = {
   publishChapter: { kind: 'chapter', probe: 'invalid-body' },
   unpublishChapter: { kind: 'chapter', probe: 'invalid-body' },
   changeChapterOwner: { kind: 'chapter', probe: 'invalid-body' },
+  // CH-078: marking is the admin's; PUT is sent with `{}` (400), DELETE would take the sample back, so only refusals.
+  getChapterPublicSample: { kind: 'chapter', probe: 'read' },
+  setChapterPublicSample: { kind: 'chapter', probe: 'invalid-body' },
+  deleteChapterPublicSample: { kind: 'chapter', probe: 'deny-only' },
   listChapterVersions: { kind: 'chapter', probe: 'read' },
   // ADR 0010 (#393): the owner and the admin manage the collaborators (chapter.manage-collaborators). PUT is sent with
   // `{}` (no right: 400 before the teacher check); DELETE of someone who is not a collaborator changes nothing (204).
@@ -293,6 +303,21 @@ export const ROWS: Readonly<Record<string, Row>> = {
   // flags.yaml, rum.yaml (public)
   getWebFlags: { kind: null, probe: 'read' },
   ingestRumEvents: { kind: null, probe: 'invalid-body' },
+  // chapter.yaml (public, CH-078): without a marked sample everything but the status is 404.
+  getPublicSampleStatus: { kind: null, probe: 'read' },
+  getPublicSample: { kind: null, probe: 'read', adjust: NO_SAMPLE },
+  downloadPublicSampleImage: {
+    kind: null,
+    probe: 'read',
+    fixturePathParams: () => ({ imageId: NONEXISTENT_CHILD }),
+    adjust: NO_SAMPLE,
+  },
+  downloadPublicSampleModelFile: {
+    kind: null,
+    probe: 'read',
+    fixturePathParams: () => ({ modelId: NONEXISTENT_CHILD, fileId: NONEXISTENT_CHILD }),
+    adjust: NO_SAMPLE,
+  },
   // model.yaml
   listModels: { kind: null, probe: 'read' },
   createModel: { kind: null, probe: 'invalid-body' },
