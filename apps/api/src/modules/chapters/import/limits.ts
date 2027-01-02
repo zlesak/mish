@@ -64,6 +64,7 @@ export type ImportLimits = { readonly [K in keyof typeof IMPORT_LIMITS]: number 
 
 /** Why an archive is refused (`ARCHIVE_REJECTED` `params.reason`, docs/api/README.md table Chyby). */
 export type ArchiveRejectReason =
+  | 'empty'
   | 'notMoodleExport'
   | 'tooLarge'
   | 'tooManyFiles'

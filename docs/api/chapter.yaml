@@ -193,7 +193,9 @@ paths:
         stránky z knihy, má-li ho; při `replace` sem patří i kniha, z níž by přišly jen názvy prázdných stránek, a tehdy
         za `CHAPTER_CONTENT_EMPTY` nemusí být nic) a nic se nezapíše. Když v archivu chybí soubory všech stránek, je to
         `ARCHIVE_REJECTED` (`noContent`) bez výpisu. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
-        (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
+        (`MoodleImportSummary`) v `result`. Prázdný soubor (0 bajtů) = hned `422 ARCHIVE_REJECTED` bez operace
+        (`params.reason` `empty`, `errors[].code` `FILE_EMPTY`), takže klient soubor s obsahem pošle ještě jednou.
+        Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
         i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
         `chapters.moodle-import` = `404`.
       x-mish-roles: [teacher, admin]
