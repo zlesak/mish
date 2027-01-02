@@ -87,7 +87,10 @@ const roleGuides: Record<string, DocsGuide> = {
     title: 'Vytvořit kapitolu',
     area: 'chapter',
     roles: ['teacher', 'admin'],
-    blocks: [{ id: 'a', type: 'paragraph', data: { text: 'Postup tvorby' } }],
+    blocks: [
+      { id: 'h', type: 'header', data: { text: 'Nová kapitola', level: 2 } },
+      { id: 'a', type: 'paragraph', data: { text: 'Postup tvorby' } },
+    ],
   },
   'chapter-edit': {
     id: 'chapter-edit',
@@ -339,6 +342,8 @@ describe('guide', () => {
     await page('/help/chapter-create', ['student', 'teacher']);
     await screen.findByRole('heading', { level: 1, name: 'Vytvořit kapitolu' });
     expect(screen.getByText('Postup tvorby')).toBeTruthy();
+    // Its sections follow the title without a skipped level (#882).
+    expect(screen.getByRole('heading', { level: 2, name: 'Nová kapitola' })).toBeTruthy();
   });
 });
 
