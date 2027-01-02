@@ -67,7 +67,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -112,6 +113,12 @@ export const PublicationState = {
  * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
  */
 export type QuickChapter = EntityBase & {
+  /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
    * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
@@ -192,6 +199,34 @@ export interface ChapterCollaboratorList {
   elements: ChapterCollaborator[];
 }
 
+export type CollaboratorImpactCoursesItem = {
+  courseId: Id;
+  name: string;
+  /** @minimum 0 */
+  students: number;
+  everyone: boolean;
+};
+
+/**
+ * Co vezme odebrání spolupracovníka (CRS-049).
+ */
+export interface CollaboratorImpact {
+  /**
+   * Studenti, kteří kapitolu přestanou číst, každý jednou.
+   * @minimum 0
+   */
+  students: number;
+  /** Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý. */
+  everyone: boolean;
+  /**
+   * Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+   * @nullable
+   */
+  from: string | null;
+  /** Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu. */
+  courses: CollaboratorImpactCoursesItem[];
+}
+
 /**
  * Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic.
  */
@@ -205,7 +240,9 @@ export const ChapterOwnerChangeKeepPreviousOwnerAs = {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -290,6 +327,10 @@ export interface ContentBlock {
  * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
  * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
  * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
+ *
+ * **Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se
+ * stejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,
+ * prázdné vynechá a bez jediného údaje klíč `credit` neuloží.
  *
  * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
  * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
@@ -411,7 +452,7 @@ export type ContentFindingParams = { [key: string]: unknown };
  */
 export interface ContentFinding {
   /**
-   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `SUBCHAPTER_WITHOUT_MODEL`.
+   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `IMAGE_CREDIT_MISSING` (jeden nález za kapitolu, `params.count`), `SUBCHAPTER_WITHOUT_MODEL`.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   code: string;
@@ -560,12 +601,19 @@ export type ChapterAccessGrant = AccessGrantInput & {
   /** Platí právě teď (uvnitř intervalu od–do). */
   readonly active?: boolean;
   /**
-   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
-   * (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
-   * popisek ukáže UI.
+   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`, i cizí (CRS-019: výpis čtou jen ti,
+   * kdo smějí zpřístupnění kapitoly spravovat); `null` = skupina už neexistuje (CRS-020). Neutrální popisek
+   * ukáže UI.
    * @nullable
    */
   readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
   /**
    * Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
    * neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil
@@ -1200,6 +1248,7 @@ export type ListChaptersParams = {
   /**
    * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
    * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   * Podle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   sortBy?: ListChaptersSortBy;
   /** Směr řazení. */
@@ -1216,10 +1265,13 @@ export type ListChaptersParams = {
   searchText?: QueryText;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
-   * SRC-021, zlesak/mish#253).
+   * SRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   creatorId?: SubFilter;
-  /** Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). */
+  /**
+   * Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). Jen učitel a správce, student
+   * dostane `403 ROLE_REQUIRED`.
+   */
   creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
@@ -1241,17 +1293,20 @@ export type ListChaptersParams = {
    */
   state?: PublicationState;
   /**
-   * Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,
-   * @maxLength 255
+   * Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+   * opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
    */
-  ownerId?: string;
+  ownerId?: SubFilter;
   /**
    * Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu
    * v dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem
    * (`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
    */
   modelId?: IdFilter;
-  /** Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414). Platí všechny odpovídající
+   * modely, ať je jich kolik chce: výpis i `total` jsou úplné.
+   */
   modelName?: QueryText;
   /**
    * **Po v1, PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`). `true` = jen
@@ -1347,6 +1402,19 @@ export type UploadChapterImageBody = {
   file: Blob | File;
 };
 
+export type GetChapterLinkReachParams = {
+  /** @maxItems 25 */
+  chapterId?: Id[];
+  everybody?: boolean;
+  students?: boolean;
+  /** @maxItems 100 */
+  groupId?: Id[];
+};
+
+export type GetChapterLinkReach200 = {
+  restrictedChapterIds: string[];
+};
+
 export type DeleteChapterParams = {
   /**
    * Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,
@@ -1416,7 +1484,7 @@ export const getListChaptersUrl = (params?: ListChaptersParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ['creatorId', 'modelId'];
+    const explodeParameters = ['creatorId', 'ownerId', 'modelId'];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -2280,6 +2348,172 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetChapterImageQueryOptions(imageId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetChapterLinkReachUrl = (params?: GetChapterLinkReachParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['chapterId', 'groupId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/chapters/link-reach?${stringifiedParams}` : `/api/chapters/link-reach`;
+};
+
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export const getChapterLinkReach = async (
+  params?: GetChapterLinkReachParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<GetChapterLinkReach200> => {
+  return apiFetch<GetChapterLinkReach200>(getGetChapterLinkReachUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterLinkReachQueryKey = (params?: GetChapterLinkReachParams) => {
+  return [`/api/chapters/link-reach`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetChapterLinkReachQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChapterLinkReach>>,
+  TError = Problem,
+>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterLinkReachQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterLinkReach>>> = ({ signal }) =>
+    getChapterLinkReach(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getChapterLinkReach>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetChapterLinkReachQueryResult = NonNullable<Awaited<ReturnType<typeof getChapterLinkReach>>>;
+export type GetChapterLinkReachQueryError = Problem;
+
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params: undefined | GetChapterLinkReachParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterLinkReach>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterLinkReach>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterLinkReach>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterLinkReach>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterLinkReachQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -3418,6 +3652,161 @@ export const useDeleteChapterCollaborator = <TError = Problem, TContext = unknow
 > => {
   return useMutation(getDeleteChapterCollaboratorMutationOptions(options), queryClient);
 };
+
+export const getGetChapterCollaboratorImpactUrl = (chapterId: string, userId: string) => {
+  return `/api/chapters/${chapterId}/collaborators/${userId}/impact`;
+};
+
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export const getChapterCollaboratorImpact = async (
+  chapterId: string,
+  userId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CollaboratorImpact> => {
+  return apiFetch<CollaboratorImpact>(getGetChapterCollaboratorImpactUrl(chapterId, userId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterCollaboratorImpactQueryKey = (chapterId: string, userId: string) => {
+  return [`/api/chapters/${chapterId}/collaborators/${userId}/impact`] as const;
+};
+
+export const getGetChapterCollaboratorImpactQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterCollaboratorImpactQueryKey(chapterId, userId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>> = ({ signal }) =>
+    getChapterCollaboratorImpact(chapterId, userId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: chapterId !== null && chapterId !== undefined && userId !== null && userId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetChapterCollaboratorImpactQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getChapterCollaboratorImpact>>
+>;
+export type GetChapterCollaboratorImpactQueryError = Problem;
+
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterCollaboratorImpactQueryOptions(chapterId, userId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getListChapterVersionsUrl = (chapterId: string, params?: ListChapterVersionsParams) => {
   const normalizedParams = new URLSearchParams();

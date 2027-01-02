@@ -21,6 +21,7 @@ import { useProblemText } from '../common/problem';
 import { intervalLabel, isRemovable, needsGrantWarning, targetLabel } from './access-grants';
 import { COURSE_GROUPS_HREF } from '@mish/course-context';
 import { useViewer } from '../common/viewer';
+import { LinkReachNote } from './LinkReachNote';
 import styles from './AccessPanel.module.css';
 
 // The form (selects, the student picker, the date fields) loads when "Přidat zpřístupnění" is first opened: the panel
@@ -149,6 +150,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
               {t('warning.text')}
             </Notification>
           ) : null}
+          <LinkReachNote chapter={chapter} grants={list} />
           {list.length === 0 ? (
             <p>
               <strong>{t('empty.title')}.</strong> {t('empty.text')}
@@ -237,9 +239,13 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
       >
         {removing ? <p>{t('remove.target', { target: labelOf(removing) })}</p> : null}
         <p>{t('remove.text')}</p>
-        {/* A teacher is told no name of another's group (CRS-019), and cannot grant to it again. */}
-        {removing?.target.type === 'group' && !removing.groupName && !isAdmin ? (
-          <p>{t('remove.foreignGroup')}</p>
+        {/* Another teacher's group (CRS-019): whose it is, and that a teacher cannot grant to it again. */}
+        {removing?.target.type === 'group' && removing.groupOwnerName !== undefined && !isAdmin ? (
+          <p>
+            {removing.groupOwnerName
+              ? t('remove.foreignGroup', { owner: removing.groupOwnerName })
+              : t('remove.foreignGroupUnknown')}
+          </p>
         ) : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>

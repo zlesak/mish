@@ -11,7 +11,7 @@ export interface FilterFieldsProps {
   values: QuizFilters;
   /** Whoever sees drafts (a teacher, an admin) has the Stav field and the dates. */
   staff: boolean;
-  authors: readonly FilterOption[];
+  owners: readonly FilterOption[];
   /** The name of a chapter chosen in a shared link, when the listing already knows it. */
   chapterName: (id: string) => string | undefined;
   onChange: (patch: Partial<QuizFilters>) => void;
@@ -31,11 +31,11 @@ function DayField(props: {
 
 /**
  * Fields of the "Filtry" panel (board Filtry, #91, #253): every tick applies at once, several values per criterion.
- * Teachers and admins: Stav, Autor, Kapitola, Upraveno od–do; a student only Autor and Kapitola (compact). Its own
+ * Teachers and admins: Stav, Vlastník, Kapitola, Upraveno od–do; a student only Vlastník and Kapitola (compact). Its own
  * chunk (React.lazy in QuizList): `date-field` and the chapter query load on the first open of the panel, never with
  * the listing (nfr.md listing budget, M2-3).
  */
-export default function FilterFields({ values, staff, authors, chapterName, onChange }: FilterFieldsProps) {
+export default function FilterFields({ values, staff, owners, chapterName, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('quizzes');
   const partialNote = usePartialNote();
   // #283: the chapter options are searched on the server as the user types (one request per pause), not loaded whole.
@@ -45,7 +45,7 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
   const chapterTyped = shortenQuery(chapterText, MAX_SEARCH_TEXT).text;
   const chapterSearch = useDebouncedValue(chapterTyped, 250);
   const chapters = useListChapters({ ...CHAPTER_OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
-  const authorTexts = useFilterComboTexts(t('list.filters.author'));
+  const ownerTexts = useFilterComboTexts(t('list.filters.owner'));
   const stateTexts = useFilterComboTexts(t('list.filters.state.label'));
   const chapterTexts = useFilterComboTexts(t('list.filters.chapter'));
   const chapterOptions: FilterOption[] = (chapters.data?.elements ?? []).flatMap((c) =>
@@ -67,10 +67,10 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
         />
       ) : null}
       <FilterComboBox
-        {...authorTexts}
-        values={values.author}
-        onChange={(author) => onChange({ author })}
-        options={authors}
+        {...ownerTexts}
+        values={values.owner}
+        onChange={(owner) => onChange({ owner })}
+        options={owners}
       />
       <FilterComboBox
         {...chapterTexts}

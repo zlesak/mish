@@ -20,13 +20,18 @@ const quiz = {
   hasTextureQuestion: false,
   creatorId: 'alice-sub',
   creatorName: 'Alice Nováková',
+  ownerName: 'Alice Nováková',
 };
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const answer = async (input: RequestInfo | URL) => {
   const path = new URL(String(input), 'https://app').pathname;
   if (path === '/api/results')
-    return json({ total: 1, page: 0, elements: [{ quizId: 'q1', percentage: 86.4, id: 'r1' }] });
+    return json({
+      total: 1,
+      page: 0,
+      elements: [{ quizId: 'q1', percentage: 86.4, totalScore: 108, maxScore: 125, id: 'r1' }],
+    });
   return json({ total: 1, page: 0, elements: [quiz] });
 };
 const fetchSpy = vi.fn(answer);
@@ -54,6 +59,21 @@ describe('quizzes listing for a student', () => {
     expect(asked.map((u) => [u.searchParams.getAll('quizId'), u.searchParams.get('latestPerQuiz')])).toEqual([
       [['q1'], 'true'],
     ]);
+  });
+
+  it('#1021: the last result is judged by the limit of its attempt', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/results'
+        ? json({
+            total: 1,
+            page: 0,
+            elements: [{ quizId: 'q1', percentage: 79.6, totalScore: 199, maxScore: 250, passPercent: 80, id: 'r1' }],
+          })
+        : answer(input),
+    );
+    render(remote(i18n, '/quizzes'));
+    expect(await screen.findByText(/Naposledy nesplněno, 79\s?%/)).toBeTruthy();
+    fetchSpy.mockImplementation(answer);
   });
 
   it('has no scope switch, no create button, no state badge, and shows the last result', async () => {
@@ -99,7 +119,7 @@ describe('quizzes listing for a student', () => {
     // #283: Autor is a combobox; its list offers the authors of the rows.
     const author = await screen.findByRole(
       'combobox',
-      { name: i18n.t('quizzes:list.filters.author') },
+      { name: i18n.t('quizzes:list.filters.owner') },
       { timeout: 10_000 },
     );
     await user.click(author);

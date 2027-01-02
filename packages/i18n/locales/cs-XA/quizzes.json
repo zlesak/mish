@@ -45,7 +45,8 @@
       "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",
       "questions": "⟦ÓÓťážěěk:⟧",
       "points": "⟦Bóóďů:⟧",
-      "author": "⟦ÁÁůťóóř:⟧",
+      "owner": "⟦Vláášťňík:⟧",
+      "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
       "updated": "⟦ŮŮpřávěěňó:⟧"
     },
     "pagination": {
@@ -71,7 +72,7 @@
       "state": {
         "label": "⟦Šťááv⟧"
       },
-      "author": "⟦ÁÁůťóóř⟧",
+      "owner": "⟦Vláášťňík⟧",
       "chapter": "⟦Káápíťóólá⟧",
       "updatedFrom": "⟦ŮŮpřávěěňó óóď⟧",
       "updatedTo": "⟦ŮŮpřávěěňó ďóó⟧",
@@ -85,7 +86,8 @@
         "search": "⟦Hlěěďá šěě „{text}“⟧",
         "draft": "⟦Jěěň kóňčěěpťý⟧",
         "published": "⟦Jěěň půblííkóvááňé⟧",
-        "author": "⟦ÁÁůťóóř: {name}⟧",
+        "owner": "⟦Vláášťňík: {name}⟧",
+        "ownerUnnamed": "⟦Vláášťňík: jmééňó ňěěňí k ďííšpóžííčí⟧",
         "chapter": "⟦Káápíťóólá: {name}⟧",
         "from": "⟦ŮŮpřávěěňó óóď {date}⟧",
         "to": "⟦ŮŮpřávěěňó ďóó {date}⟧",
@@ -118,11 +120,14 @@
       "showCorrect": "⟦Špřáávňé óóďpóvěěďí póó óďěěšláňíí⟧",
       "yes": "⟦ááňó⟧",
       "no": "⟦ňěě⟧",
-      "author": "⟦ÁÁůťóóř⟧",
+      "owner": "⟦Vláášťňík⟧",
+      "creator": "⟦Žáálóžííl(á)⟧",
+      "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
       "created": "⟦Výýťvóřěěňó⟧",
       "updated": "⟦ÁÁkťůáálížóóváňóó⟧",
       "pass": "⟦Šplňěěňí⟧",
-      "passValue": "⟦óóď {percent}⟧"
+      "passValue": "⟦óóď {percent}⟧",
+      "passNext": "⟦(ňóóvé póókůšýý óď {percent})⟧"
     },
     "start": {
       "button": "⟦Špůůšťíť kvííž⟧",
@@ -160,6 +165,7 @@
       "deleting": "⟦Máážů…⟧",
       "deleted": "⟦Kvííž „{name}“ býýl šmážááň. Výšlěěďký šťůůďěňťůů žůšťáálý žááčhóvááňé.⟧",
       "close": "⟦Žáávříť⟧",
+      "unfinished": "⟦Kóóňčěpť jěěšťě ňěěňí ďóókóňčěěňý. Čóó čhýbíí, ňájďěěťě ňíížě.⟧",
       "actionFailed": "⟦ÁÁkčí šěě ňěpóóďářííló přóóvéšť⟧",
       "reloaded": "⟦Kvííž jšmě ňááčěťlíí žňóvůů, žkóňťřóólůjťěě hó áá ákčíí přóvěěďťě žňóóvů.⟧",
       "unpublishDialog": {
@@ -216,7 +222,8 @@
       "resultsOwner": {
         "named": "⟦Výýšlěďkýý šťůďěěňťů vííďí jěěň vlášťňíík kvížůů ({name}) áá špřávčěě.⟧",
         "unnamed": "⟦Výýšlěďkýý šťůďěěňťů vííďí jěěň vlášťňíík kvížůů á špřáávčě.⟧"
-      }
+      },
+      "try": "⟦Výýžkóůůšěť ňááňěčííšťó⟧"
     },
     "owner": {
       "loading": "⟦Ňááčíťáám ůčííťělěě…⟧",
@@ -265,5 +272,8 @@
   },
   "result": {
     "title": "⟦Výýšlěďěěk kvížůů⟧"
+  },
+  "trial": {
+    "title": "⟦Žkóóůškáá kvížůů⟧"
   }
 }

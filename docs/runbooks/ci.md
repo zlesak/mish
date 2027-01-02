@@ -17,7 +17,8 @@ repozitáře omezený počet):
 
 Pravidla cest jsou na jednom místě: `tools/ci/full-ci-plan.mjs`; `tools/ci/expected-checks.mjs` z nich (a z
 `paths:` a názvů jobů ve workflow) odvodí kontroly, které musí PR hlásit zelené. Testy v `tools/ci/tests/` hlídají, že
-filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a že image staví jen `e2e.yml`.
+filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a že mezi kontrolami PR staví image jen `e2e.yml`
+(po vydání je z tagovaného commitu staví znovu `release.yml` kvůli SBOM, nikam je nenahrává).
 
 ## Co běží kdy
 
@@ -44,6 +45,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **CI alert** `Issue for a red run on main` | | | po každém nočním/týdenním/ručním běhu na `main` | ano | ano (na `main`) | |
 | **Release** `Release PR and tag` (+ SBOM vydání) | | | | | | ano |
 | **Dependency audit (nightly)** `pnpm audit on main` | | | každou noc (03:17) | | | |
+| **Coverage** `Test coverage` (pokrytí testy, bez prahu) | | | každou noc (03:47) | | ručně | |
 
 Každý workflow má i vlastní soubor workflow ve svém filtru cest, takže změna workflow spustí sama sebe.
 
@@ -164,6 +166,7 @@ které spustily cesty PR nebo ruční spuštění.
 - **Týdně v pondělí**: 05:17 UTC `e2e.yml` (jen image + trivy + SBOM) a `security-scan.yml`, 05:47 UTC
   `backup-restore.yml`.
 - **Každou noc 03:17 UTC** `audit-nightly.yml` (beze změny, vede issue se štítkem `security`).
+- **Každou noc 03:47 UTC** `coverage.yml`: [pokrytí testy](#pokrytí-testy), i když se `main` nezměnil.
 - **Červený běh na `main`** (noční Full CI, týdenní, ruční): `ci-alert.yml` otevře
   nebo doplní issue `CI na main červené: <workflow> (<událost>)` se štítkem `ci`; další zelený běh téhož workflow a
   události ho zavře. O nočním běhu GitHub spolehlivě nikoho neupozorní. **Zrušený běh** (`cancelled`) je
@@ -252,6 +255,27 @@ se 3 shardy ~2,6 / ~3,2 / ~3,6 min sady (bez zpomalení stacku); nejdelší job 
   v CI zůstává.
 - **Následný krok**: připnout akce na SHA commitu (`uses: actions/checkout@<sha> # v7`) místo tagu; to přenechat
   Renovate (preset `helpers:pinGitHubActionDigests` v `renovate.json`), který SHA zároveň aktualizuje; ručně se nepřipíná.
+
+## Pokrytí testy
+
+`coverage.yml` (noc a ručně, nikdy na PR) pustí testy všech aplikací a balíčků (`tools/ci/coverage.mjs`, jeden po
+druhém) s měřením V8. Nástroje (`tools/`) a sada `e2e/` se neměří. **Žádný práh není**, čísla nic neblokují.
+
+- **Souhrn běhu**: tabulka po balíčcích. **Podrobnosti**: artefakt `coverage` (14 dní), v něm `<složka>/index.html`
+  a `coverage-summary.json`. Lokálně totéž: `pnpm coverage <jméno> [--maxWorkers=1]` (bez jména všechny balíčky;
+  `api` a `service-kit` potřebují Docker kvůli Mongu).
+- **Co se počítá**: všechny `src/**/*.{ts,tsx,mts}`, i soubory, které žádný test nenačte (sloupec `Files never run`).
+  Nepočítají se generovaný kód (`generated/`), deklarace typů (`*.d.ts`), stories, testy a pomůcky pro ně
+  (`src/test/`, `src/testing/`), ani nic mimo `src/` (migrace, skripty, konfigurace).
+- **Jak číst**: balíček měří jen vlastní `src/`. Kód pokrytý jen testy jiného balíčku nebo e2e se jeví jako
+  nepokrytý. `Lines` a `Statements` říkají, co se provedlo, ne co je ověřené; `Branches` ukazuje neprošlé větve
+  (v HTML zvýrazněné).
+- **Lhůta celého běhu** je 50 minut včetně sestavení (`--deadline=<minuty>`), jeden balíček dostane nejvýše 25 minut
+  nebo to, co zbývá. Na co nedojde, je v tabulce `not run` a běh je červený. Job má limit 60 minut, takže na tabulku a
+  artefakt zbývá čas; job zrušený limitem by issue neotevřel.
+- **Červený běh** znamená spadlé, nedoběhlé nebo nespuštěné testy (`ci-alert.yml` otevře issue jako u ostatních nočních běhů).
+  Nejde-li po zelených testech sestavit report, běh zůstane zelený s varováním a v tabulce je `no report`.
+  Měření testy zpomaluje; zaseknutý běh serverových testů se proto ukončí až po dvojnásobku obvyklé meze.
 
 ## Podmínka sloučení
 

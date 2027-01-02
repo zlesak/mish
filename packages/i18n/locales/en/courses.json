@@ -75,6 +75,8 @@
     },
     "chapters": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
     "own": "You own it",
+    "owner": "Owner:",
+    "unknownOwner": "unknown user",
     "edit": "Edit",
     "editLabel": "Edit course {name}",
     "range": "Showing {from, number}–{to, number} of {total, number}",
@@ -92,6 +94,8 @@
     "backToList": "Back to courses",
     "edit": "Edit course",
     "count": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "owner": "Owner: {name}",
+    "creator": "Created by: {name}",
     "progress": "Read {read} of {total}",
     "empty": {
       "title": "The course has no chapters yet",
@@ -112,8 +116,8 @@
     "created": "The course is created as a draft",
     "saved": "The course is saved",
     "conflict": {
-      "title": "Someone else changed the course",
-      "text": "Someone else saved the course before you. Your changes were not saved, so theirs are not overwritten.",
+      "title": "The course has changed meanwhile",
+      "text": "{who, select, self {You saved the course in another window first. These changes were not saved, so those are not overwritten.} named {{name} saved the course before you. Your changes were not saved, so theirs are not overwritten.} other {Someone else saved the course before you. Your changes were not saved, so theirs are not overwritten.}}",
       "reloadNote": "Loading the current version discards your unsaved changes.",
       "back": "Back to editing",
       "reload": "Load the current version",
@@ -144,7 +148,8 @@
         "draft": "Students will not see it: it is a draft",
         "yes": "Students of the course will see it",
         "courseDraft": "Seen in the course once it is published",
-        "no": "The course grants it to nobody now"
+        "no": "The course grants it to nobody now",
+        "other": "It has an access that is not from this course"
       },
       "removeDialog": {
         "title": "Remove “{name}” from the course?",
@@ -207,7 +212,17 @@
     },
     "saveDraft": "Save draft",
     "publish": "Publish",
-    "dirty": "Changes are not saved"
+    "dirty": "Changes are not saved",
+    "impact": {
+      "loading": "Finding out how many students lose access…",
+      "unknown": "It could not be found out how many students lose access.",
+      "none": "No student loses access by this.",
+      "students": "{count, plural, one {# student loses access by this.} other {# students lose access by this.}}",
+      "everyone": "The course gives access to all signed-in users, so the number of students cannot be told.",
+      "chapter": "“{name}”: {count, plural, one {# student} other {# students}}",
+      "chapterEveryone": "“{name}”: everyone who reads it only through the course",
+      "from": "The access they lose starts on {date} at the earliest."
+    }
   },
   "errors": {
     "LAST_OWNER": "A course needs at least one owner.",
@@ -321,14 +336,13 @@
     "target": {
       "all": "All signed-in users",
       "group": "Group {name}",
-      "groupHidden": "Another teacher's group",
       "user": "Student {name}",
       "userUnknown": "Student …{tail}",
-      "groupUnnamed": "Group (name not available)",
       "groupOwned": "Group {name} (owned by {owner})",
       "members": "{target} ({count, plural, one {# student} other {# students}})",
-      "groupsHidden": "{count, plural, one {# group of another teacher} other {# groups of other teachers}}",
-      "groupsUnnamed": "{count, plural, one {# group without a name} other {# groups without a name}}"
+      "groupOwnerUnknown": "Group {name} (owner not known)",
+      "groupGone": "Deleted group",
+      "groupsGone": "{count, plural, one {# deleted group} other {# deleted groups}}"
     },
     "interval": {
       "always": "No limit",
@@ -350,9 +364,10 @@
       "unknown": "We could not tell whether the access was removed",
       "gone": "This access no longer exists, the list has been reloaded.",
       "chapters": "Whoever has no other grant loses the chapters {names}.",
-      "foreignGroup": "The group is not yours; you cannot grant it again.",
+      "foreignGroup": "The group belongs to {owner}. It is not yours; you cannot grant it again.",
       "later": "The chapters {names} are to open only from {date}. Whoever has no other grant will not get them.",
-      "over": "This grant is already over; nobody loses a chapter."
+      "over": "This grant is already over; nobody loses a chapter.",
+      "foreignGroupUnknown": "The group is not yours and its owner is not known. You cannot grant it again."
     },
     "reach": {
       "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",

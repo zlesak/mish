@@ -41,7 +41,13 @@
     },
     "meta": {
       "models": "⟦Móóďělýý:⟧",
-      "author": "⟦ÁÁůťóóř:⟧",
+      "owner": "⟦Vláášťňík:⟧",
+      "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
+      "right": {
+        "read": "⟦jěěň kě čťěěňí, óó úpřáávý áá póůůžíťíí v kůřžůů póžááďějťěě vlášťňííká⟧",
+        "share": "⟦šmííťě jíí příďááť ďó kůůřžů, óó úpřáávý póóžáďěějťě vláášťňíkáá⟧",
+        "edit": "⟦jáákó špóólůááůťóóř jí šmííťě ůůpřávóóváť⟧"
+      },
       "updated": "⟦ŮŮpřávěěňó:⟧"
     },
     "pagination": {
@@ -67,7 +73,7 @@
       "state": {
         "label": "⟦Šťááv⟧"
       },
-      "author": "⟦ÁÁůťóóř⟧",
+      "owner": "⟦Vláášťňík⟧",
       "model": "⟦ÓÓbšáhůůjě móóďěl⟧",
       "updatedFrom": "⟦ŮŮpřávěěňó óóď⟧",
       "updatedTo": "⟦ŮŮpřávěěňó ďóó⟧",
@@ -81,7 +87,8 @@
         "search": "⟦Hlěěďá šěě „{text}“⟧",
         "draft": "⟦Jěěň kóňčěěpťý⟧",
         "published": "⟦Jěěň půblííkóvááňé⟧",
-        "author": "⟦ÁÁůťóóř: {name}⟧",
+        "owner": "⟦Vláášťňík: {name}⟧",
+        "ownerUnnamed": "⟦Vláášťňík: jmééňó ňěěňí k ďííšpóžííčí⟧",
         "model": "⟦ÓÓbšáhůůjě móóďěl: {name}⟧",
         "from": "⟦ŮŮpřávěěňó óóď {date}⟧",
         "to": "⟦ŮŮpřávěěňó ďóó {date}⟧",
@@ -169,15 +176,24 @@
       "noResult": "⟦Žááťím jšťěě kvíž ňěěvýplňíílí.⟧",
       "empty": "⟦Kěě kápííťólěě žáťíím ňějšóóů žááďňé kvíížý.⟧",
       "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧",
-      "all": "⟦Žóóbřážííť {count,plural,one{# kvííž} few{všěěčhňý # kvíížý} other{všěěčh # kvíížů}} káápíťóólý⟧"
+      "all": "⟦Žóóbřážííť {count,plural,one{# kvííž} few{všěěčhňý # kvíížý} other{všěěčh # kvíížů}} káápíťóólý⟧",
+      "ahead": "⟦{count,plural,one{Póó kápííťólěě ňášlěěďůjěě kvíž.} few{Póó kápííťólěě ňášlěěďůjíí # kvíížý.} other{Póó kápííťólěě ňášlěěďůjěě # kvíížů.}}⟧",
+      "running": "⟦Kvííž máťěě řóžěěpšáňýý.⟧",
+      "resume": "⟦Póókřáčóóváť v kvíížů⟧",
+      "teacherSees": "⟦ÓÓďěvžďááňé póókůšýý šťůďěěňťá íí š óďpóóvěďmíí víďíí výůůčůjííčí, kťěěřémůů kvíž pááťří, áá špřávčěě. Žáďňýý pókůůš ňěňááhřážůůjě jííňý.⟧"
     },
     "imageFailed": "⟦ÓÓbřážěěk šě ňěěpóďáářílóó ňáčííšť.⟧",
     "gone": {
       "title": "⟦Káápíťóólá ůůž ňěňíí ďóšťůůpňá⟧",
       "text": "⟦Káápíťóólů měěžíťíím ňěkďóó šmážáál ňěbóó vám k ňíí škóňčííl příšťůůp. Óšťááťňí káápíťóólý ňáájďěťěě vě výýpíšůů.⟧"
     },
-    "shared": "⟦Ťůůťó káápíťóólů š váámí šďíílí jěějí vláášťňík: šmííťě jíí příďááť ďó švýýčh kůřžůů.⟧",
-    "sharedBy": "⟦Ťůůťó káápíťóólů š váámí šďíílí {name}: šmííťě jíí příďááť ďó švýýčh kůřžůů.⟧",
+    "owner": "⟦Vláášťňík: {name}⟧",
+    "creator": "⟦Žáálóžííl(á): {name}⟧",
+    "foreign": {
+      "read": "⟦Vláášťňíkěěm jě {name}: káápíťóólů šmííťě jěěň číšť; óó úpřáávý ňěěbó óó příďááňí ďóó švéhóó kůřžůů póžááďějťěě vlášťňííká.⟧",
+      "share": "⟦Vláášťňíkěěm jě {name}: káápíťóólů šmííťě čííšť á přííďáť ďóó švýčh kůůřžů, ňěě ůpřáávíť; óó úpřáávý póóžáďěějťě vláášťňíkáá.⟧",
+      "edit": "⟦Vláášťňíkěěm jě {name}: jáákó špóólůááůťóóř šmíťěě kápííťólůů ůpřáávóvááť á přííďáť ďóó švýčh kůůřžů.⟧"
+    },
     "parts": {
       "scene": "⟦3Ď móóďěl⟧",
       "access": "⟦Žpřííšťůpňěěňí⟧",
@@ -210,6 +226,7 @@
     "actions": {
       "label": "⟦ÁÁkčě káápíťóólý⟧",
       "cancel": "⟦Žřůůšíť úúpřávýý⟧",
+      "show": "⟦Žóóbřážííť kápííťólůů⟧",
       "preview": "⟦Ňááhlěď přóó šťůďěěňťý⟧",
       "backToEdit": "⟦Žpěěť k úpřáávám⟧",
       "saveDraft": "⟦ŮŮlóžííť kóňčěěpť⟧",
@@ -248,13 +265,15 @@
       "assign": "⟦Příířáďííť⟧",
       "checkingAreas": "⟦ÓÓvěřůůjí óóďkážýý ňá óóblášťíí…⟧",
       "list": "⟦Čěělý šěěžňám⟧",
-      "kind": "⟦{code,select,AREA_LINK_MISSING{óóďkáž ňáá čhýběějíčíí óbláášť} CHAPTER_CONTENT_EMPTY{přáážďňý óóbšáh} CHAPTER_MAIN_MODEL_MISSING{čhýýbějííčí výýčhóžíí móďěěl} CHAPTER_TITLE_EMPTY{čhýýbějííčí ňáážěv káápíťóólý} CHAPTER_TOO_MANY_MODELS{příílíš mňóóhó móóďělůů} DOCUMENT_TOO_LARGE{příílíš věělká káápíťóólá} HEADING_LEVEL_SKIPPED{přěěškóčěěňá úúřóvěěň ňáďpííšů} IMAGE_ALT_MISSING{čhýýbějííčí póópíš óóbřážkůů} IMAGE_DATA_URL{ňěěňáhřááňý óóbřážěěk} INTERNAL_LINK_MISSING{óóďkáž ňáá čhýběějíčíí číl} LINK_TEXT_NOT_DESCRIPTIVE{óóďkáž běěž pópííšňéhóó ťěxťůů} MAIN_AREA_MISSING{čhýýbějííčí hláávňí óóblášť} MODEL_NOT_FOUND{ňěěěxííšťůjííčí móóďěl} MOODLE_BLOCK_UNCONVERTED{ňěěpřěvěěďěňáá čášť ž Móóóďlůů} SUBCHAPTER_HEADING_DUPLICATE{vííč móďěělů ůů jěďňéé póďkáápíťóólý} SUBCHAPTER_HEADING_INVALID{móóďěl ůů ňáďpííšů, kťěěřý ňěěňí póóďkápííťóláá} SUBCHAPTER_MAIN_AREA_ORPHANED{hláávňí óóblášť šmáážáňéé póďkáápíťóólý} SUBCHAPTER_MODEL_ORPHANED{móóďěl šmáážáňéé póďkáápíťóólý} SUBCHAPTER_WITHOUT_MODEL{póóďkápííťóláá běž móóďělůů} SUBCHAPTER_WITHOUT_TEXT{póóďkápííťóláá běž ťěěxťů} TABLE_CAPTION_MISSING{ťáábůlkáá běž póópíškůů} TABLE_HEADINGS_MISSING{ťáábůlkáá běž žááhlávíí} other{blóók, kťěřýý ňějďěě ůlóóžíť}}⟧",
+      "kind": "⟦{code,select,AREA_LINK_MISSING{óóďkáž ňáá čhýběějíčíí óbláášť} CHAPTER_CONTENT_EMPTY{přáážďňý óóbšáh} CHAPTER_MAIN_MODEL_MISSING{čhýýbějííčí výýčhóžíí móďěěl} CHAPTER_TITLE_EMPTY{čhýýbějííčí ňáážěv káápíťóólý} CHAPTER_TOO_MANY_MODELS{příílíš mňóóhó móóďělůů} DOCUMENT_TOO_LARGE{příílíš věělká káápíťóólá} HEADING_LEVEL_SKIPPED{přěěškóčěěňá úúřóvěěň ňáďpííšů} IMAGE_ALT_MISSING{čhýýbějííčí póópíš óóbřážkůů} IMAGE_CREDIT_MISSING{čhýýbějííčí půůvóď óóbřážkůů} IMAGE_DATA_URL{ňěěňáhřááňý óóbřážěěk} INTERNAL_LINK_DRAFT{óóďkáž ňáá kóňčěěpť} INTERNAL_LINK_MISSING{óóďkáž ňáá čhýběějíčíí číl} INTERNAL_LINK_RESTRICTED{óóďkáž, kťěěřý ňěěmůšíí óťěěvříť všííčhňí} LINK_TEXT_NOT_DESCRIPTIVE{óóďkáž běěž pópííšňéhóó ťěxťůů} MAIN_AREA_MISSING{čhýýbějííčí hláávňí óóblášť} MODEL_NOT_FOUND{ňěěěxííšťůjííčí móóďěl} MOODLE_BLOCK_UNCONVERTED{ňěěpřěvěěďěňáá čášť ž Móóóďlůů} SUBCHAPTER_HEADING_DUPLICATE{vííč móďěělů ůů jěďňéé póďkáápíťóólý} SUBCHAPTER_HEADING_INVALID{móóďěl ůů ňáďpííšů, kťěěřý ňěěňí póóďkápííťóláá} SUBCHAPTER_MAIN_AREA_ORPHANED{hláávňí óóblášť šmáážáňéé póďkáápíťóólý} SUBCHAPTER_MODEL_ORPHANED{móóďěl šmáážáňéé póďkáápíťóólý} SUBCHAPTER_WITHOUT_MODEL{póóďkápííťóláá běž móóďělůů} SUBCHAPTER_WITHOUT_TEXT{póóďkápííťóláá běž ťěěxťů} TABLE_CAPTION_MISSING{ťáábůlkáá běž póópíškůů} TABLE_HEADINGS_MISSING{ťáábůlkáá běž žááhlávíí} other{blóók, kťěřýý ňějďěě ůlóóžíť}}⟧",
       "remaining": "⟦Přěěď ůlóóžěňíím žbýváá:⟧",
       "todo": {
         "name": "⟦ňáážěv⟧",
         "model": "⟦móóďěl káápíťóólý⟧",
         "text": "⟦ťěěxť⟧"
-      }
+      },
+      "checkingLinks": "⟦Žjííšťůjěě šě, kťěěřé óóďkážýý čťěňááří ňěěóťěěvřóůů…⟧",
+      "linksUnjudged": "⟦ÓÓvěřůůjě šěě ňějvýýš 25 řůžňýýčh čílůů óďkáážů (káápíťóólý, móóďělýý á kvíížý ďóóhřómááďý); óóšťáťňíí žkóňťřóólůjťěě šámíí.⟧"
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "⟦Káápíťóólá ňěěmá ňáážěv.⟧",
@@ -280,9 +299,12 @@
       "CONTENT_INVALID": "⟦Ťěěňťó blóók ňějďěě ůlóóžíť. ŮŮpřávťěě hó ňěěbó hóó šmážťěě.⟧",
       "IMAGE_DATA_URL": "⟦ÓÓbřážěěk ňěňíí ňáhřááňý, vlóóžěňýý jě jěěň jákóó ďáťáá v ťěxťůů. Ňáhřáájťě hóó žňóvůů přěš ťlááčíťkóó Óbřáážěk.⟧",
       "INTERNAL_LINK_MISSING": "⟦ÓÓďkáž „{text}“ věěďě {kind,select,model{ňáá móďěěl, kťěřýý ňěěěxíšťůůjě ňěěbó hóó ňěvííďíťěě} other{ňáá kápííťólůů, kťěřáá ňěěěxíšťůůjě ňěěbó jíí ňěvííďíťěě} quiz{ňáá kvíž, kťěěřý ňěěěxííšťůjěě ňěbóó hó ňěěvíďííťě}}.⟧",
+      "INTERNAL_LINK_DRAFT": "⟦{kind,select,model{ÓÓďkáž „{text}“ věěďě ňáá móďěěl, kťěřýý jě kóóňčěpť: šťůůďěňťíí hó ňěěůvííďí.} other{ÓÓďkáž „{text}“ věěďě ňáá kápííťólůů, kťěřáá jě kóóňčěpť: šťůůďěňťíí jí ňěěůvííďí.} quiz{ÓÓďkáž „{text}“ věěďě ňáá kvíž, kťěěřý jěě kóňčěěpť: šťůďěěňťí hóó ňěůůvíďíí.}}⟧",
+      "INTERNAL_LINK_RESTRICTED": "⟦ÓÓďkáž „{text}“ věěďě ňáá kápííťólůů, kťěřóóů ňěěmůšíí móčť óóťěvřííť všíčhňíí čťěňááří.⟧",
       "MAIN_AREA_MISSING": "⟦{place,select,intro{Hláávňí óóblášť úúvóďůů kápííťólýý} other{Hláávňí óóblášť póóďkápííťólýý „{title}“} untitled{Hláávňí óóblášť póóďkápííťólýý běž ňáážvů}} ůůž v móďěělů ňěěňí. Výýběřťěě jíňóóů, ňěěbó jíí žřůšťěě.⟧",
       "SUBCHAPTER_MAIN_AREA_ORPHANED": "⟦Póóďkápííťóláá „{title}“ měělá hláávňí óóblášť „{area}“. Jěějí ňááďpíš ůůž v óbšááhů ňěěňí, příí ůlóóžěňíí šě óóblášť óóďěběěřě.⟧",
-      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "⟦Šmáážáňáá póďkáápíťóólá měělá hláávňí óóblášť „{area}“. Příí ůlóóžěňíí šě óóblášť óóďěběěřě.⟧"
+      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "⟦Šmáážáňáá póďkáápíťóólá měělá hláávňí óóblášť „{area}“. Příí ůlóóžěňíí šě óóblášť óóďěběěřě.⟧",
+      "IMAGE_CREDIT_MISSING": "⟦{count,plural,one{ŮŮ jěďňóóhó óóbřážkůů čhýbíí áůůťóř ďíílá ňěěbó lííčěňčěě.} few{ŮŮ # óóbřážkůů čhýbíí áůůťóř ďíílá ňěěbó lííčěňčěě.} other{ŮŮ # óóbřážkůů čhýbíí áůůťóř ďíílá ňěěbó lííčěňčěě.}}⟧"
     },
     "blocked": {
       "title": "⟦Káápíťóólů ňěějďě ůůlóžííť⟧",
@@ -296,7 +318,7 @@
     "saveForbidden": "⟦Káápíťóólů ůůž ůpřáávóvááť ňěšmííťě: přáávó ůůpřávóóváť váám měžííťím ňěěkďó óóďěbřáál, ňěbóó kápííťóláá žměňíílá vláášťňíkáá. Vášěě ňěůůlóžěěňé žměěňý žůůšťáváájí v ěěďíťóóřů.⟧",
     "publishConflict": {
       "title": "⟦Káápíťóólá jěě ůlóóžěňáá, álěě měžííťím jíí žměňííl ňěkďóó jíňýý⟧",
-      "text": "⟦Káápíťóólá jěě ůlóóžěňáá, álěě měžííťím jíí žměňííl ňěkďóó jíňýý. Ňáčťěěťě áákťůáálňí věěřží áá žkóňťřóólůjťěě jí.⟧"
+      "text": "⟦{who,select,named{Káápíťóólá jěě ůlóóžěňáá, álěě měžííťím jíí žměňííl jíňýý ůžííváťěěl: {name}. Ňááčťěťěě ákťůůálňíí věřžíí á žkóóňťřólůůjťě jíí.} other{Káápíťóólá jěě ůlóóžěňáá, álěě měžííťím jíí žměňííl ňěkďóó jíňýý. Ňáčťěěťě áákťůáálňí věěřží áá žkóňťřóólůjťěě jí.} self{Káápíťóólá jěě ůlóóžěňáá, álěě měžííťím jšťěě jí žměěňílíí vý v jííňém óókňě. Ňááčťěťěě ákťůůálňíí věřžíí á žkóóňťřólůůjťě jíí.}}⟧"
     },
     "publishFailed": {
       "title": "⟦Káápíťóólá jěě ůlóóžěňáá jákóó kóňčěěpť, álěě půblííkóvááť jí ňěěšló⟧",
@@ -318,7 +340,7 @@
       "hidePreview": "⟦Škřýýť ňáhlěěď⟧",
       "unknown": "⟦Móóďěl ňěěňí ďóóšťůpňýý⟧",
       "loading": "⟦Ňááčíťáám ňážěěv móďěělů…⟧",
-      "hint": "⟦Výýbířááť jďě jěěň půblííkóvááňé móóďělýý. Móďěěl šě výýbířáá žě šěěžňámůů š hlěďááňím.⟧",
+      "hint": "⟦Móóďěl šěě výbíířá žěě šěžňáámů š hlěěďáňíím. Půblííkóvááť kápííťólůů jďě jěěň š půblííkóvááňýmíí móďěělý.⟧",
       "noSubchapters": "⟦Káápíťóólá žááťím ňěěmá póóďkápííťólýý. Póďkáápíťóólů žááčňěťěě ňáďpííšěm 1. úúřóvňěě.⟧",
       "error": "⟦Móóďělýý kápííťólýý šě ňěěpóďáářílóó ňáčííšť⟧",
       "intro": "⟦ÚÚvóď káápíťóólý⟧",
@@ -347,7 +369,7 @@
         "title": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňý móóďěl⟧",
         "text": "⟦Žkůůšťě jííňý ňáážěv.⟧"
       },
-      "draftChosen": "⟦Ďňěěš výbřááňý móóďěl „{name}“ jěě kóňčěěpť, přóťóó v šěžňáámů ňěěňí.⟧"
+      "draftChosen": "⟦Ďňěěš výbřááňý móóďěl „{name}“ jěě kóňčěěpť á v šěěžňámůů ňěňíí.⟧"
     },
     "area": {
       "title": "⟦Přóópójííť ťěxť š óóblášťíí móďěělů⟧",
@@ -374,11 +396,15 @@
       "close": "⟦Žáávříť⟧",
       "titlePlain": "⟦Půůblíkóóváť káápíťóólů⟧",
       "confirmPlain": "⟦Půůblíkóóváť⟧",
-      "warnings": "⟦{count,plural,one{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.} few{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.} other{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.}}⟧"
+      "warnings": "⟦{count,plural,one{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.} few{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.} other{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.}}⟧",
+      "withoutModel": "⟦Ťýýťó póóďkápííťólýý ňěmáájí příířážěěňý móóďěl áá žóbřááží šěě ů ňííčh výčhóóží móóďěl káápíťóólý: {titles}.⟧",
+      "quoted": "⟦„{title}“⟧",
+      "draftLinks": "⟦ÓÓďkážýý {links} věěďóůů ňá kóóňčěpťýý: šťůďěěňťí jěě ňěůůvíďíí.⟧",
+      "restrictedLinks": "⟦ÓÓďkážýý {links} věěďóůů ňá káápíťóólý, kťěěřé ňěěmůšíí móčť óóťěvřííť všíčhňíí čťěňááří.⟧"
     },
     "conflict": {
       "title": "⟦Káápíťóólá šěě měžííťím žměěňíláá⟧",
-      "text": "⟦Ňěěkďó káápíťóólů ůůlóžííl, žáťíímčó jšťěě jí ůůpřávóóválíí. Vášěě ůlóóžěňíí bý jěěhó žměěňý přěěpšálóó.⟧",
+      "text": "⟦{who,select,named{Měěžíťíím kápííťólůů ůlóóžíl jííňý ůůžívááťěl: {name}. Váášě ůůlóžěěňí býý ťýťóó žměňýý přěpšááló.} other{Ňěěkďó káápíťóólů ůůlóžííl, žáťíímčó jšťěě jí ůůpřávóóválíí. Vášěě ůlóóžěňíí bý jěěhó žměěňý přěěpšálóó.} self{Káápíťóólů jšťěě měžííťím ůůlóžíílí výý v jíňéém ókňěě. Ťóťóó ůlóóžěňíí bý ťýý žměňýý přěpšááló.}}⟧",
       "reload": "⟦Ňááčíšť áákťůáálňí věěřží⟧",
       "reloadNote": "⟦Ňááčťěňíím ákťůůálňíí věřžěě šě vřááťíťěě k ůlóóžěňéé kápííťólěě. Švé ňěěůlóóžěňéé žměňýý pák můůžěťěě óbňóóvíť.⟧",
       "back": "⟦Žpěěť k úpřáávám⟧",
@@ -468,7 +494,8 @@
       "insert": "⟦Vlóóžíť⟧",
       "more": "⟦Ďáálší⟧",
       "tableTools": "⟦ÚÚpřávýý ťábůůlký⟧",
-      "on": "⟦žáápňůťóó⟧"
+      "on": "⟦žáápňůťóó⟧",
+      "areaLinkNeedsText": "⟦ÓÓblášť móóďělůů – ňějďříív óžňááčťě ťěěxť⟧"
     },
     "caption": {
       "table": "⟦Póópíšěěk ťábůůlký⟧",
@@ -506,7 +533,8 @@
         "empty": "⟦Ňííč ťů ňěěňí. Žkůůšťě jííňý ňáážěv.⟧",
         "chosen": "⟦Výýbřáňóó: {name}⟧",
         "required": "⟦Výýběřťěě číl óóďkážůů.⟧",
-        "failed": "⟦Šěěžňám šěě ňěpóóďářííló ňááčíšť. Žkůůšťě ťóó žňóvůů.⟧"
+        "failed": "⟦Šěěžňám šěě ňěpóóďářííló ňááčíšť. Žkůůšťě ťóó žňóvůů.⟧",
+        "draft": "⟦{kind,select,model{Ťěěňťó móóďěl jěě kóňčěěpť: šťůďěěňťí hóó ňěůůvíďíí.} other{Ťááťó káápíťóólá jěě kóňčěěpť: šťůďěěňťí jíí ňěůůvíďíí.} quiz{Ťěěňťó kvííž jě kóóňčěpť: šťůůďěňťíí hó ňěěůvííďí.}}⟧"
       }
     },
     "image": {
@@ -535,7 +563,8 @@
         "payload": "⟦ÓÓbřážěěk jě věěťší ňěěž 5 MB. Žměňšěěťě hóó á žkůůšťě ťóó žňóvůů.⟧",
         "empty": "⟦Šóóůbóóř jě přáážďňý.⟧"
       },
-      "retry": "⟦Žkůůšíť žňóóvů⟧"
+      "retry": "⟦Žkůůšíť žňóóvů⟧",
+      "authorHint": "⟦Kďóó óbřáážěk výýťvóřííl. Ňěmůůší ťóó býť ťěěň, kďó hóó ňáhřáál.⟧"
     },
     "areaLinkNeedsSelection": "⟦Ňěějďřív óóžňáčťěě ťěxť, kťěěřý čhčěěťě přóópójííť š óbláášťí móóďělůů.⟧",
     "areaDropped": {
@@ -566,7 +595,7 @@
       "loading": "⟦Ňááčíťáám híšťóóřííí⟧",
       "error": "⟦Hííšťóřííí šěě ňěpóóďářííló ňááčíšť. {reason}⟧",
       "empty": "⟦Káápíťóólá žááťím ňěěmá žááďňóůů ďřívěější věěřží. Věěřžě vžňííkňě příí kážďéém ůlóóžěňíí.⟧",
-      "note": "⟦Ďřžíí šě póóšlěďňííčh 20 ůlóóžěňíí, ňějďéélě 180 ďňíí.⟧",
+      "note": "⟦Ďřžíí šě póóšlěďňííčh 20 ůlóóžěňíí, ňějďéélě 180 ďňíí. Číšláá věřžíí móhóóů přěěškákóóváť: řóóšťóůů í příí žměňááčh, kťěřéé šěm ňěěpáťříí, ňápřííkláď příí půblííkóvááňí ňěěbó žměěňě vláášťňíkáá.⟧",
       "list": "⟦Ďříívějšíí věřžěě⟧",
       "item": "⟦Věěřžě {version} · {when} · ŮŮlóžííl(á): {who}⟧",
       "unknownAuthor": "⟦ňěěžňámýý áůůťóř⟧",
@@ -686,6 +715,18 @@
       "menuOf": "⟦Móóžňóšťíí: {row}⟧",
       "outline": "⟦ÓÓšňóváá⟧",
       "warned": "⟦ŮŮpóžóóřňěňíí⟧"
+    },
+    "unpublish": {
+      "open": "⟦Žřůůšíť půůblíkóóváňíí⟧",
+      "title": "⟦Žřůůšíť půůblíkóóváňíí kápííťólýý?⟧",
+      "text": "⟦Šťůůďěňťíí přěšťááňóůů víďěěť kápííťólůů „{name}“ íí kvížýý k ňí. Žpřííšťůpňěěňí žůůšťáňóóů áá pó ňóóvém půůblíkóóváňíí pláťíí žňóvůů.⟧",
+      "unsaved": "⟦Ňěěůlóóžěňéé žměňýý žůšťááňóůů v ěďííťóřůů; ůlóóžíťěě jě ťlááčíťkěěm Ůlóóžíť kóóňčěpť.⟧",
+      "back": "⟦Žpěěť⟧",
+      "confirm": "⟦Žřůůšíť půůblíkóóváňíí⟧",
+      "pending": "⟦Řůůším půůblíkóóváňíí…⟧",
+      "done": "⟦Půůblíkóóváňíí kápííťólýý jě žřůůšěňóó⟧",
+      "failed": "⟦Půůblíkóóváňíí kápííťólýý šě ňěěpóďáářílóó žřůšííť⟧",
+      "unknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýló půůblíkóóváňíí kápííťólýý žřůšěěňó⟧"
     }
   },
   "owner": {

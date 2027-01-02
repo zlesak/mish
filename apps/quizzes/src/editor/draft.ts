@@ -3,19 +3,31 @@
 // quiz are not here: `check.ts` asks `@mish/quiz-core` (validateQuiz, checkQuizForPublish), so the editor holds no
 // copy of them. This file only keeps the data in a shape a form can edit: numbers as the text typed in the field, a
 // matching question as rows of pairs, an ordering question as its items in the author's (correct) order.
-import { maxScore, newQuestion, normalizeQuiz, type QuestionInput, type QuestionType } from '@mish/quiz-core';
+import {
+  maxScore,
+  newQuestion,
+  normalizeQuiz,
+  PASS_PERCENT_DEFAULT,
+  passPercentOf,
+  type QuestionInput,
+  type QuestionType,
+} from '@mish/quiz-core';
 import type { QuestionWithKey, QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 
 /** An option, an ordering item, a matching side or an accepted answer; `id` is the `itemId` (a temporary one when new). */
 export interface DraftItem {
   id: string;
   text: string;
+  /** What the row of the form is known by, where a save has since given the item another id (`rowKey`). */
+  key?: string;
 }
 
 /** One row of a matching question: the left item and the right item that belongs to it (the key, R41). */
 export interface DraftPair {
-  /** Row key; the same as `left.id`. */
+  /** The same as `left.id`. */
   id: string;
+  /** As `DraftItem.key`. */
+  key?: string;
   left: DraftItem;
   right: DraftItem;
 }
@@ -52,6 +64,8 @@ export interface Draft {
   /** As typed; empty = unlimited (R44). */
   maxAttempts: string;
   showCorrectAnswers: boolean;
+  /** Per cent as typed, 1–100. */
+  passPercent: string;
   questions: DraftQuestion[];
 }
 
@@ -107,6 +121,7 @@ export function emptyDraft(): Draft {
     timeLimit: '0',
     maxAttempts: '',
     showCorrectAnswers: false,
+    passPercent: String(PASS_PERCENT_DEFAULT),
     questions: [createQuestion('SINGLE_CHOICE')],
   };
 }
@@ -122,7 +137,7 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
     ...base,
     type: q.type,
     options: q.options.map(fromItem),
-    correct: q.key.correctItemId,
+    correct: q.key.correctItemId || null,
   }),
   MULTIPLE_CHOICE: (q, base) => ({
     ...base,
@@ -134,7 +149,8 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
     ...base,
     type: q.type,
     placeholder: q.placeholder ?? '',
-    answers: q.key.acceptableAnswers.map((text) => ({ id: newId(), text })),
+    // A draft stored without an answer gets a row to type into, as a new question has.
+    answers: q.key.acceptableAnswers.length ? q.key.acceptableAnswers.map((text) => ({ id: newId(), text })) : [item()],
     exactMatch: q.key.exactMatch,
   }),
   MATCHING: (q, base) => {
@@ -186,6 +202,7 @@ export function fromQuiz(quiz: QuizWithAnswers): Draft {
     timeLimit: String(quiz.timeLimit),
     maxAttempts: quiz.maxAttempts == null ? '' : String(quiz.maxAttempts),
     showCorrectAnswers: quiz.showCorrectAnswers,
+    passPercent: String(passPercentOf(quiz.passPercent)),
     questions: quiz.questions.map(fromStored),
   };
 }
@@ -207,6 +224,8 @@ export function toInput(draft: Draft): QuizInput {
     timeLimit: whole(draft.timeLimit),
     maxAttempts: maxAttempts === '' ? null : whole(maxAttempts),
     showCorrectAnswers: draft.showCorrectAnswers,
+    // A copy kept in the browser before the field existed has none.
+    passPercent: whole(draft.passPercent ?? String(PASS_PERCENT_DEFAULT)),
     questions: draft.questions.map(questionInput),
   };
 }
@@ -221,7 +240,8 @@ const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) =
     ...base,
     type: q.type,
     options: q.options.map(wire),
-    key: { type: 'SINGLE_CHOICE', correctItemId: q.correct as string },
+    // None chosen yet is sent empty: a draft may be stored so (QZ-070).
+    key: { type: 'SINGLE_CHOICE', correctItemId: q.correct ?? '' },
   }),
   MULTIPLE_CHOICE: (q, base) => ({
     ...base,
@@ -275,6 +295,9 @@ function canonical(quiz: QuizInput | QuizWithAnswers): string {
 /** Whether two bodies (or stored quizzes) hold the same quiz. */
 export const sameQuiz = (a: QuizInput | QuizWithAnswers, b: QuizInput): boolean => canonical(a) === canonical(b);
 
+/** A row keeps this one for as long as the form lives, so a save never takes the keyboard from its field. */
+export const rowKey = (row: { id: string; key?: string }): string => row.key ?? row.id;
+
 /** The form's data with the ids the server gave to the items of `sent` (QZ-037). */
 export function withStoredIds(draft: Draft, sent: QuizInput, stored: QuizWithAnswers): Draft {
   const ids = new Map<unknown, string>();
@@ -289,7 +312,12 @@ export function withStoredIds(draft: Draft, sent: QuizInput, stored: QuizWithAns
         });
     }
   });
-  return JSON.parse(JSON.stringify(draft), (_, value: unknown) => ids.get(value) ?? value) as Draft;
+  return JSON.parse(JSON.stringify(draft), function (this: { key?: unknown }, name, value: unknown) {
+    const id = ids.get(value);
+    if (id === undefined || id === value) return value;
+    if (name === 'id') this.key ??= value;
+    return id;
+  }) as Draft;
 }
 
 // ---- operations (pure; the form keeps the draft in state) ----

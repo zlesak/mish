@@ -233,6 +233,12 @@ Then('je učitelka na stránce nového kvízu', async ({ page, quizzing }) => {
   quizzing.own = { id: idOf(page), name: quizzing.name, version: 0 };
 });
 
+// QZ-090: a stored draft keeps its author in the editor.
+Then('zůstane v editoru kvízu s uloženým konceptem', async ({ page, quizzing }) => {
+  await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/quizzes/${quizzing.own!.id}/edit$`));
+});
+
 Then('je učitelka na stránce kvízu', async ({ page, quizzing }) => {
   await expect(page).toHaveURL(new RegExp(`/quizzes/${quizzing.own!.id}$`));
 });
@@ -403,10 +409,10 @@ When('klávesnicí odstraní otázku {int}', async ({ page }, n: number) => {
   await page.keyboard.press('Enter');
 });
 
-When('v prvním okně přejmenuje kvíz a uloží koncept', async ({ page, quizzing }) => {
+When('v prvním okně přejmenuje kvíz a uloží koncept', async ({ page }) => {
   await nameField(page).fill(quizName('První okno'));
   await saveDraft(page);
-  await expect(page).toHaveURL(new RegExp(`/quizzes/${quizzing.own!.id}$`));
+  await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
 });
 
 When('ve druhém okně přejmenuje kvíz a uloží koncept', async ({ quizzing }) => {

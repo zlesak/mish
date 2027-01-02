@@ -1,23 +1,17 @@
 import type { Db } from 'mongodb';
+import { PASS_PERCENT_DEFAULT } from '@mish/quiz-core';
 import type { Principal } from '@mish/service-kit';
 import type { StudentAnalyticsSources } from './me-sources';
+import { missedAreas, recommend, type MissedArea } from './recommendations';
 import { STATEMENTS_COLLECTION } from './statements';
 import { percentBand } from './study-impact';
 
-/** AN-031: a quiz is a weak spot when the student's LAST result of it is below this percentage. */
-export const WEAK_BELOW_PERCENT = 60;
 /** AN-033: the average of a quiz is shown only when at least this many students have a result of it. */
 export const COHORT_MIN_STUDENTS = 5;
 /** The contract's bounds (`LearningSummary`): quizzes looked at, weak spots, recommendations, areas per weak spot. */
 export const MAX_QUIZZES = 50;
 export const MAX_WEAK_SPOTS = 20;
-export const MAX_RECOMMENDATIONS = 20;
 export const MAX_AREAS = 10;
-/** Model-area recommendations per weak spot: the chapter is the first advice, areas are a few examples, not a list. */
-const AREA_RECOMMENDATIONS_PER_QUIZ = 2;
-
-/** common.yaml `Id`: a texture question's key token is the stable id of its area (ADR 0009 R88). */
-const AREA_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface LearningArea {
   modelId: string;
@@ -28,6 +22,8 @@ export interface WeakSpot {
   quizId: string;
   quizName: string;
   percentage: number;
+  /** The limit the result was judged by (ASM-075). */
+  passPercent: number;
   chapterId?: string;
   chapterName?: string;
   areas?: LearningArea[];
@@ -39,6 +35,8 @@ export interface QuizAverage {
   quizId: string;
   quizName: string;
   own: number;
+  /** The limit of that result (ASM-075), for the rounding of `own`. */
+  passPercent: number;
   cohort: number | null;
 }
 export interface LearningSummary {
@@ -55,8 +53,8 @@ interface LastResult {
   q: { id: string; o: string; key?: string[] }[] | null;
 }
 
-/** The percentage of a result to two decimals, so the rule (AN-031) and the number shown agree. */
-const percentOf = (score: number): number => Math.round(score * 10_000) / 100;
+/** The percentage of a result, float noise aside unrounded, so the page rounds it once (ASM-045). */
+const percentOf = (score: number): number => Math.round(score * 1e11) / 1e9;
 
 /**
  * The student's own last result of every quiz they finished, newest first (at most MAX_QUIZZES). `k` is the pseudonym the
@@ -121,7 +119,7 @@ async function cohorts(
  * "Moje studium" (AN-6, R76): the caller's own summary. `k` is the caller's pseudonym (from their token, AN-030): the only
  * records read for the student are theirs. Rules, all of them pure choices over what the sources and the statements
  * say, no model (R76):
- *  - AN-031 weak spot = the last result of a quiz is below 60 %, lowest first; a chapter is recommended once, for its
+ *  - AN-031 weak spot = the last result of a quiz did not pass its attempt's limit (ASM-075), lowest first; a chapter is recommended once, for its
  *    weakest quiz, and so is an area of a model (#316);
  *  - AN-032 an area is named, and a "view area Y in model Z" recommendation made, ONLY for a result the caller may see
  *    the correct answers of (the sources decide that with the rule of the result itself, R47); otherwise only the
@@ -141,6 +139,13 @@ export async function myLearningSummary(
   const quizzes = await sources.quizzes(results.map((r) => r._id));
   const existing = results.filter((r) => quizzes.has(r._id));
 
+  // Each result is judged by the limit of its own attempt; one without a stored result as stored without a limit.
+  const verdicts = await sources.passedResults(
+    principal,
+    existing.flatMap((r) => (r.attempt === null ? [] : [{ quizId: r._id, attempt: r.attempt }])),
+  );
+  const passPercent = (r: LastResult) => verdicts.get(r._id)?.passPercent ?? PASS_PERCENT_DEFAULT;
+
   const cohort = await cohorts(
     db,
     existing.map((r) => r._id),
@@ -152,13 +157,14 @@ export async function myLearningSummary(
       quizId: r._id,
       quizName: quizzes.get(r._id)!.name,
       own: percentOf(r.score),
+      passPercent: passPercent(r),
       cohort: c !== undefined && c.n >= COHORT_MIN_STUDENTS ? percentBand(c.mean * 100) : null,
     };
   });
 
   const weak = existing
     .map((r) => ({ r, percentage: percentOf(r.score) }))
-    .filter((w) => w.percentage < WEAK_BELOW_PERCENT)
+    .filter((w) => !(verdicts.get(w.r._id)?.passed ?? w.percentage >= PASS_PERCENT_DEFAULT))
     .sort((a, b) => a.percentage - b.percentage || (a.r._id < b.r._id ? -1 : 1))
     .slice(0, MAX_WEAK_SPOTS);
 
@@ -170,18 +176,11 @@ export async function myLearningSummary(
     weak.flatMap((w) => (w.r.attempt === null ? [] : [{ quizId: w.r._id, attempt: w.r.attempt }])),
   );
 
-  // The areas the student missed on texture questions (by stable id), then named through the model's current areas:
-  // only for revealed results.
-  const missed = new Map<string, { modelId: string; textureId: string; areaId: string }[]>();
+  // The areas the student missed on texture questions, then named through the model's current areas: only for revealed
+  // results.
+  const missed = new Map<string, MissedArea[]>();
   for (const w of weak) {
-    const questions = new Map((revealed.get(w.r._id) ?? []).map((q) => [q.questionId, q] as const));
-    const list: { modelId: string; textureId: string; areaId: string }[] = [];
-    for (const item of w.r.q ?? []) {
-      const q = questions.get(item.id);
-      const areaId = item.key?.[0];
-      if (q === undefined || item.o === 'correct' || areaId === undefined || !AREA_ID.test(areaId)) continue;
-      list.push({ modelId: q.modelId, textureId: q.textureId, areaId });
-    }
+    const list = missedAreas(w.r.q ?? [], revealed.get(w.r._id) ?? []);
     if (list.length > 0) missed.set(w.r._id, list);
   }
   const namesCache = new Map<string, ReadonlyMap<string, string> | null>();
@@ -209,15 +208,6 @@ export async function myLearningSummary(
   };
 
   const weakSpots: WeakSpot[] = [];
-  const recommendations: LearningRecommendation[] = [];
-  // One tip per chapter and per area of a model (#316): `weak` is lowest first, so the first weak quiz that brings a
-  // chapter or an area is its weakest one; that quiz decides the tip's place and is the `quizId` it carries. Later weak
-  // quizzes keep their weak spot (chapter, areas), but do not repeat the tip and so leave the slot to the next one.
-  // An area has no stable id in the summary (`LearningArea`), so it is told apart by model and name, as in `areasOf`.
-  // The per-quiz cap counts after that: a quiz's areas that already have a tip are left out first, then the next
-  // AREA_RECOMMENDATIONS_PER_QUIZ are taken, so a later quiz still gives its own new areas.
-  const tipped = new Set<string>();
-  const tippedAreas = new Set<string>();
   for (const w of weak) {
     const quiz = quizzes.get(w.r._id)!;
     const chapterName = quiz.chapterId === null ? undefined : readable.get(quiz.chapterId);
@@ -226,23 +216,15 @@ export async function myLearningSummary(
       quizId: w.r._id,
       quizName: quiz.name,
       percentage: w.percentage,
+      passPercent: passPercent(w.r),
       ...(quiz.chapterId !== null && chapterName !== undefined ? { chapterId: quiz.chapterId, chapterName } : {}),
       ...(areas.length > 0 ? { areas } : {}),
     });
-    if (quiz.chapterId !== null && chapterName !== undefined && !tipped.has(quiz.chapterId)) {
-      tipped.add(quiz.chapterId);
-      recommendations.push({ kind: 'chapter', quizId: w.r._id, chapterId: quiz.chapterId, chapterName });
-    }
-    const areaId = (a: LearningArea) => `${a.modelId}\u0000${a.areaName}`;
-    for (const area of areas.filter((a) => !tippedAreas.has(areaId(a))).slice(0, AREA_RECOMMENDATIONS_PER_QUIZ)) {
-      tippedAreas.add(areaId(area));
-      recommendations.push({ kind: 'model-area', quizId: w.r._id, area });
-    }
   }
   return {
     chapters: { inProgress: chapters.inProgress, completed: chapters.completed },
     weakSpots,
-    recommendations: recommendations.slice(0, MAX_RECOMMENDATIONS),
+    recommendations: recommend(weakSpots),
     quizAverages,
   };
 }

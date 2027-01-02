@@ -132,7 +132,7 @@
     "title": "Nový kvíz",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Název a nastavení, otázky, Kontrola, uložení konceptu a publikování kvízu.",
+    "summary": "Jak vytvořit kvíz: název a nastavení, otázky, Kontrola, uložení konceptu a publikování kvízu.",
     "status": "ready"
   },
   {
@@ -165,6 +165,14 @@
     "area": "quiz",
     "roles": ["teacher", "admin"],
     "summary": "Dosah kapitoly, problémové oblasti a výběry studentů na modelu, kvalita otázek a vztah studia k výsledku.",
+    "status": "ready"
+  },
+  {
+    "id": "teacher-leaving",
+    "title": "Odchod učitele",
+    "area": "account",
+    "roles": ["teacher", "admin"],
+    "summary": "Co předat, než učitel odejde: kapitoly, kurzy, modely, kvízy a skupiny, co udělá učitel sám a co správce.",
     "status": "ready"
   },
   {

@@ -1,9 +1,10 @@
 import type { ClientSession, MongoClient } from 'mongodb';
 import type { AppError } from '../result/problem';
+import { err, ok, type Result } from '../result/result';
 
 /**
  * Thrown inside `withTransaction` to abort it with an expected refusal: nothing is written and the work is not run
- * again. The caller catches it around the transaction and answers `appError`.
+ * again. `transact` answers its `appError`.
  */
 export class TransactionAbort extends Error {
   constructor(readonly appError: AppError) {
@@ -30,5 +31,21 @@ export async function withTransaction<T>(
     return await session.withTransaction(() => work(session));
   } finally {
     await session.endSession();
+  }
+}
+
+/**
+ * `withTransaction` of work that may refuse: a `TransactionAbort` is answered as its error, what the work returned as the
+ * value. Any other error, a lost connection included, is thrown unchanged.
+ */
+export async function transact<T>(
+  client: MongoClient,
+  work: (session: ClientSession) => Promise<T>,
+): Promise<Result<T, AppError>> {
+  try {
+    return ok(await withTransaction(client, work));
+  } catch (e) {
+    if (e instanceof TransactionAbort) return err(e.appError);
+    throw e;
   }
 }

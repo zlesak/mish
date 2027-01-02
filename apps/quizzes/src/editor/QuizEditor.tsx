@@ -14,12 +14,13 @@ import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
-import { hrefs, JOIN_STATE } from '../routes';
+import { hrefs } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
 import { BlockedNotice } from './BlockedNotice';
 import { blocking, hintsWithAnswer, questionOf, type EditorFinding } from './check';
 import { totalPoints, type Draft } from './draft';
 import { findingText, todoWord } from './findingText';
+import { HandedInNotice } from './HandedInNotice';
 import { ModelDialog } from './ModelDialog';
 import { Outline, type Mark } from './Outline';
 import { QuestionsPanel } from './QuestionsPanel';
@@ -115,7 +116,7 @@ function QuizEditorForm(props: FormProps) {
   const published = quiz?.state === 'published';
   const whoId = useId();
   const checkId = useId();
-  const arriveAt = (useLocation().state as Partial<typeof JOIN_STATE> | null)?.field;
+  const arriveAt = (useLocation().state as { field?: string } | null)?.field;
 
   const form = useQuizDraft({ quiz, restored });
   const { draft, refused } = form;
@@ -127,6 +128,9 @@ function QuizEditorForm(props: FormProps) {
   if (!narrow && outlineOpen) setOutlineOpen(false);
   const data = useQuizCheck(quiz, draft);
   const { check } = data;
+  // The list of areas takes the keyboard only once its model has come; until then it is disabled.
+  const arriveWaits =
+    arriveAt?.endsWith('/key/areaId') && [...data.models.values()].some((m) => m.status === 'loading');
   const save = useQuizSave(props, form, data);
   const { busy, dirty, sending, guard, takesLong, localDraft, requestSave, error: saveError } = save;
   const { blocked, conflict, reload, status } = save.state;
@@ -135,8 +139,17 @@ function QuizEditorForm(props: FormProps) {
   // What the dialog of a conflict is about.
   const publish = conflict?.about === 'publish' ? conflict : undefined;
   const write = conflict?.about === 'write' ? conflict : undefined;
+  const savedByValues = { who: 'other', name: '', ...conflict?.by };
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
-    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole, narrow },
+    {
+      form,
+      save,
+      arriveAt: arriveWaits ? undefined : arriveAt,
+      reloaded: reloaded === true,
+      restored: restored !== undefined,
+      whole,
+      narrow,
+    },
   );
 
   // ---- what the form shows ----
@@ -194,7 +207,8 @@ function QuizEditorForm(props: FormProps) {
     todo: blocked ? undefined : todoWord(t, f),
     id: `${f.blocks}-${f.code}-${f.pointer}-${findings.slice(0, index).filter((o) => o.code === f.code && o.pointer === f.pointer).length}`,
     kind: t('check.kind', { code: f.code }),
-    severity: f.blocks === 'save' || published ? 'error' : 'warning',
+    // Only not filled in yet stands in the line of what is left (CH-059), though it stops publishing only (QZ-070).
+    severity: f.blocks === 'save' || published || (!blocked && todoWord(t, f) !== undefined) ? 'error' : 'warning',
     text: sentence(f),
     link: { label: t('check.goTo'), onPress: () => focus.showFinding(f.pointer) },
   }));
@@ -231,13 +245,15 @@ function QuizEditorForm(props: FormProps) {
   // What the main button asks for: a published quiz is only saved.
   const mainIntent = published ? 'save' : 'publish';
   const cancel = () => guard.go(quiz?.id ? hrefs.detail(basePath, quiz.id) : hrefs.list(basePath));
+  // After a save that left the editor open, "Zrušit" would sound like taking it back.
+  const cancelLabel = props.stayed && !dirty ? t('bar.show') : t('bar.cancel');
   const cancelAction = {
     id: 'cancel',
-    label: t('bar.cancel'),
+    label: cancelLabel,
     onAction: cancel,
     control: (
       <Button variant="quiet" onPress={cancel}>
-        {t('bar.cancel')}
+        {cancelLabel}
       </Button>
     ),
   };
@@ -245,6 +261,7 @@ function QuizEditorForm(props: FormProps) {
   return (
     <Page title={title}>
       <div className={styles.editor} ref={rootRef}>
+        {quiz?.id ? <HandedInNotice quizId={quiz.id} /> : null}
         {/* One notice about where the form's content comes from, the newest event's: a failed read of the current
             version, the restored local draft, or the loaded current version. */}
         {reloadFailed ? (
@@ -384,6 +401,7 @@ function QuizEditorForm(props: FormProps) {
                     form.changeBasics({ chapterId: chapter?.id ?? null });
                   }}
                   chaptersFailed={data.chaptersFailed}
+                  stored={quiz?.id ? { passPercent: form.initial.passPercent } : undefined}
                 />
               </div>
             ) : (
@@ -549,10 +567,10 @@ function QuizEditorForm(props: FormProps) {
         )}
       >
         {publish ? (
-          <p>{publish.unknown ? t('publishUnknown.text') : t('publishConflict.text')}</p>
+          <p>{publish.unknown ? t('publishUnknown.text') : t('publishConflict.text', savedByValues)}</p>
         ) : (
           <>
-            <p>{write?.moved ? t('conflict.movedText') : t('conflict.text')}</p>
+            <p>{write?.moved ? t('conflict.movedText') : t('conflict.text', savedByValues)}</p>
             {write?.kept || dirty ? <p>{write?.kept ? t('conflict.reloadNote') : t('conflict.lostNote')}</p> : null}
           </>
         )}

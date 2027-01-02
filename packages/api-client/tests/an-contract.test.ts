@@ -64,7 +64,11 @@ describe('R74/R76 the student about herself (AN-6, AN-8)', () => {
 
   it('own data shows categories, retention, the objection and the switches; the objection is a single boolean', () => {
     expectTypeOf<LearningData>().toHaveProperty('categories');
-    expectTypeOf<LearningData['collection']>().toEqualTypeOf<{ collect: boolean; client: boolean }>();
+    expectTypeOf<LearningData['collection']>().toEqualTypeOf<{
+      collect: boolean;
+      client: boolean;
+      readingTime: boolean;
+    }>();
     expect(Object.keys(UpdateMyLearningPreferencesBody.shape)).toEqual(['objection']);
   });
 });

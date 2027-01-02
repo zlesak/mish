@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -10,6 +21,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
+import { OriginLine } from '@mish/remote-kit/origin-line';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -38,6 +50,13 @@ import slot from '../SceneSlot.module.css';
 
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
 const QuizSection = lazyRetry(() => import('./QuizSection'));
+// The line that says quizzes follow comes in the same chunk and says nothing when it does not: the section does.
+const QuizAhead = lazy(() =>
+  import('./QuizSection').then(
+    (m) => ({ default: m.QuizAhead }),
+    () => ({ default: () => null }),
+  ),
+);
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
 const ReachPanel = lazyRetry(() => import('./ReachPanel')); // AN-5, same audience
@@ -310,6 +329,8 @@ function Resume({
     if (decided) onDecided(chapter.id);
   }, [decided, onDecided, chapter.id]);
   const anchored = params.has(SUBCHAPTER_PARAM);
+  // #1058: as the visit arrived, before the resume below or the search itself write a subchapter into the address.
+  const [arrivedWithoutPlace] = useState(() => !anchored && !hash);
   // #825: an address may name a section and no subchapter: the one that has it is opened.
   const named = anchored ? null : stepWithSection(steps, hash);
   // Not refetched here: the Loader's observer asks when the visit starts (a cached answer is stale, so it refetches).
@@ -352,7 +373,35 @@ function Resume({
         />
       </Page>
     );
-  return <Reading {...props} />;
+  return <Reading {...props} searchFromAddress={arrivedWithoutPlace} />;
+}
+
+/**
+ * Whose the chapter is, for teachers and admins (#1003); a teacher of another's chapter is also told what she may do
+ * with it (CH-071).
+ */
+function Whose({ chapter, viewer }: { chapter: Chapter; viewer: ReturnType<typeof useViewer> }) {
+  const { t } = useTranslation('chapters');
+  if (!viewer.isTeacher && !viewer.isAdmin) return null;
+  const name =
+    chapter.ownerName === undefined
+      ? null
+      : (chapter.ownerName ?? (chapter.ownerId ? t('list.meta.unknownOwner') : null));
+  if (!name) return null;
+  const foreign = !viewer.isAdmin && chapter.myRight !== 'owner' && chapter.myRight !== undefined;
+  const creator = chapter.creatorId === chapter.ownerId ? null : chapter.creatorName;
+  return (
+    <p className={styles.description}>
+      {!foreign
+        ? t('reader.owner', { name })
+        : chapter.myRight === 'edit'
+          ? t('reader.foreign.edit', { name })
+          : chapter.myRight === 'share'
+            ? t('reader.foreign.share', { name })
+            : t('reader.foreign.read', { name })}
+      {creator ? ` · ${t('reader.creator', { name: creator })}` : null}
+    </p>
+  );
 }
 
 function Reading({
@@ -362,7 +411,8 @@ function Reading({
   chapter,
   onChanged,
   onGone,
-}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void }) {
+  searchFromAddress,
+}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void; searchFromAddress: boolean }) {
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
@@ -372,9 +422,11 @@ function Reading({
   // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
   const steps = useSteps(chapter);
-  // #847: a link in the text may name a section of another subchapter and no `?subchapter=`.
-  const named = params.has(SUBCHAPTER_PARAM) ? null : stepWithSection(steps, hash);
-  const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM) ?? named);
+  // #847, CH-068: a link in the text may name a section of another subchapter, with no `?subchapter=` or, as a bare
+  // `#content-…` does, beside the one of the subchapter on screen. The section decides.
+  const named = stepWithSection(steps, hash);
+  const elsewhere = named !== params.get(SUBCHAPTER_PARAM) ? named : null;
+  const current = stepIndexOf(steps, named ?? params.get(SUBCHAPTER_PARAM));
   const step = steps[current]!;
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
@@ -386,8 +438,8 @@ function Reading({
   const openInternalLink = useCallback((href: string) => void navigate(href), [navigate]);
   // Written into the address, which the next fragment link (the skip link) keeps.
   useEffect(() => {
-    if (named) void navigate({ search: `?${withStep(params, named)}`, hash }, { replace: true });
-  }, [named, params, hash, navigate]);
+    if (elsewhere) void navigate({ search: `?${withStep(params, elsewhere)}`, hash }, { replace: true });
+  }, [elsewhere, params, hash, navigate]);
   /**
    * Shows step `index`: the subchapter goes into the URL (`?subchapter=`, reload keeps it). With a `target` (the
    * step's heading, `stepTarget`) the URL also names the element to move to, and the shell's focus after navigation
@@ -426,6 +478,7 @@ function Reading({
   const modelHeadingRef = useRef<HTMLHeadingElement>(null);
   const modelRetryFocus = useRetryFocus(models.data !== undefined, models.isError && !models.data, modelHeadingRef);
   const modelName = models.data?.find((m) => m.id === step.modelId)?.name ?? undefined;
+  const shownOrigin = models.data?.find((m) => m.id === step.modelId)?.origin;
   // Areas of the model on screen, reported by the viewer's chunk (it parses the models' area CSV).
   const [shown, setShown] = useState<{ modelId: string; areas: readonly ViewerArea[] }>(NO_AREAS);
   const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
@@ -528,6 +581,7 @@ function Reading({
         {heading}
         {actions}
       </div>
+      <Whose chapter={chapter} viewer={viewer} />
       {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
       {viewer.canManage(chapter) && chapter.id && chapter.state === 'published' ? (
         <NoReaderNote chapterId={chapter.id} />
@@ -538,15 +592,25 @@ function Reading({
         current={current}
         goTo={goTo}
         reveal={reveal}
+        searchFromAddress={searchFromAddress}
         areas={areas}
         articleRef={articleRef}
         inline={inline}
+        after={
+          chapter.id && chapter.state === 'published' && current === steps.length - 1 ? (
+            <Suspense>
+              <QuizAhead chapterId={chapter.id} />
+            </Suspense>
+          ) : null
+        }
         progress={reading}
         stepHref={(index) =>
           `${hrefs.detail(basePath, chapter.id ?? '', steps[index]!.id)}#${stepTarget(steps[index]!)}`
         }
         content={{ onNavigate: openInternalLink, areaColor, onAreaSelect, areaSelected: marks.selected }}
       />
+      {/* MOD-052: the origin of the shown model, quietly under the text. */}
+      <OriginLine subject={modelName} origin={shownOrigin} />
     </>
   );
 
@@ -585,21 +649,12 @@ function Reading({
                   <ReachPanel chapterId={chapter.id} />
                 </LazySection>
               </>
-            ) : chapter.myRight === 'share' || chapter.myRight === 'edit' ? (
-              // ADR 0010 R103: a `share` collaborator sees only that the chapter is shared with her, never the list
-              // (T-B9-12); a co-author (`edit`) sees the list read-only (O6), but no access or reach (O2, O4).
-              <>
-                <p className={styles.back}>
-                  {chapter.creatorName && chapter.creatorId === chapter.ownerId
-                    ? t('reader.sharedBy', { name: chapter.creatorName })
-                    : t('reader.shared')}
-                </p>
-                {chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
-                  <LazySection name={t('reader.parts.collaborators')}>
-                    <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
-                  </LazySection>
-                ) : null}
-              </>
+            ) : chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
+              // ADR 0010 R103: a `share` collaborator never sees the list (T-B9-12); a co-author (`edit`) sees it
+              // read-only (O6), but no access or reach (O2, O4).
+              <LazySection name={t('reader.parts.collaborators')}>
+                <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
+              </LazySection>
             ) : null}
             <p className={styles.back}>
               <Link to={hrefs.list(basePath)}>{t('reader.backToList')}</Link>

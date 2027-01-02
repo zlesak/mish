@@ -8,7 +8,7 @@ import type { TourProps, TourStep } from '@mish/ui/tour';
 import { KEEP_FOCUS } from '../layout/navigationFocus';
 import { composeTour } from './definitions';
 import { loadTour, stopTour, tourRunning, type TourModule } from './state';
-import { stepTexts } from './texts';
+import { isTouchOnly, stepTexts } from './texts';
 
 /**
  * The tour's texts, asked for by TourGate beside this file (#818): rejects when they are not here, after one more try
@@ -101,7 +101,7 @@ export function TourHost() {
 
   if (!running || !user || !module) return null;
   const tour = composeTour(user.roles);
-  const texts = stepTexts(t);
+  const texts = stepTexts(t, isTouchOnly());
   const steps: TourStep[] = tour.steps.map((step) => ({
     id: step.id,
     ...texts[step.id],

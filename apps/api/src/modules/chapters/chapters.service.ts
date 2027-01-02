@@ -1,10 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BSON, ObjectId, type ClientSession, type Collection, type Db, type MongoClient } from 'mongodb';
-import { areaExists, checkChapter, normalizeSearchText, type ChapterContent } from '@mish/content';
+import { ObjectId, type ClientSession, type Collection, type Db, type MongoClient } from 'mongodb';
+import { areaExists, normalizeSearchText, type ChapterContent } from '@mish/content';
 import {
   decide,
   DomainEventPublisher,
-  type EventInput,
   err,
   KIT_AUDIT,
   KIT_MATRIX,
@@ -15,25 +14,15 @@ import {
   type PermissionMatrix,
   type Principal,
   type Result,
-  noteIdempotentWrite,
   TransactionAbort,
-  withTransaction,
+  versionProblem,
 } from '@mish/service-kit';
-import type { EventData, EventType } from '../../shared/events';
-import { chapterFacts, grantActive, type AccessCheck, type ChapterAccessFields } from './access';
+import { chapterFacts, type AccessCheck } from './access';
 import {
   CHAPTERS_COLLECTION,
-  GROUP_GUARD_TTL_MS,
-  GROUP_GUARDS_COLLECTION,
-  type GroupGuardDocument,
-  OTHER_WRITE_BSON_BUDGET,
-  MAX_ACCESS_GRANTS,
   MAX_COLLABORATORS,
   toView,
-  type AccessGrantDocument,
-  type AccessGrantView,
   type PublishAccess,
-  type ChapterCollaborator,
   type ChapterDocument,
   type ChapterInput,
   type CollaboratorRight,
@@ -44,20 +33,17 @@ import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
 import { GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
-import { parseGrantInput, parseInterval, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
+import type { AccessGrantInput } from '../../shared/grant-input';
 import { deleteReadingOfChapter } from './reading/reading';
-import { forgetGroupInCourses, reconcileChapter } from './course-grants';
+import { reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
-import {
-  findingErrors,
-  loadAreas,
-  prepareChapter,
-  shownModels,
-  toContentFindings,
-  type PreparedChapter,
-} from './validate';
+import { loadAreas, prepareChapter, type PreparedChapter } from './validate';
 import { blockIdsInHistory, deleteVersionsOfChapter, findVersion } from './versions/versions';
-import { ChapterStore, isTooLarge, type WriteCheck } from './chapter-store';
+import { ChapterStore, type WriteCheck } from './chapter-store';
+import { ChapterAccessGrants } from './chapter-access-grants';
+import { ChapterCollaborators } from './chapter-collaborators';
+import { ChapterPublishing } from './chapter-publishing';
+import { audited, changeData, emit, EVENT_VERSION, modelsData, requirePublished, updatedData } from './chapter-writes';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
 export interface ImportWorker {
@@ -66,40 +52,6 @@ export interface ImportWorker {
   fence(session: ClientSession): Promise<void>;
   /** The import's operation succeeds in the transaction that writes the chapter (#566). */
   succeed(session: ClientSession): Promise<void>;
-}
-
-/**
- * The write of a collaborator change after its read (ADR 0010, CRS-037): the new list, then the chapter's inherited
- * grants recomputed for its owner and collaborators (`reconcileChapter` writes `courseSync`, so a concurrent course
- * event or owner change conflicts with this transaction, T-B9-11). Exported for the deterministic race tests, which
- * interleave exactly these steps. Null when the chapter is gone.
- */
-export async function writeCollaborators(
-  db: Db,
-  id: string,
-  list: ChapterCollaborator[],
-  session: ClientSession,
-): Promise<ChapterDocument | null> {
-  const written = await db
-    .collection<ChapterDocument>(CHAPTERS_COLLECTION)
-    .findOneAndUpdate({ _id: id }, { $set: { collaborators: list } }, { session, returnDocument: 'after' });
-  if (written !== null) await reconcileChapter(db, written, session);
-  return written;
-}
-
-const EVENT_VERSION = 1;
-
-/** A collaborator as the owner and the admin see them (CRS-034): `sub`, name, login and right, nothing else (S7). */
-export interface ChapterCollaboratorView {
-  readonly userId: string;
-  readonly name: string | null;
-  readonly login: string | null;
-  readonly right: CollaboratorRight;
-}
-
-export interface ChapterPublication {
-  readonly chapter: ChapterView;
-  readonly warnings: ReturnType<typeof toContentFindings>;
 }
 
 /**
@@ -142,10 +94,6 @@ export class ChaptersService {
   /** The outbox of the pool `store(worker)` writes to. */
   private publisher(worker?: ImportWorker): DomainEventPublisher {
     return worker ? new DomainEventPublisher(worker.db) : this.events;
-  }
-
-  get guards(): Collection<GroupGuardDocument> {
-    return this.mongo.db().collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION);
   }
 
   get(id: string): Promise<ChapterDocument | null> {
@@ -210,11 +158,11 @@ export class ChaptersService {
       // FILE-027: the images this chapter uses, in the same transaction.
       const unlinked = await this.images.link(store.db, session, id, images.value.imageIds);
       if (unlinked !== null) throw new TransactionAbort(unlinked);
-      await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
-      await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
+      await emit(events, session, 'ChapterCreated', doc, changeData(doc));
+      await emit(events, session, 'ChapterModelsChanged', doc, modelsData(doc));
     });
     if (!inserted.ok) return inserted;
-    this.audited('create', doc);
+    audited(this.audit, 'create', doc);
     return inserted;
   }
 
@@ -247,7 +195,7 @@ export class ChaptersService {
     // AUD-001 with the action that allowed the save (a co-author's chapter.edit-collaborator, R106); `savedBy` on the
     // chapter and in its history names who saved (CH-048).
     const by = decide(this.matrix, this.actionsOf(operationId), principal, this.factsOf(result.value, principal));
-    this.audited(action, result.value, undefined, by.ok ? by.value.matched : undefined);
+    audited(this.audit, action, result.value, undefined, by.ok ? by.value.matched : undefined);
     return ok(toView(result.value));
   }
 
@@ -291,7 +239,7 @@ export class ChaptersService {
     const refused = target.check(current);
     if (refused !== null) return err(refused);
     if (current.version !== target.version) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const result = await this.save(
       current,
@@ -302,7 +250,7 @@ export class ChaptersService {
       { worker: target.worker, check: target.check },
     );
     // AUD-001 like updateChapter; a job has no request context, so the user is named.
-    if (result.ok) this.audited('update', result.value, target.actorId);
+    if (result.ok) audited(this.audit, 'update', result.value, target.actorId);
     return result;
   }
 
@@ -337,7 +285,7 @@ export class ChaptersService {
       async (session, before) => {
         // Decided on the state read in the transaction: a chapter published meanwhile is checked too.
         if (before.state === 'published') {
-          const published = await this.requirePublished(prepared.value.modelIds);
+          const published = await requirePublished(this.models, prepared.value.modelIds);
           if (!published.ok) throw new TransactionAbort(published.error);
         }
         const after = await store.set(session, before, {
@@ -348,9 +296,9 @@ export class ChaptersService {
         await storeChapterIssues(store.db, this.models, session, after); // CH-039 (PV-8)
         const unlinked = await this.images.link(store.db, session, after._id, images.value.imageIds);
         if (unlinked !== null) throw new TransactionAbort(unlinked);
-        await this.emit(session, 'ChapterUpdated', after, updatedData(after), events);
+        await emit(events, session, 'ChapterUpdated', after, updatedData(after));
         if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
-          await this.emit(session, 'ChapterModelsChanged', after, modelsData(after), events);
+          await emit(events, session, 'ChapterModelsChanged', after, modelsData(after));
         }
         return after;
       },
@@ -375,7 +323,7 @@ export class ChaptersService {
     // DEVCR NIT-1: description, models and grants below come from `current` (read before the transaction); a restore over
     // any other version is refused here already, so they are never older than the version the transaction checks.
     if (current.version !== expected) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const old = await findVersion(this.mongo.db(), current._id, versionNumber);
     if (old === null) return err({ code: 'NOT_FOUND' });
@@ -409,187 +357,18 @@ export class ChaptersService {
     );
   }
 
-  /**
-   * publishChapter (#47): content check (errors → CONTENT_INVALID, warnings returned for the dialog), every model of the
-   * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published. Publishing alone adds no grant
-   * (CRS-013; no `access`, or `existing`); "all signed-in" only when `access` says `all-authenticated`. An already
-   * published chapter stays as it is.
-   *
-   * #248, CRS-023: with `access.audience = 'selected'` the chosen groups and students get their grants instead, in the
-   * same conditional update that publishes (one document write: there is no moment where the chapter is published
-   * with the automatic grant or without the chosen ones). Groups are checked as in createGrant (CRS-019) and their
-   * guard documents are written in this transaction (CRS-020); a direct "all signed-in" grant already on the chapter
-   * refuses the choice (409 ACCESS_ALL_EXISTS: nothing is deleted silently).
-   */
-  async publish(
-    current: ChapterDocument,
-    version: number,
-    principal: Principal,
-    access?: PublishAccess,
-  ): Promise<Result<ChapterPublication, AppError>> {
-    // The checks below run on `current` (the loader's read); the transaction publishes only that same version, so a
-    // chapter changed in between (even to the version the client sends) is never published unchecked (DEVCR-M2-5
-    // MINOR-1).
-    if (current.version !== version) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-    }
-    const { areas, missing } = await loadAreas(this.models, current.modelIds);
-    const findings = checkChapter(current.content, {
-      title: current.name,
-      areas,
-      ...shownModels(current),
-    });
-    const errors = findings.filter((f) => f.severity === 'error');
-    if (errors.length > 0)
-      return err({ code: 'CONTENT_INVALID', errors: findingErrors(current.content, errors, current.mainAreas) });
-    const published = await this.requirePublished(current.modelIds, missing);
-    if (!published.ok) return published;
-    const warnings = toContentFindings(findings.filter((f) => f.severity === 'warning'));
-    let chosen: AccessGrantDocument[] | null = null;
-    const selected = access?.audience === 'selected';
-    // CRS-023 (DEVCR MAJOR-1): a choice of readers for an already published chapter is refused, never ignored (its
-    // readers change in the access panel). The loaded state is the one written: the write is conditional on this
-    // version and every state change raises it.
-    if (selected && current.state === 'published') return err(refusedChoice(current));
-    if (access?.audience === 'selected') {
-      const prepared = await this.chosenGrants(access, principal);
-      if (!prepared.ok) return prepared;
-      chosen = prepared.value;
-    }
-
-    let changed = false;
-    let added: readonly AccessGrantDocument[] = [];
-    const store = this.store();
-    const result = await store.write(current._id, version, async (session, before) => {
-      if (before.state === 'published') return before;
-      changed = true;
-      const hasAll = before.accessGrants.some(
-        (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated',
-      );
-      // Who is not named gets nothing: without a choice the chapter keeps the access it has (CRS-013).
-      let grants: AccessGrantDocument[] = [];
-      if (access?.audience === 'all-authenticated') {
-        // One that does not apply now (over, or not yet) does not open the chapter: "all" is added beside it.
-        const now = new Date();
-        const open = before.accessGrants.some(
-          (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated' && grantActive(g, now),
-        );
-        grants = open ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
-      } else if (chosen !== null) {
-        if (hasAll) throw new TransactionAbort({ code: 'ACCESS_ALL_EXISTS' });
-        await this.guardGroups(session, chosen, access);
-        // CRS-042: a chosen reader who already has this very grant keeps it.
-        grants = chosen.filter((grant) => !directGrant(before, grant));
-        added = grants;
-      }
-      if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new TransactionAbort(grantLimit());
-      const after = await store.set(session, before, { state: 'published' }, grants);
-      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
-      await this.emit(session, 'ChapterPublished', after, {
-        chapterId: after._id,
-        name: after.name,
-        version: after.version,
-      });
-      await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
-      return after;
-    });
-    if (!result.ok) return result;
-    if (changed) {
-      this.audited('publish', result.value);
-      for (const grant of added)
-        this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
-    }
-    return ok({ chapter: toView(result.value), warnings });
+  /** publishChapter, see `ChapterPublishing.publish`. */
+  publish(current: ChapterDocument, version: number, principal: Principal, access?: PublishAccess) {
+    return this.publishing().publish(current, version, principal, access);
   }
 
-  /**
-   * CRS-023: the grants of a `selected` choice, validated before the transaction as createGrant validates one grant:
-   * a group the caller may grant (own; an admin: any, CRS-019) else GROUP_NOT_FOUND at its pointer, to after from.
-   * A target named twice is granted once.
-   */
-  private async chosenGrants(
-    access: Extract<PublishAccess, { audience: 'selected' }>,
-    principal: Principal,
-  ): Promise<Result<AccessGrantDocument[], AppError>> {
-    const errors: { pointer: string; code: string }[] = [];
-    const { validFrom, validTo, reversed } = parseInterval(access);
-    const seen = new Set<string>();
-    const grants: AccessGrantDocument[] = [];
-    for (const [index, target] of access.targets.entries()) {
-      const key = target.type === 'user' ? `user:${target.userId}` : `group:${target.groupId}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      let resolved: AccessGrantDocument['target'];
-      if (target.type === 'group') {
-        const group = await this.groups.grantableGroup(principal, target.groupId);
-        if (group === null) {
-          errors.push({ pointer: `/access/targets/${index}/groupId`, code: 'GROUP_NOT_FOUND' });
-          continue;
-        }
-        resolved = { type: 'group', groupId: group.id };
-      } else resolved = { type: 'user', userId: target.userId };
-      grants.push({
-        id: new ObjectId().toHexString(),
-        target: resolved,
-        validFrom,
-        validTo,
-        origin: { type: 'direct' },
-        creatorId: principal.sub,
-        created: new Date(),
-      });
-    }
-    if (reversed) {
-      errors.push({ pointer: '/access/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
-    }
-    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
-    return ok(grants);
+  /** unpublishChapter: published → draft. */
+  unpublish(current: ChapterDocument, version: number) {
+    return this.publishing().unpublish(current, version);
   }
 
-  /**
-   * CRS-020 for publishing (#248): the guard document of every chosen group is written in the publishing transaction,
-   * as createGrant does; a group deleted meanwhile (its tombstone) refuses the whole publication.
-   */
-  private async guardGroups(
-    session: ClientSession,
-    grants: readonly AccessGrantDocument[],
-    access: PublishAccess | undefined,
-  ): Promise<void> {
-    const targets = access?.audience === 'selected' ? access.targets : [];
-    for (const grant of grants) {
-      const groupId = grant.target.groupId;
-      if (grant.target.type !== 'group' || groupId === undefined) continue;
-      const guard = await this.guards.findOneAndUpdate(
-        { _id: groupId },
-        { $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) }, $setOnInsert: { deletedAtVersion: null } },
-        { upsert: true, returnDocument: 'after', session },
-      );
-      if (guard !== null && guard.deletedAtVersion !== null) {
-        const index = targets.findIndex((t) => t.type === 'group' && t.groupId === groupId);
-        throw new TransactionAbort({
-          code: 'VALIDATION_FAILED',
-          errors: [{ pointer: `/access/targets/${index}/groupId`, code: 'GROUP_NOT_FOUND' }],
-        });
-      }
-    }
-  }
-
-  /** unpublishChapter: published → draft; grants stay (they apply again after publishing). */
-  async unpublish(current: ChapterDocument, version: number): Promise<Result<ChapterView, AppError>> {
-    // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
-    const store = this.store();
-    if (current.version !== version) return err(await store.conflictOrMissing(current._id));
-    let changed = false;
-    const result = await store.write(current._id, version, async (session, before) => {
-      if (before.state === 'draft') return before;
-      changed = true;
-      const after = await store.set(session, before, { state: 'draft' });
-      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
-      await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
-      return after;
-    });
-    if (!result.ok) return result;
-    if (changed) this.audited('unpublish', result.value);
-    return ok(toView(result.value));
+  private publishing(): ChapterPublishing {
+    return new ChapterPublishing(this.store(), this.events, this.audit, this.models, this.groups);
   }
 
   /**
@@ -615,7 +394,7 @@ export class ChaptersService {
       });
     });
     if (!deleted.ok) return deleted;
-    this.audited('delete', deleted.value);
+    audited(this.audit, 'delete', deleted.value);
     return ok(undefined);
   }
 
@@ -638,7 +417,7 @@ export class ChaptersService {
       kept = null;
       // The previous owner the request was decided for; at the version the client saw it cannot be anyone else.
       if (keep && before.ownerId !== previous) {
-        throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+        throw new TransactionAbort(versionProblem(before));
       }
       const was = before.collaborators ?? [];
       let list = was.filter((c) => c.userId !== body.ownerId);
@@ -658,18 +437,21 @@ export class ChaptersService {
         }
       }
       const changed = list.length !== was.length || kept !== null;
-      const after = await store.set(session, before, {
-        ownerId: body.ownerId,
-        ...(changed ? { collaborators: list } : {}),
-      });
+      const after = await store.set(
+        session,
+        before,
+        { ownerId: body.ownerId, ...(changed ? { collaborators: list } : {}) },
+        [],
+        true,
+      );
       // CRS-029, S1: the inherited grants from courses follow the new owner and collaborators (CRS-035), in this
       // transaction.
       await reconcileChapter(this.mongo.db(), after, session);
-      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
+      await emit(this.events, session, 'ChapterUpdated', after, updatedData(after));
       return after;
     });
     if (!result.ok) return result;
-    this.audited('owner-changed', result.value);
+    audited(this.audit, 'owner-changed', result.value);
     const done = kept as { from: CollaboratorRight | null; to: CollaboratorRight } | null;
     if (done !== null && previous !== null) {
       this.audit.record({
@@ -682,377 +464,58 @@ export class ChaptersService {
     return ok(toView(result.value));
   }
 
-  // -------------------------------------------------------------------------------------------------- collaborators
+  // ----------------------------------------------------------------------------- collaborators (ChapterCollaborators)
 
-  /**
-   * listChapterCollaborators (CRS-034, ADR 0010 R103): name and login from the known users (null when unknown or
-   * erased), sorted by name (unknown last), then by id.
-   */
-  async listCollaborators(doc: Pick<ChapterDocument, 'collaborators'>): Promise<ChapterCollaboratorView[]> {
-    const list = doc.collaborators ?? [];
-    const profiles = list.length === 0 ? new Map() : await this.owners.profiles(list.map((c) => c.userId));
-    const views = list.map((c): ChapterCollaboratorView => {
-      const p = profiles.get(c.userId);
-      return { userId: c.userId, name: p?.name ?? null, login: p?.login ?? null, right: c.right };
-    });
-    return views.sort(
-      (a, b) =>
-        (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) ||
-        (a.name ?? '').localeCompare(b.name ?? '', 'cs') ||
-        a.userId.localeCompare(b.userId),
-    );
+  collaboratorImpact(doc: ChapterDocument, userId: string) {
+    return this.collaborators().impact(doc, userId);
   }
 
-  /**
-   * putChapterCollaborator (CRS-034, CRS-037, AUD-012): gives `userId` the right `right`. The user must be a known
-   * teacher (COLLABORATOR_NOT_TEACHER), not the owner (COLLABORATOR_IS_OWNER, decided on the chapter as the transaction
-   * reads it), at most MAX_COLLABORATORS (COLLABORATOR_LIMIT_REACHED). Idempotent: the same right again writes nothing.
-   * The chapter's `version` does not change (collaborators are not content, no event); the inherited grants from
-   * courses are recomputed in the same transaction (CRS-035), so a share reaches at once.
-   */
-  async putCollaborator(
-    current: ChapterDocument,
-    userId: string,
-    right: CollaboratorRight,
-    check: AccessCheck,
-  ): Promise<Result<ChapterAccessFields, AppError>> {
-    if (!(await this.owners.isTeacher(userId))) return err(collaboratorRefused('COLLABORATOR_NOT_TEACHER'));
-    return this.changeCollaborators(current, userId, check, (before) => {
-      if (before.ownerId === userId) throw new TransactionAbort(collaboratorRefused('COLLABORATOR_IS_OWNER'));
-      const list = before.collaborators ?? [];
-      const held = list.find((c) => c.userId === userId);
-      if (held?.right === right) return null;
-      if (held === undefined && list.length >= MAX_COLLABORATORS) {
-        throw new TransactionAbort(
-          collaboratorRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }),
-        );
-      }
-      return held === undefined
-        ? [...list, { userId, right }]
-        : list.map((c) => (c.userId === userId ? { userId, right } : c));
-    });
+  listCollaborators(doc: Pick<ChapterDocument, 'collaborators'>) {
+    return this.collaborators().list(doc);
   }
 
-  /**
-   * deleteChapterCollaborator (CRS-037, R102): takes the right away; the course grants of that teacher stop reaching the
-   * chapter in the same transaction. Not a collaborator: nothing changes, nothing is audited (AUD-004).
-   */
-  async deleteCollaborator(
-    current: ChapterDocument,
-    userId: string,
-    check: AccessCheck,
-  ): Promise<Result<ChapterAccessFields, AppError>> {
-    return this.changeCollaborators(current, userId, check, (before) => {
-      const list = before.collaborators ?? [];
-      return list.some((c) => c.userId === userId) ? list.filter((c) => c.userId !== userId) : null;
-    });
+  putCollaborator(current: ChapterDocument, userId: string, right: CollaboratorRight, check: AccessCheck) {
+    return this.collaborators().put(current, userId, right, check);
   }
 
-  /**
-   * One change of the collaborators in its own transaction: re-read the chapter, decide `chapter.manage-collaborators`
-   * again on it (`check`, T-B9-10: the guard decided on the chapter the loader read; an owner change in between must
-   * not let the old owner hand out a right on the new owner's chapter, R105 – NOT_PERMITTED, audited), let `next`
-   * decide the new list (null = no change), write it with `courseSync` bumped by the recomputation of the inherited
-   * grants (`writeCollaborators`: every writer that decides about this chapter's reach conflicts with this one,
-   * T-B9-11). Not versioned: a concurrent content save does not conflict with it, and an open editor's version stays
-   * valid; the check, not a version, is what stops a stale request.
-   */
-  private async changeCollaborators(
-    { _id: id, name }: Pick<ChapterDocument, '_id' | 'name'>,
-    userId: string,
-    check: AccessCheck,
-    next: (before: ChapterAccessFields) => ChapterCollaborator[] | null,
-  ): Promise<Result<ChapterAccessFields, AppError>> {
-    let change: { from: CollaboratorRight | null; to: CollaboratorRight | null } | null = null;
-    let after: ChapterAccessFields;
-    try {
-      after = await withTransaction(this.mongo, async (session) => {
-        change = null;
-        const before = await this.requireAllowed(id, check, session);
-        const list = next(before);
-        if (list === null) return before;
-        const written = await writeCollaborators(this.mongo.db(), id, list, session);
-        if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        change = {
-          from: (before.collaborators ?? []).find((c) => c.userId === userId)?.right ?? null,
-          to: list.find((c) => c.userId === userId)?.right ?? null,
-        };
-        return written;
-      });
-    } catch (e) {
-      if (!(e instanceof TransactionAbort)) throw e;
-      if (e.appError.code === 'NOT_PERMITTED') {
-        this.audit.record({
-          action: 'chapter.collaborators',
-          outcome: 'denied',
-          reason: 'NOT_PERMITTED: the chapter changed hands before the change was written (T-B9-10)',
-          permissions: ['chapter.manage-collaborators'],
-          entity: { type: 'chapter', id, name },
-        });
-      }
-      return err(e.appError);
-    }
-    const done = change as { from: CollaboratorRight | null; to: CollaboratorRight | null } | null;
-    if (done !== null) {
-      this.audit.record({
-        action: 'chapter.collaborators',
-        outcome: 'success',
-        entity: { type: 'chapter', id: after._id, name: after.name },
-        collaborator: { userId, from: done.from, to: done.to },
-      });
-    }
-    return ok(after);
+  deleteCollaborator(current: ChapterDocument, userId: string, check: AccessCheck) {
+    return this.collaborators().delete(current, userId, check);
   }
 
-  // -------------------------------------------------------------------------------------------------- access grants
-
-  /**
-   * listChapterAccessGrants: a group grant names its group (`groupName`) only for a group the caller may see (own; an
-   * admin all); null once the group is gone (CRS-020) or when it is another teacher's (CRS-019, DEVCR-V11-1 N6). A user
-   * grant names its user (`userName`, CRS-022, #234): the display name only, null for an unknown or erased user.
-   */
-  async listGrants(doc: ChapterDocument, principal: Principal): Promise<AccessGrantView[]> {
-    const now = new Date();
-    const groupIds = doc.accessGrants.flatMap((g) =>
-      g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [],
-    );
-    const userIds = doc.accessGrants.flatMap((g) =>
-      g.target.type === 'user' && g.target.userId ? [g.target.userId] : [],
-    );
-    const [names, users] = await Promise.all([
-      groupIds.length === 0 ? new Map<string, string>() : this.groups.groupNames(principal, groupIds),
-      userIds.length === 0 ? new Map<string, string>() : this.owners.displayNames(userIds),
-    ]);
-    return doc.accessGrants.map((g) => grantView(doc._id, g, now, names, users));
+  private collaborators(): ChapterCollaborators {
+    return new ChapterCollaborators(this.mongo, this.audit, this.owners, this.groups);
   }
 
-  /**
-   * createChapterAccessGrant (#119, CRS-002/003). A direct grant the chapter already holds (CRS-042) is answered as
-   * stored, with nothing written or audited. A `group` target (v1.1, CRS-019) must be a group the caller owns (an
-   * admin: any group), else 422 GROUP_NOT_FOUND, the same for a missing and a foreign group. The grant is then written
-   * in one transaction with the group's guard document (`chapters_groups`): a tombstone left there by the `GroupDeleted`
-   * consumer refuses the grant (GROUP_NOT_FOUND), and because both transactions write that document, a deletion that
-   * races this write either commits first (then the tombstone is seen here) or conflicts and retries after this grant
-   * committed (then the consumer removes it). No interleaving leaves a grant to a deleted group (CRS-020, N9).
-   * `check` decides `access-grant.manage` again on the chapter as that transaction reads it.
-   */
-  async createGrant(
-    doc: ChapterDocument,
-    input: AccessGrantInput,
-    principal: Principal,
-    check: AccessCheck,
-  ): Promise<Result<AccessGrantView, AppError>> {
-    const parsed = await parseGrantInput(input, (id) => this.groups.grantableGroup(principal, id));
-    if (!parsed.ok) return parsed;
-    const { target, group, validFrom, validTo } = parsed.value;
-    const grant: AccessGrantDocument = {
-      id: new ObjectId().toHexString(),
-      target,
-      validFrom,
-      validTo,
-      origin: { type: 'direct' },
-      creatorId: principal.sub,
-      created: new Date(),
-    };
-    const grown = { ...doc, accessGrants: [...doc.accessGrants, grant] };
-    if (!directGrant(doc, grant) && BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) {
-      return err(CHAPTER_DOCUMENT_TOO_LARGE);
-    }
-    let stored: AccessGrantDocument | null;
-    try {
-      stored = await withTransaction(this.mongo, async (session) => {
-        const before = await this.requireAllowed(doc._id, check, session);
-        if (group !== null) {
-          const guard = await this.guards.findOneAndUpdate(
-            { _id: group.id },
-            {
-              $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) },
-              $setOnInsert: { deletedAtVersion: null },
-            },
-            { upsert: true, returnDocument: 'after', session },
-          );
-          if (guard !== null && guard.deletedAtVersion !== null) {
-            throw new TransactionAbort({
-              code: 'VALIDATION_FAILED',
-              errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
-            });
-          }
-        }
-        const existing = directGrant(before, grant);
-        if (existing !== undefined) return existing;
-        // Grants do not change the chapter's version (not its content; an open editor must not conflict).
-        const res = await this.collection.updateOne(
-          { _id: doc._id, [`accessGrants.${MAX_ACCESS_GRANTS - 1}`]: { $exists: false } },
-          { $push: { accessGrants: grant } },
-          { session },
-        );
-        if (res.matchedCount === 0) return null;
-        await noteIdempotentWrite(session, { id: grant.id });
-        return grant;
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return this.grantRefused('create', doc, e.appError);
-      if (isTooLarge(e)) return err(CHAPTER_DOCUMENT_TOO_LARGE);
-      throw e;
-    }
-    if (stored === null) return err(grantLimit());
-    if (stored.id === grant.id) {
-      this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
-    }
-    const names = group === null ? undefined : new Map([[group.id, group.name]]);
-    const users = stored.target.type === 'user' ? await this.owners.displayNames([stored.target.userId!]) : undefined;
-    return ok(grantView(doc._id, stored, new Date(), names, users));
+  // ------------------------------------------------------------------------------ access grants (ChapterAccessGrants)
+
+  listGrants(doc: ChapterDocument, principal: Principal) {
+    return this.grants().list(doc, principal);
   }
 
-  /**
-   * The `GroupDeleted` consumer (CRS-020, docs/events.md), in the relay's transaction: leaves the group's tombstone and
-   * removes every grant of the group from every chapter. Idempotent (a repeated or older delivery changes nothing new).
-   * Grants are not the chapter's content, so the chapter's version does not change (as in createGrant).
-   */
-  async removeGroupGrants(groupId: string, version: number, session: ClientSession): Promise<void> {
-    await this.guards.updateOne(
-      { _id: groupId },
-      { $max: { deletedAtVersion: version }, $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) } },
-      { upsert: true, session },
-    );
-    await this.collection.updateMany(
-      { 'accessGrants.target.groupId': groupId },
-      { $pull: { accessGrants: { 'target.type': 'group', 'target.groupId': groupId } as never } },
-      { session },
-    );
-    // PV-3: inherited grants to the group went with the pull above; the course projection forgets them too, so a later
-    // course event cannot write them out again.
-    await forgetGroupInCourses(this.mongo.db(), groupId, session);
+  createGrant(doc: ChapterDocument, input: AccessGrantInput, principal: Principal, check: AccessCheck) {
+    return this.grants().create(doc, input, principal, check);
   }
 
-  /**
-   * deleteChapterAccessGrant: a grant inherited from a course is removed in the course (409 GRANT_INHERITED, CRS-005).
-   * `check` as in createGrant, on the chapter the removal's transaction reads.
-   */
-  async deleteGrant(doc: ChapterDocument, grantId: string, check: AccessCheck): Promise<Result<void, AppError>> {
-    try {
-      await withTransaction(this.mongo, async (session) => {
-        const before = await this.requireAllowed(doc._id, check, session);
-        const grant = before.accessGrants.find((g) => g.id === grantId);
-        if (grant === undefined) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        if (grant.origin.type === 'course') {
-          throw new TransactionAbort({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
-        }
-        await this.collection.updateOne(
-          { _id: doc._id },
-          { $pull: { accessGrants: { id: grantId, 'origin.type': 'direct' } as never } },
-          { session },
-        );
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return this.grantRefused('delete', doc, e.appError);
-      throw e;
-    }
-    this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'access-grant', id: grantId } });
-    return ok(undefined);
+  deleteGrant(doc: ChapterDocument, grantId: string, check: AccessCheck) {
+    return this.grants().delete(doc, grantId, check);
   }
 
-  // -------------------------------------------------------------------------------------------------------- helpers
-
-  /** All models published; otherwise 422 MODEL_NOT_PUBLISHED with `{ id, name }` (name null = model gone). */
-  private async requirePublished(
-    modelIds: readonly string[],
-    knownMissing: readonly string[] = [],
-  ): Promise<Result<void, AppError>> {
-    const published = new Set((await this.models.getPublishedModels(modelIds)).map((m) => m.id));
-    const notPublished = modelIds.filter((id) => !published.has(id) || knownMissing.includes(id));
-    if (notPublished.length === 0) return ok(undefined);
-    const names = await this.models.getModelNames(notPublished);
-    return err({
-      code: 'MODEL_NOT_PUBLISHED',
-      params: { models: notPublished.map((id) => ({ id, name: names.get(id) ?? null })) },
-    });
+  /** The `GroupDeleted` consumer (CRS-020), in the relay's transaction. */
+  removeGroupGrants(groupId: string, version: number, session: ClientSession) {
+    return this.grants().removeGroup(groupId, version, session);
   }
 
-  /** The chapter as the write's transaction reads it, the permission decided on it; a refusal aborts. */
-  private async requireAllowed(id: string, check: AccessCheck, session: ClientSession): Promise<ChapterAccessFields> {
-    const before = await this.collection.findOne<ChapterAccessFields>(
-      { _id: id },
-      { session, projection: { content: 0 } },
-    );
-    if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-    const refused = check(before);
-    if (refused !== null) throw new TransactionAbort(refused);
-    return before;
-  }
-
-  /** A refused grant write; a lost permission is audited as denied on the chapter, as the guard does, once. */
-  private grantRefused(action: 'create' | 'delete', doc: ChapterDocument, error: AppError): Result<never, AppError> {
-    if (error.code === 'NOT_PERMITTED') {
-      this.audit.record({
-        action,
-        outcome: 'denied',
-        reason: 'NOT_PERMITTED: the chapter changed hands before the grant was written',
-        permissions: ['access-grant.manage'],
-        entity: { type: 'chapter', id: doc._id, name: doc.name },
-      });
-    }
-    return err(error);
-  }
-
-  private emit<K extends EventType>(
-    session: ClientSession,
-    type: K,
-    doc: ChapterDocument,
-    data: NoInfer<EventData<K>>,
-    events: DomainEventPublisher = this.events,
-  ): Promise<unknown> {
-    return events.publish(session, {
-      type,
-      version: EVENT_VERSION,
-      aggregate: { type: 'chapter', id: doc._id },
-      data,
-    } as EventInput); // the parameters pair the type with its data
-  }
-
-  /**
-   * AUD-001: successful writes with entity type, id and name (never content, AUD-003); `permissions`: the matrix actions
-   * that allowed it, where the write decides them itself (a content save: a co-author's `chapter.edit-collaborator`).
-   */
-  private audited(action: string, doc: ChapterDocument, userId?: string, permissions?: readonly string[]): void {
-    this.audit.record({
-      action,
-      outcome: 'success',
-      entity: { type: 'chapter', id: doc._id, name: doc.name },
-      ...(userId === undefined ? {} : { userId }),
-      ...(permissions === undefined ? {} : { permissions }),
-    });
+  private grants(): ChapterAccessGrants {
+    return new ChapterAccessGrants(this.mongo, this.collection, this.audit, this.owners, this.groups);
   }
 }
 
 // ------------------------------------------------------------------------------------------------------------ pure
 
-const CHAPTER_DOCUMENT_TOO_LARGE: AppError = {
-  code: 'VALIDATION_FAILED',
-  errors: [{ pointer: '', code: 'CHAPTER_DOCUMENT_TOO_LARGE' }],
-};
-/** CRS-023: "selected" for a published chapter: 409 ACCESS_ALL_EXISTS with a direct "all" grant, else ALREADY_PUBLISHED. */
-const refusedChoice = (doc: Pick<ChapterDocument, 'accessGrants'>): AppError => ({
-  code: doc.accessGrants.some((g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated')
-    ? 'ACCESS_ALL_EXISTS'
-    : 'ALREADY_PUBLISHED',
-});
-
 /** O5 (#394): the previous owner cannot stay a co-author, reported on the body's `keepPreviousOwnerAs`. */
 const keepRefused = (code: string, params?: Record<string, unknown>): AppError => ({
   code: 'VALIDATION_FAILED',
   errors: [{ pointer: '/keepPreviousOwnerAs', code, ...(params === undefined ? {} : { params }) }],
-});
-
-/** CRS-034: a refused collaborator, reported on the `userId` path parameter. */
-const collaboratorRefused = (code: string, params?: Record<string, unknown>): AppError => ({
-  code: 'VALIDATION_FAILED',
-  errors: [{ parameter: 'userId', code, ...(params === undefined ? {} : { params }) }],
-});
-
-const grantLimit = (): AppError => ({
-  code: 'VALIDATION_FAILED',
-  errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_ACCESS_GRANTS } }],
 });
 
 /** The stored fields of a prepared chapter. */
@@ -1078,57 +541,4 @@ function stored(p: PreparedChapter): {
   };
 }
 
-/** docs/events.md: ids, names, state and version only, never content (T-B3-06). */
-const changeData = (doc: ChapterDocument) => ({
-  chapterId: doc._id,
-  name: doc.name,
-  state: doc.state,
-  version: doc.version,
-});
-/** ChapterUpdated also names the owner (PV-3, docs/events.md: a new field, backward compatible). */
-const updatedData = (doc: ChapterDocument) => ({ ...changeData(doc), ownerId: doc.ownerId });
-const modelsData = (doc: ChapterDocument) => ({ ...changeData(doc), modelIds: doc.modelIds });
-
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-
-/** The chapter's own grant of the same access; one inherited from a course is another grant (CRS-042). */
-function directGrant(
-  chapter: Pick<ChapterDocument, 'accessGrants'>,
-  grant: AccessGrantDocument,
-): AccessGrantDocument | undefined {
-  return chapter.accessGrants.find((held) => held.origin.type === 'direct' && sameGrant(held, grant));
-}
-
-function allAuthenticatedGrant(creatorId: string): AccessGrantDocument {
-  return {
-    id: new ObjectId().toHexString(),
-    target: { type: 'all-authenticated' },
-    validFrom: null,
-    validTo: null,
-    origin: { type: 'direct' },
-    creatorId,
-    created: new Date(),
-  };
-}
-
-function grantView(
-  chapterId: string,
-  g: AccessGrantDocument,
-  now: Date,
-  groupNames?: ReadonlyMap<string, string>,
-  userNames?: ReadonlyMap<string, string>,
-): AccessGrantView {
-  return {
-    id: g.id,
-    chapterId,
-    target: g.target,
-    validFrom: g.validFrom?.toISOString() ?? null,
-    validTo: g.validTo?.toISOString() ?? null,
-    origin: g.origin,
-    active: grantActive(g, now),
-    ...(g.target.type === 'group' ? { groupName: groupNames?.get(g.target.groupId ?? '') ?? null } : {}),
-    ...(g.target.type === 'user' ? { userName: userNames?.get(g.target.userId ?? '') ?? null } : {}),
-    creatorId: g.creatorId,
-    created: g.created.toISOString(),
-  };
-}

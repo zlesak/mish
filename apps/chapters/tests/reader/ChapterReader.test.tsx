@@ -117,6 +117,7 @@ let models: {
   name: string;
   model: { id: string };
   otherTextures?: { id: string; areas: { areaId: string; color: string; name: string }[] }[];
+  origin?: { author: string | null; source: string | null; license: string | null };
 }[];
 let chapterStatus = 200;
 let batchStatus = 200;
@@ -361,6 +362,24 @@ describe('reading a chapter', () => {
     expect(within(progress()).getAllByRole('button')).toHaveLength(3);
   });
 
+  it('MOD-052: the origin of the shown model is a quiet line with its name; a model without one has none', async () => {
+    let release!: () => void;
+    batchGate = new Promise<void>((done) => (release = done));
+    open();
+    models = models.map((m) =>
+      m.id === 'femur'
+        ? { ...m, origin: { author: 'Jan Novák', source: 'https://example.org/femur', license: 'CC BY 4.0' } }
+        : m,
+    );
+    release();
+    await screen.findByText('model femur');
+    const link = await screen.findByRole('link', { name: 'https://example.org/femur' });
+    expect(link.closest('p')!.textContent).toContain(models.find((m) => m.id === 'femur')!.name);
+    expect(link.closest('p')!.textContent).toContain('Jan Novák');
+    await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
+    expect(screen.queryByRole('link', { name: 'https://example.org/femur' })).toBeNull();
+  });
+
   it('the progress bar moves to subchapter 3: URL ?subchapter, its text, its model (CH-020)', async () => {
     open();
     await screen.findByText('model femur');
@@ -583,6 +602,26 @@ describe('reading progress (#88, R56)', () => {
         await act(async () => window.history.back());
         await waitFor(() => expect(address()).toBe(before));
       }
+      expect(shownText().textContent).toContain('Hlavice a krček');
+    } finally {
+      block.data = data;
+    }
+  });
+
+  it('CH-068: a link in the text to a heading of another subchapter (#content-…) moves there from ?subchapter', async () => {
+    const block = chapter.content.blocks.find((b) => b.id === 'p1')!;
+    const { data } = block;
+    block.data = { text: '<a href="#content-s3">na konec</a>' };
+    try {
+      live = true;
+      render(browserRemote(i18n, '/chapters/c1?subchapter=s1'));
+      const address = () => window.location.search + window.location.hash;
+      await userEvent.click(await screen.findByRole('link', { name: 'na konec' }));
+      await waitFor(() => expect(address()).toBe('?subchapter=s3#content-s3'));
+      expect(shownText().textContent).toContain('Distální konec');
+      // The address was replaced, so Back goes where the reader came from.
+      await act(async () => window.history.back());
+      await waitFor(() => expect(address()).toBe('?subchapter=s1'));
       expect(shownText().textContent).toContain('Hlavice a krček');
     } finally {
       block.data = data;
@@ -1503,7 +1542,7 @@ describe('images by id (R58, V11-5)', () => {
     const image = (id: string, imageId: string, alt: string) => ({
       id,
       type: 'image',
-      data: { file: { imageId }, width: 40, height: 30, alt, caption: '' },
+      data: { file: { imageId }, width: 40, height: 30, alt, caption: '', credit: { author: 'Jan Novák' } },
     });
     // The reading-progress fixture (#217) serves `chapterContent`; afterEach resets it.
     chapterContent = {
@@ -1535,6 +1574,8 @@ describe('images by id (R58, V11-5)', () => {
       );
       const img = screen.getByRole('img', { name: 'Hlavice zepředu' });
       expect(img.getAttribute('width')).toBe('40');
+      // CH-069: the origin of the work stands under the picture.
+      expect(screen.getAllByText(i18n.t('common:origin.authorOf', { name: 'Jan Novák' }))).toHaveLength(2);
       // One that cannot load says so instead of leaving a hole.
       await screen.findByText(t('reader.imageFailed'));
       expect(screen.queryByRole('img', { name: 'Chybí' })).toBeNull();

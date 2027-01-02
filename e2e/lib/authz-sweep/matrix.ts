@@ -143,6 +143,8 @@ export const ROWS: Readonly<Record<string, Row>> = {
   },
   // assessment.yaml
   startQuizAttempt: { kind: null, probe: 'invalid-body' },
+  startQuizTrial: { kind: null, probe: 'invalid-body' },
+  scoreQuizTrial: { kind: null, probe: 'invalid-body' },
   getQuizAttemptState: { kind: null, probe: 'read', query: (_o, f) => ({ quizId: f.params.anyQuiz }) },
   listMyAttempts: { kind: null, probe: 'read', query: () => ({ state: 'in-progress' }) },
   getQuizAttempt: { kind: 'attempt', probe: 'read' },
@@ -172,6 +174,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
     },
   },
   listChapterReadingProgress: { kind: null, probe: 'read' },
+  getChapterLinkReach: { kind: null, probe: 'read' },
   uploadChapterImage: { kind: null, probe: 'invalid-body' },
   getChapterImage: { kind: 'image', probe: 'read' },
   getChapter: { kind: 'chapter', probe: 'read' },
@@ -185,6 +188,12 @@ export const ROWS: Readonly<Record<string, Row>> = {
   // ADR 0010 (#393): the owner and the admin manage the collaborators (chapter.manage-collaborators). PUT is sent with
   // `{}` (no right: 400 before the teacher check); DELETE of someone who is not a collaborator changes nothing (204).
   listChapterCollaborators: { kind: 'chapter', probe: 'read' },
+  // CRS-049 (#1062): asked of someone who is no collaborator, it answers with nothing to lose.
+  getChapterCollaboratorImpact: {
+    kind: 'chapter',
+    probe: 'read',
+    pathParams: () => ({ userId: NONEXISTENT_CHILD }),
+  },
   putChapterCollaborator: {
     kind: 'chapter',
     probe: 'invalid-body',
@@ -229,6 +238,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   getCourse: { kind: 'course', probe: 'read' },
   updateCourse: { kind: 'course', probe: 'invalid-body' },
   deleteCourse: { kind: 'course', probe: 'deny-only' },
+  getCourseImpact: { kind: 'course', probe: 'read' },
   listCourseAccessGrants: { kind: 'course', probe: 'read' },
   createCourseAccessGrant: { kind: 'course', probe: 'invalid-body' },
   deleteCourseAccessGrant: {
@@ -269,6 +279,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   },
   createGroupJoinCode: { kind: 'group', probe: 'invalid-body', adjust: foreignGroupHidden },
   deleteGroupJoinCode: { kind: 'group', probe: 'deny-only', adjust: foreignGroupHidden },
+  listMyGroups: { kind: null, probe: 'read' },
   joinGroup: { kind: null, probe: 'invalid-body' },
   changeGroupOwner: { kind: 'group', probe: 'invalid-body' },
   // docs.yaml

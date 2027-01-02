@@ -14,12 +14,17 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  transact,
   TransactionAbort,
-  withTransaction,
+  lastSave,
+  versionProblem,
 } from '@mish/service-kit';
+import { lossFrom, planLoss } from '../../shared/access-loss';
+import { listSort } from '../../shared/list-query';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
-import { parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
+import { otherGroupOwners } from '../../shared/grant-group';
+import { grantActive, parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { courseReadFilter, visibleTo, type CourseWriteCheck } from './access';
@@ -31,10 +36,12 @@ import {
   MAX_COURSES_PER_OWNER,
   toCourseView,
   toGrantView,
+  type GrantNames,
   type CourseChapterView,
   type CourseDocument,
   type CourseGrantDocument,
   type CourseGrantView,
+  type CourseImpactView,
   type CourseInput,
   type CourseListQuery,
   type CourseOwnerView,
@@ -60,6 +67,15 @@ export interface CourseStudentScope {
   readonly allAuthenticated: boolean;
   /** Users of user grants and current members of group grants, each once, sorted. */
   readonly userIds: readonly string[];
+}
+
+/** GroupJoinResult's `chapters` and `courses` maxItems (course.yaml). */
+const MAX_OPENED = 100;
+
+export interface GroupOpening {
+  readonly ownerName: string | null;
+  readonly chapters: readonly { readonly id: string; readonly name: string }[] | null;
+  readonly courses: readonly { readonly id: string; readonly name: string }[] | null;
 }
 
 /** Both grants reach the same chapters whatever happens to them: two admins', or the same teacher's (CRS-035). */
@@ -99,6 +115,51 @@ export class CoursesService {
   }
 
   // ------------------------------------------------------------------------------------------------------- reading
+
+  /**
+   * joinGroup's answer besides the group itself (CRS-047): its owner's name and what the group opened to the caller –
+   * only what they may read now. Courses are those granted to the group with at least one readable chapter.
+   */
+  async groupOpening(principal: Principal, groupId: string): Promise<GroupOpening> {
+    const group = await this.groups.get(groupId);
+    const now = new Date();
+    const courses = await this.collection
+      .find(
+        {
+          state: 'published',
+          accessGrants: {
+            $elemMatch: {
+              'target.type': 'group',
+              'target.groupId': groupId,
+              $and: [
+                { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+                { $or: [{ validTo: null }, { validTo: { $gte: now } }] },
+              ],
+            },
+          },
+        } as Filter<CourseDocument>,
+        { projection: { name: 1, chapterIds: 1 } },
+      )
+      .sort({ nameKey: 1, _id: 1 })
+      .toArray();
+    const readable = await this.readable(
+      principal,
+      courses.flatMap((c) => c.chapterIds),
+    );
+    return {
+      ownerName: group === null ? null : await this.users.displayName(group.ownerId),
+      chapters: await this.chapters.openedToGroup(
+        principal,
+        groupId,
+        () => this.groups.groupIdsOf(principal.sub),
+        MAX_OPENED,
+      ),
+      courses: courses
+        .filter((c) => c.chapterIds.some((id) => readable.has(id)))
+        .slice(0, MAX_OPENED)
+        .map((c) => ({ id: c._id, name: c.name })),
+    };
+  }
 
   /**
    * listCourses (CRS-025, CRS-030): the matrix filter (a student: published courses with a readable chapter; a teacher
@@ -141,10 +202,7 @@ export class CoursesService {
     const and: Filter<CourseDocument>[] = [access, ...base];
     if (query.visible) and.push({ state: 'published' }, visible!);
     const where: Filter<CourseDocument> = { $and: and };
-    const field =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    const sort: Sort = { [field]: dir, _id: dir };
+    const sort: Sort = listSort(query);
     const [docs, total] = await Promise.all([
       this.collection
         .find(where)
@@ -177,9 +235,11 @@ export class CoursesService {
   ): Promise<CourseView> {
     const [readable, facts, owners] = await Promise.all([
       known ?? this.readable(principal, doc.chapterIds),
-      this.chapters.chapterFacts(doc.chapterIds),
+      // CRS-045: the chapters' grants are for the editor, so only for those who may edit the course.
+      this.chapters.chapterFacts(doc.chapterIds, withOwners),
       withOwners ? this.ownerViews(doc.ownerIds) : undefined,
     ]);
+    const now = new Date();
     const staff = principal.roles.has('teacher') || principal.roles.has('admin');
     const chapters = doc.chapterIds.flatMap((id): CourseChapterView[] => {
       const f = facts.get(id);
@@ -190,12 +250,47 @@ export class CoursesService {
           name: f.name,
           state: f.state,
           accessible: true,
+          ...(f.grants === undefined
+            ? {}
+            : { otherAccess: f.grants.some((g) => g.courseId !== doc._id && grantActive(g, now)) }),
           ...(staff ? { grantingOwnerIds: doc.ownerIds.filter((o) => reachedBy(o, f)) } : {}),
         },
       ];
     });
     const shown = new Set(chapters.map((c) => c.chapterId));
     return toCourseView(doc, shown, chapters, owners);
+  }
+
+  /**
+   * getCourseImpact (CRS-048): what students lose when the course is deleted, or `chapterId` leaves it: the students who
+   * open a published chapter through this course now and through nothing else. Counts only.
+   */
+  async impact(doc: CourseDocument, chapterId?: string): Promise<Result<CourseImpactView, AppError>> {
+    if (chapterId !== undefined && !doc.chapterIds.includes(chapterId)) return err({ code: 'NOT_FOUND' });
+    const ids = chapterId === undefined ? doc.chapterIds : [chapterId];
+    const facts = await this.chapters.chapterFacts(ids, true);
+    const published = ids.filter((id) => facts.get(id)?.state === 'published');
+    const plan = planLoss(
+      published.map((id) => {
+        const grants = facts.get(id)!.grants ?? [];
+        return {
+          lost: grants.filter((g) => g.courseId === doc._id),
+          kept: grants.filter((g) => g.courseId !== doc._id),
+        };
+      }),
+      new Date(),
+    );
+    const count = await this.groups.countLosing(plan.targets);
+    return ok({
+      students: count.students,
+      everyone: plan.everyone.size > 0,
+      from: lossFrom(plan, count.students),
+      chapters: published.flatMap((id, key) => {
+        const students = count.perKey.get(key) ?? 0;
+        const everyone = plan.everyone.has(key);
+        return students === 0 && !everyone ? [] : [{ chapterId: id, students, everyone }];
+      }),
+    });
   }
 
   /** The owners with their display names only (CRS-033, like `userName` of a chapter grant, CRS-022). */
@@ -205,21 +300,32 @@ export class CoursesService {
   }
 
   /**
-   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039) and the name of the
-   * teacher who gave it (CRS-044).
+   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039), the teacher who gave it
+   * (CRS-044) and whom it is for (CRS-019).
    */
-  async listGrants(doc: CourseDocument): Promise<CourseGrantView[]> {
+  async listGrants(doc: CourseDocument, principal: Principal): Promise<CourseGrantView[]> {
     const [facts, names] = await Promise.all([
       this.chapters.chapterFacts(doc.chapterIds),
-      this.giverNames(doc.accessGrants),
+      this.grantNames(doc.accessGrants, principal.sub),
     ]);
     return doc.accessGrants.map((g) => toGrantView(doc._id, g, unreached(g, doc.chapterIds, facts), names));
   }
 
-  /** CRS-044: the display names of the teachers among the grants' creators, in one read; an admin is not named. */
-  private async giverNames(grants: readonly CourseGrantDocument[]): Promise<ReadonlyMap<string, string>> {
-    const ids = grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId);
-    return ids.length === 0 ? new Map() : this.users.displayNames(ids);
+  /**
+   * The names of the grants' views, one read of groups and one of users: the teachers who gave them (CRS-044; an admin
+   * is not named), the students and the owners of others' groups (CRS-019; only who manages the course gets here).
+   */
+  private async grantNames(grants: readonly CourseGrantDocument[], viewer: string): Promise<GrantNames> {
+    const groups = await this.groups.granted(
+      grants.flatMap((g) => (g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [])),
+    );
+    const ids = [
+      ...grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId),
+      ...grants.flatMap((g) => (g.target.type === 'user' && g.target.userId ? [g.target.userId] : [])),
+      ...otherGroupOwners(groups, viewer),
+    ];
+    const names = ids.length === 0 ? new Map<string, string>() : await this.users.displayNames(ids);
+    return { names, groups, viewer };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -255,17 +361,13 @@ export class CoursesService {
       version: 1,
       revision: 1,
     };
-    try {
-      await withTransaction(this.mongo, async (session) => {
-        await this.reserveOwners(session, [principal.sub], undefined);
-        await this.collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session, { id: doc._id });
-        await this.publishChaptersChanged(session, doc);
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    const created = await transact(this.mongo, async (session) => {
+      await this.reserveOwners(session, [principal.sub], undefined);
+      await this.collection.insertOne(doc, { session });
+      await noteIdempotentWrite(session, { id: doc._id });
+      await this.publishChaptersChanged(session, doc);
+    });
+    if (!created.ok) return created;
     this.audited('course.create', doc);
     return ok(await this.detail(doc, principal, undefined, ownersShown(doc)));
   }
@@ -303,32 +405,36 @@ export class CoursesService {
     // changed in between) is never written on them.
     if (input.version !== current.version) return err(await this.whyNot(current._id));
     const layoutChanged = ownersChanged || !sameOrder(chapterIds.value, current.chapterIds);
-    let after: CourseDocument;
-    try {
-      after = await withTransaction(this.mongo, async (session) => {
-        await this.reserveOwners(session, added, current._id);
-        const written = await this.collection.findOneAndUpdate(
-          { _id: current._id, version: input.version },
-          {
-            $set: {
-              ...fields.value,
-              state: input.state ?? current.state,
-              ownerIds,
-              chapterIds: chapterIds.value,
-              updated: new Date(),
-            },
-            $inc: { version: 1, revision: layoutChanged ? 1 : 0 },
+    // A handover alone is not a change of the course: `updated` stays (the version moves).
+    const handover =
+      ownersChanged &&
+      fields.value.name === current.name &&
+      fields.value.description === current.description &&
+      (input.state ?? current.state) === current.state &&
+      sameOrder(chapterIds.value, current.chapterIds);
+    const updated = await transact(this.mongo, async (session) => {
+      await this.reserveOwners(session, added, current._id);
+      const written = await this.collection.findOneAndUpdate(
+        { _id: current._id, version: input.version },
+        {
+          $set: {
+            ...fields.value,
+            state: input.state ?? current.state,
+            ownerIds,
+            chapterIds: chapterIds.value,
+            ...(handover ? {} : { updated: new Date() }),
+            ...lastSave(input.version + 1),
           },
-          { returnDocument: 'after', session },
-        );
-        if (written === null) throw new TransactionAbort(await this.whyNot(current._id, session));
-        if (layoutChanged) await this.publishChaptersChanged(session, written);
-        return written;
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+          $inc: { version: 1, revision: layoutChanged ? 1 : 0 },
+        },
+        { returnDocument: 'after', session },
+      );
+      if (written === null) throw new TransactionAbort(await this.whyNot(current._id, session));
+      if (layoutChanged) await this.publishChaptersChanged(session, written);
+      return written;
+    });
+    if (!updated.ok) return updated;
+    const after = updated.value;
     this.audited('course.update', after);
     if (ownersChanged) this.audited('course.owners', after);
     return ok(await this.detail(after, principal, undefined, ownersShown(after)));
@@ -339,25 +445,20 @@ export class CoursesService {
    * transaction, so `chapters` removes every inherited grant of it and ignores its late events. Chapters stay.
    */
   async delete(current: CourseDocument, check: CourseWriteCheck): Promise<Result<void, AppError>> {
-    let deleted: CourseDocument;
-    try {
-      deleted = await withTransaction(this.mongo, async (session) => {
-        await this.requireAllowed(current._id, check, session);
-        const doc = await this.collection.findOneAndDelete({ _id: current._id }, { session });
-        if (doc === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        await this.events.publish(session, {
-          type: 'CourseDeleted',
-          version: EVENT_VERSION,
-          aggregate: { type: 'course', id: doc._id },
-          data: { courseId: doc._id, version: doc.revision + 1 },
-        });
-        return doc;
+    const removed = await transact(this.mongo, async (session) => {
+      await this.requireAllowed(current._id, check, session);
+      const doc = await this.collection.findOneAndDelete({ _id: current._id }, { session });
+      if (doc === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      await this.events.publish(session, {
+        type: 'CourseDeleted',
+        version: EVENT_VERSION,
+        aggregate: { type: 'course', id: doc._id },
+        data: { courseId: doc._id, version: doc.revision + 1 },
       });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return this.refused('course.delete', 'course.delete', current, e.appError);
-      throw e;
-    }
-    this.audited('course.delete', deleted);
+      return doc;
+    });
+    if (!removed.ok) return this.refused('course.delete', 'course.delete', current, removed.error);
+    this.audited('course.delete', removed.value);
     return ok(undefined);
   }
 
@@ -393,56 +494,52 @@ export class CoursesService {
       createdByAdmin: principal.roles.has('admin'),
       created: new Date(),
     };
-    let after: CourseDocument;
     let stored = grant;
-    try {
-      after = await withTransaction(this.mongo, async (session) => {
-        const before = await this.requireAllowed(doc._id, check, session);
-        if (groupId !== null && !(await this.groups.holdForGrant(groupId, session))) {
-          throw new TransactionAbort({
-            code: 'VALIDATION_FAILED',
-            errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
-          });
-        }
-        const existing = before.accessGrants.find((held) => sameGrant(held, grant) && sameReach(held, grant));
-        stored = existing ?? grant;
-        if (existing !== undefined) return before;
-        const written = await this.collection.findOneAndUpdate(
-          { _id: doc._id, [`accessGrants.${MAX_COURSE_GRANTS - 1}`]: { $exists: false } },
-          { $push: { accessGrants: grant }, $inc: { revision: 1 } },
-          { returnDocument: 'after', session },
-        );
-        if (written === null) {
-          throw new TransactionAbort({
-            code: 'VALIDATION_FAILED',
-            errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_COURSE_GRANTS } }],
-          });
-        }
-        // docs/events.md: ids, the target, the interval and the course's chapters and owners; never names.
-        await this.events.publish(session, {
-          type: 'CourseAccessGranted',
-          version: EVENT_VERSION,
-          aggregate: { type: 'course', id: written._id },
-          data: {
-            courseId: written._id,
-            grantId: grant.id,
-            target,
-            validFrom: grant.validFrom?.toISOString() ?? null,
-            validTo: grant.validTo?.toISOString() ?? null,
-            chapterIds: written.chapterIds,
-            ownerIds: written.ownerIds,
-            createdByAdmin: grant.createdByAdmin,
-            creatorId: grant.creatorId,
-            version: written.revision,
-          },
+    const added = await transact(this.mongo, async (session) => {
+      const before = await this.requireAllowed(doc._id, check, session);
+      if (groupId !== null && !(await this.groups.holdForGrant(groupId, session))) {
+        throw new TransactionAbort({
+          code: 'VALIDATION_FAILED',
+          errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
         });
-        await noteIdempotentWrite(session, { id: grant.id });
-        return written;
+      }
+      const existing = before.accessGrants.find((held) => sameGrant(held, grant) && sameReach(held, grant));
+      stored = existing ?? grant;
+      if (existing !== undefined) return before;
+      const written = await this.collection.findOneAndUpdate(
+        { _id: doc._id, [`accessGrants.${MAX_COURSE_GRANTS - 1}`]: { $exists: false } },
+        { $push: { accessGrants: grant }, $inc: { revision: 1 } },
+        { returnDocument: 'after', session },
+      );
+      if (written === null) {
+        throw new TransactionAbort({
+          code: 'VALIDATION_FAILED',
+          errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_COURSE_GRANTS } }],
+        });
+      }
+      // docs/events.md: ids, the target, the interval and the course's chapters and owners; never names.
+      await this.events.publish(session, {
+        type: 'CourseAccessGranted',
+        version: EVENT_VERSION,
+        aggregate: { type: 'course', id: written._id },
+        data: {
+          courseId: written._id,
+          grantId: grant.id,
+          target,
+          validFrom: grant.validFrom?.toISOString() ?? null,
+          validTo: grant.validTo?.toISOString() ?? null,
+          chapterIds: written.chapterIds,
+          ownerIds: written.ownerIds,
+          createdByAdmin: grant.createdByAdmin,
+          creatorId: grant.creatorId,
+          version: written.revision,
+        },
       });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return this.refused('course.grant', 'course.grant-access', doc, e.appError);
-      throw e;
-    }
+      await noteIdempotentWrite(session, { id: grant.id });
+      return written;
+    });
+    if (!added.ok) return this.refused('course.grant', 'course.grant-access', doc, added.error);
+    const after = added.value;
     if (stored === grant) {
       this.audit.record({
         action: 'course.grant',
@@ -451,34 +548,30 @@ export class CoursesService {
       });
     }
     const facts = await this.chapters.chapterFacts(after.chapterIds);
-    const names = await this.giverNames([stored]);
+    const names = await this.grantNames([stored], principal.sub);
     return ok(toGrantView(after._id, stored, unreached(stored, after.chapterIds, facts), names));
   }
 
   /** deleteCourseAccessGrant (CRS-028): the grant and every grant inherited from it go (CourseAccessRevoked). */
   async deleteGrant(doc: CourseDocument, grantId: string, check: CourseWriteCheck): Promise<Result<void, AppError>> {
-    let after: CourseDocument;
-    try {
-      after = await withTransaction(this.mongo, async (session) => {
-        await this.requireAllowed(doc._id, check, session);
-        const written = await this.collection.findOneAndUpdate(
-          { _id: doc._id, 'accessGrants.id': grantId },
-          { $pull: { accessGrants: { id: grantId } }, $inc: { revision: 1 } },
-          { returnDocument: 'after', session },
-        );
-        if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        await this.events.publish(session, {
-          type: 'CourseAccessRevoked',
-          version: EVENT_VERSION,
-          aggregate: { type: 'course', id: doc._id },
-          data: { courseId: doc._id, grantId, version: written.revision },
-        });
-        return written;
+    const revoked = await transact(this.mongo, async (session) => {
+      await this.requireAllowed(doc._id, check, session);
+      const written = await this.collection.findOneAndUpdate(
+        { _id: doc._id, 'accessGrants.id': grantId },
+        { $pull: { accessGrants: { id: grantId } }, $inc: { revision: 1 } },
+        { returnDocument: 'after', session },
+      );
+      if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      await this.events.publish(session, {
+        type: 'CourseAccessRevoked',
+        version: EVENT_VERSION,
+        aggregate: { type: 'course', id: doc._id },
+        data: { courseId: doc._id, grantId, version: written.revision },
       });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return this.refused('course.revoke', 'course.grant-access', doc, e.appError);
-      throw e;
-    }
+      return written;
+    });
+    if (!revoked.ok) return this.refused('course.revoke', 'course.grant-access', doc, revoked.error);
+    const after = revoked.value;
     this.audit.record({
       action: 'course.revoke',
       outcome: 'success',
@@ -592,8 +685,7 @@ export class CoursesService {
 
   private async whyNot(id: string, session?: ClientSession): Promise<AppError> {
     const now = await this.collection.findOne({ _id: id }, session === undefined ? {} : { session });
-    if (now === null) return { code: 'NOT_FOUND' };
-    return { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+    return versionProblem(now);
   }
 
   private audited(action: string, doc: CourseDocument): void {

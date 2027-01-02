@@ -39,7 +39,6 @@
     "quizzesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}.",
     "groupsOnly": "Zobrazeno {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}.",
     "coursesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kurzu} few {# kurzů} other {# kurzů}}.",
-    "groupNames": "Názvy jsou načtené u {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}.",
     "people": "Hledání vrací nejvýš {max, number} jmen. Pokud hledaného nevidíte, zpřesněte ho."
   },
   "saveBar": {
@@ -84,5 +83,19 @@
     "stays": "Zůstane:",
     "close": "Zavřít",
     "pending": "Mažu…"
+  },
+  "origin": {
+    "authorOf": "Autor díla: {name}",
+    "source": "Zdroj",
+    "licenceOf": "Licence: {name}",
+    "ownWork": "vlastní dílo",
+    "withPermission": "použito se svolením",
+    "author": "Autor díla",
+    "sourceHint": "Název díla nebo webová adresa.",
+    "licence": "Licence",
+    "none": "Neuvedena",
+    "other": "Jiná",
+    "otherText": "Vlastní znění licence",
+    "title": "Původ díla"
   }
 }

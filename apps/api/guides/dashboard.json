@@ -54,7 +54,7 @@
             "items": []
           },
           {
-            "content": "<b>Moje kurzy</b>: kurzy, které vám vyučující zpřístupnil, s počtem kapitol (návod <i>Kurzy</i>).",
+            "content": "<b>Moje kurzy</b>: kurzy, které vám vyučující zpřístupnil, s počtem kapitol (návod <i>Kurzy</i>). Dokud žádný nemáte, blok nabídne <b>Zapsat se kódem</b> od vyučujícího.",
             "meta": {},
             "items": []
           },
@@ -64,7 +64,7 @@
             "items": []
           },
           {
-            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
+            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy; správce u nich čte i jméno vlastníka). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
             "meta": {},
             "items": []
           }
@@ -193,7 +193,7 @@
             "items": []
           },
           {
-            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, v Kurzech skupina a kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky; správce navíc to, co smí jen on.",
+            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, v Kurzech skupina a kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky; správce navíc to, co smí jen on. Na telefonu a tabletu bez myši popisuje prohlídka ovládání dotykem.",
             "meta": {},
             "items": []
           },

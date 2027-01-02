@@ -40,7 +40,14 @@ beforeAll(async () => {
     { db: () => t.db } as unknown as MongoClient,
     { getPictureIds: async () => new Map() } as unknown as ModelsPublicApi,
     { matchChapterIds: async () => [] },
-    { groupIdsOf, grantableGroup: async () => null, groupNames: async () => new Map() },
+    {
+      groupIdsOf,
+      grantableGroup: async () => null,
+      grantedGroups: async () => new Map(),
+      visibleGroupIds: async () => new Set(),
+      countLosing: async () => ({ students: 0, perKey: new Map() }),
+      courseNames: async () => new Map(),
+    },
   );
 });
 afterAll(async () => t.close());

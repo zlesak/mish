@@ -1,6 +1,8 @@
 // Ports of the `chapters` module: DI tokens (abstract classes) that other modules implement, so `chapters` depends on
 // an interface it owns and never imports those modules' internals (AR-03, AR-06).
 import type { Principal } from '@mish/service-kit';
+import type { LossCount, LossTarget } from '../../shared/access-loss';
+import type { GrantedGroup } from '../../shared/grant-group';
 
 // ---------------------------------------------------------------------------------------------------- users (R32)
 
@@ -49,6 +51,12 @@ export abstract class GroupDirectory {
   abstract groupIdsOf(sub: string): Promise<readonly string[]>;
   /** The group exists and the caller owns it, or is an admin (createChapterAccessGrant); null = GROUP_NOT_FOUND. */
   abstract grantableGroup(principal: Principal, groupId: string): Promise<{ id: string; name: string } | null>;
-  /** id → name of the groups among `ids` the caller may see (`groupName` of a grant); deleted and foreign ones left out. */
-  abstract groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** id → name and owner of the groups among `ids` that exist, for the grants of a chapter the caller manages. */
+  abstract grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>>;
+  /** Those of `ids` the caller owns (an admin: all that exist), for comparing readers (CH-070, CRS-019). */
+  abstract visibleGroupIds(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>>;
+  /** How many students the targets of a change are, each once (CRS-049). */
+  abstract countLosing(targets: readonly LossTarget[]): Promise<LossCount>;
+  /** id → name of the courses among `ids` (CRS-049; only for a teacher or an admin). */
+  abstract courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

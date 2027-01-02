@@ -13,9 +13,9 @@ import {
   type ResourceFacts,
   subjectSchema,
 } from '@mish/service-kit';
-import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
-import { literalRegex, queryText } from '../../shared/query-text';
+import { listSort } from '../../shared/list-query';
+import { queryText } from '../../shared/query-text';
 import { resultFacts, resultReadFilter } from './access';
 import {
   idSchema,
@@ -27,8 +27,10 @@ import {
   type ResultDocument,
 } from './attempt';
 import { analyseQuestions, FirstAttemptCollector, type AnalysisInput } from './item-analysis';
+import { resultsFilter } from './list-query';
 import { OverviewAccumulator, withAnalysis, type OverviewInput } from './overview';
 import { QuizzesForAssessment } from './ports';
+import { wordingOfQuestion, wordingOfResult } from './wording';
 import { queryValues } from '../../shared/query-values';
 
 const dateTime = z.iso.datetime({ offset: true });
@@ -157,8 +159,7 @@ export class ResultsService {
 
   /**
    * listQuizResults (AUTH-015, ASM-055, ASM-059, R46): a filter, never 403 for what the caller may read. `students` =
-   * the group / course filter already decided by ResultScope (PV-5, ASM-067): it is ANDed with `access`, never in place
-   * of it, so it only narrows. `learnersOnly` (#395) is ANDed the same way.
+   * the group / course filter already decided by ResultScope; `resultsFilter` only narrows `access` by it.
    */
   async list(
     query: ResultListQuery,
@@ -177,62 +178,7 @@ export class ResultsService {
       ? { userId: principal.sub }
       : resultReadFilter(filter, principal, owned);
     if (access === null) return empty;
-    const and: Filter<ResultDocument>[] = [access];
-    if (query.quizId !== undefined) and.push({ quizId: { $in: query.quizId } });
-    if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
-    if (query.userId !== undefined) and.push({ userId: { $in: query.userId } });
-    if (students !== undefined) and.push({ userId: { $in: [...students] } });
-    // #395: the stored mark of the attempt (`learner`, #383), the same as overview(); it never leaves the server. No
-    // index of its own: it rides on the access / quiz / user index scans, and staff trials are the rare case.
-    if (query.learnersOnly) and.push({ learner: true });
-    const name = normalizeSearchText(query.name ?? '');
-    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({
-        created: {
-          ...(query.createdFrom === undefined ? {} : { $gte: new Date(query.createdFrom) }),
-          ...(query.createdTo === undefined ? {} : { $lte: new Date(query.createdTo) }),
-        },
-      });
-    }
-    const where: Filter<ResultDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    // SRC-008: the two names are ordered by their folded keys.
-    const field = query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'userName' ? 'userNameKey' : query.sortBy;
-    const sort: Sort & Record<string, 1 | -1> = { [field]: dir, _id: dir };
-
-    let docs: ResultDocument[];
-    let total: number;
-    if (query.latestPerQuiz) {
-      const pipeline: Document[] = [
-        { $match: where },
-        { $project: LIST_PROJECTION },
-        { $sort: { created: -1, _id: -1 } },
-        { $group: { _id: '$quizId', doc: { $first: '$$ROOT' } } },
-        { $replaceRoot: { newRoot: '$doc' } },
-        {
-          $facet: {
-            page: [{ $sort: sort }, { $skip: query.page * query.size }, { $limit: query.size }],
-            total: [{ $count: 'n' }],
-          },
-        },
-      ];
-      const [out] = await this.results
-        .aggregate<{ page: ResultDocument[]; total: { n: number }[] }>(pipeline)
-        .toArray();
-      docs = out?.page ?? [];
-      total = out?.total[0]?.n ?? 0;
-    } else {
-      [docs, total] = await Promise.all([
-        this.results
-          .find(where, { projection: LIST_PROJECTION })
-          .sort(sort)
-          .skip(query.page * query.size)
-          .limit(query.size)
-          .toArray(),
-        this.results.countDocuments(where),
-      ]);
-    }
+    const { docs, total } = await this.page(query, resultsFilter(query, access, students));
 
     const ownedSet = new Set(owned);
     const foreign = docs.filter((d) => d.userId !== principal.sub);
@@ -255,6 +201,38 @@ export class ResultsService {
     };
   }
 
+  /** One page of the list and the count of all it has; `latestPerQuiz` keeps only the newest result of each quiz. */
+  private async page(query: ResultListQuery, where: Filter<ResultDocument>) {
+    const sort: Sort & Record<string, 1 | -1> = listSort(query);
+    if (!query.latestPerQuiz) {
+      const [docs, total] = await Promise.all([
+        this.results
+          .find(where, { projection: LIST_PROJECTION })
+          .sort(sort)
+          .skip(query.page * query.size)
+          .limit(query.size)
+          .toArray(),
+        this.results.countDocuments(where),
+      ]);
+      return { docs, total };
+    }
+    const pipeline: Document[] = [
+      { $match: where },
+      { $project: LIST_PROJECTION },
+      { $sort: { created: -1, _id: -1 } },
+      { $group: { _id: '$quizId', doc: { $first: '$$ROOT' } } },
+      { $replaceRoot: { newRoot: '$doc' } },
+      {
+        $facet: {
+          page: [{ $sort: sort }, { $skip: query.page * query.size }, { $limit: query.size }],
+          total: [{ $count: 'n' }],
+        },
+      },
+    ];
+    const [out] = await this.results.aggregate<{ page: ResultDocument[]; total: { n: number }[] }>(pipeline).toArray();
+    return { docs: out?.page ?? [], total: out?.total[0]?.n ?? 0 };
+  }
+
   // -------------------------------------------------------------------------------------------------------- overview
 
   /**
@@ -268,6 +246,17 @@ export class ResultsService {
    * result itself and "Moje výsledky" still show them.
    */
   async overview(quizId: string, students: readonly string[] | undefined = undefined) {
+    const { acc, first } = await this.readResults(quizId, students);
+    // ASM-080: which wording of each question is the current one; the numbers stay with the wording that was answered.
+    const questions = await this.quizzes.currentQuestions(quizId);
+    const current = questions && new Map(questions.map((q) => [q.questionId, wordingOfQuestion(q)] as const));
+    // AN-065 / MOD-033: the matrix names areas from the results themselves (the chosen area of each attempt's own
+    // model version), so no lookup in the current model.
+    return withAnalysis(acc.result(current), analyseQuestions(first));
+  }
+
+  /** The reading phase of the overview: one pass over the quiz's results into the two accumulators. */
+  private async readResults(quizId: string, students: readonly string[] | undefined) {
     const acc = new OverviewAccumulator(quizId);
     const first = new FirstAttemptCollector();
     // $eq pins the client-supplied id to a plain value match (CodeQL js/sql-injection).
@@ -281,27 +270,29 @@ export class ResultsService {
         userId: 1,
         name: 1,
         percentage: 1,
+        passPercent: 1,
         created: 1,
         attemptNumber: 1,
         completion: 1,
         'items.questionId': 1,
         'items.outcome': 1,
-        'items.question.questionText': 1,
-        'items.question.type': 1,
-        'items.textureAreas.chosen': 1,
-        'items.question.model.modelId': 1,
-        'items.question.model.textureId': 1,
+        'items.question': 1,
+        'items.textureAreas': 1,
         'items.answer': 1,
-        'items.correctAnswer.itemId': 1,
-        'items.correctAnswer.itemIds': 1,
+        'items.correctAnswer': 1,
       },
     });
     for await (const r of cursor) {
-      acc.add(r as unknown as OverviewInput);
-      first.add(r as unknown as AnalysisInput);
+      const seen = {
+        ...r,
+        items: r.items.map((i) => {
+          const { id, parts } = wordingOfResult(i);
+          return { ...i, wording: id, parts };
+        }),
+      };
+      acc.add(seen as unknown as OverviewInput);
+      first.add(seen as unknown as AnalysisInput);
     }
-    // AN-065 / MOD-033: the matrix names areas from the results themselves (the chosen area of each attempt's own
-    // model version), so no lookup in the current model.
-    return withAnalysis(acc.result(), analyseQuestions(first));
+    return { acc, first };
   }
 }

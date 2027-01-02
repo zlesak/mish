@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kapitola je výklad rozdělený do podkapitol. Vedle textu je 3D model, který k podkapitole patří; na užší obrazovce a na telefonu je model nahoře a text roluje pod ním."
+        "text": "Kapitola je výklad rozdělený do podkapitol. Vedle textu je 3D model, který k podkapitole patří; na užší obrazovce a na telefonu je model nahoře a text roluje pod ním. Pod obrázkem v textu může být malým písmem uvedený autor díla, zdroj a licence; zdroj s webovou adresou se otevírá jako odkaz. Učitelé a správci čtou pod názvem, kdo kapitolu spravuje (<b>Vlastník</b>), a liší-li se, i kdo ji založil (<b>Založil(a)</b>). U cizí kapitoly učitel čte, co s ní smí: číst ji, se sdílením ji i přidat do svého kurzu, jako spoluautor ji upravovat; o víc požádá vlastníka. Totéž stručně říká výpis kapitol."
       }
     },
     {
@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc.",
+            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc. Když kapitolu otevřete z výpisu, ve kterém jste hledali, a text hledané slovo obsahuje, otevře se na jeho výskytu s lištou hledání dole.",
             "meta": {},
             "items": []
           }
@@ -104,10 +104,17 @@
       }
     },
     {
+      "id": "p9",
+      "type": "paragraph",
+      "data": {
+        "text": "Odkaz na stránku mimo MISH se nejdřív zeptá a ukáže celou adresu. <b>Otevřít v novém okně</b> stránku otevře, <b>Zůstat v MISH</b> vás vrátí ke čtení."
+      }
+    },
+    {
       "id": "p7",
       "type": "paragraph",
       "data": {
-        "text": "Kapitolu otevřenou z kurzu doplní na konci poslední podkapitoly navigace kurzu: „Kapitola X z Y v kurzu“, odkaz <b>Další kapitola</b> na následující kapitolu kurzu, nebo v poslední kapitole <b>Zpět na kurz</b>. Pod textem je sekce <b>Ověřte si znalosti</b> s kvízy ke kapitole a vaším posledním výsledkem. Vlastník kapitoly vidí pod ní navíc panely <b>Zpřístupnění</b>, <b>Spolupracovníci</b> a <b>Dosah kapitoly</b> (návody <i>Zpřístupnit kapitolu</i> a <i>Analytika učení pro učitele</i>)."
+        "text": "Kapitolu otevřenou z kurzu doplní na konci poslední podkapitoly navigace kurzu: „Kapitola X z Y v kurzu“, odkaz <b>Další kapitola</b> na následující kapitolu kurzu, nebo v poslední kapitole <b>Zpět na kurz</b>. Pod textem je sekce <b>Ověřte si znalosti</b> s kvízy ke kapitole a vaším posledním výsledkem; u rozepsaného kvízu vede odkaz <b>Pokračovat v kvízu</b> zpět k pokusu a studentovi sekce říká, co z pokusů vidí vyučující; na počítači vás na ni na konci poslední podkapitoly upozorní řádek <i>Po kapitole následuje kvíz</i> s tlačítkem, které k ní přejde. Vlastník kapitoly vidí pod ní navíc panely <b>Zpřístupnění</b>, <b>Spolupracovníci</b> a <b>Dosah kapitoly</b> (návody <i>Zpřístupnit kapitolu</i> a <i>Analytika učení pro učitele</i>)."
       }
     },
     {

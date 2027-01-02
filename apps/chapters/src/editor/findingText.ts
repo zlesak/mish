@@ -34,6 +34,8 @@ export function findingText(
       return t('chapters:editor.findings.LINK_TEXT_NOT_DESCRIPTIVE', { text: text(finding, 'text') });
     case 'IMAGE_ALT_MISSING':
       return t('chapters:editor.findings.IMAGE_ALT_MISSING');
+    case 'IMAGE_CREDIT_MISSING':
+      return t('chapters:editor.findings.IMAGE_CREDIT_MISSING', { count: Number(finding.params?.['count'] ?? 1) });
     case 'SUBCHAPTER_WITHOUT_MODEL':
       return t('chapters:editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: text(finding, 'title') });
     case 'SUBCHAPTER_WITHOUT_TEXT':
@@ -66,6 +68,15 @@ export function findingText(
         kind: kind === 'model' ? 'model' : kind === 'quiz' ? 'quiz' : 'chapter',
       });
     }
+    case 'INTERNAL_LINK_DRAFT': {
+      const kind = text(finding, 'kind');
+      return t('chapters:editor.findings.INTERNAL_LINK_DRAFT', {
+        text: text(finding, 'text'),
+        kind: kind === 'model' ? 'model' : kind === 'quiz' ? 'quiz' : 'chapter',
+      });
+    }
+    case 'INTERNAL_LINK_RESTRICTED':
+      return t('chapters:editor.findings.INTERNAL_LINK_RESTRICTED', { text: text(finding, 'text') });
     case 'TABLE_HEADINGS_MISSING':
       return t('chapters:editor.findings.TABLE_HEADINGS_MISSING');
     case 'TABLE_CAPTION_MISSING':

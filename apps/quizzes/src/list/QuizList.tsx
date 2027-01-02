@@ -3,7 +3,8 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
-import { useListQuizResults } from '@mish/api-client/assessment';
+import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
+import { gradeOf, isPassed, passPercentOf } from '@mish/quiz-core';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { ListingBody } from '@mish/remote-kit/listing-body';
 import { filterChips, useListing, useSeenAuthors } from '@mish/remote-kit/use-listing';
@@ -18,7 +19,7 @@ import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { chapterHref } from '../common/chapter-link';
-import { gradeOf, gradeTone, PASS_PERCENT } from '../common/grade';
+import { gradeTone } from '../common/grade';
 import { hrefs } from '../routes';
 import {
   CHAPTER_OPTIONS,
@@ -86,11 +87,12 @@ function Listing({ Page, basePath }: PageProps) {
     { latestPerQuiz: true, size: PAGE_SIZE, quizId: shownIds },
     { query: { enabled: !staff && shownIds.length > 0, staleTime: 30_000, placeholderData: keepPreviousData } },
   );
-  const lastPercent = new Map(
-    (latest.data?.elements ?? []).map((result) => [result.quizId, result.percentage] as const),
-  );
-  // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
-  const authors = useSeenAuthors(query.data, (quiz) => [quiz.creatorId, quiz.creatorName ?? quiz.creatorId]);
+  const lastResults = new Map((latest.data?.elements ?? []).map((result) => [result.quizId, result] as const));
+  // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
+  const owners = useSeenAuthors(query.data, (quiz) => [
+    quiz.ownerId,
+    quiz.ownerName === null ? t('list.meta.unknownOwner') : quiz.ownerName,
+  ]);
   const listedName = (id: string) =>
     chapters.data?.elements.find((c) => c.id === id)?.name ??
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
@@ -100,7 +102,7 @@ function Listing({ Page, basePath }: PageProps) {
 
   const scopeLabel = useScopeLabel();
 
-  const chips = useChips({ values, teacher, staff, authors, chapterName, scopeLabel, update, setScope });
+  const chips = useChips({ values, teacher, staff, owners, chapterName, scopeLabel, update, setScope });
 
   // A student's hidden teacher filters (?state, ?scope from a shared link) do not count: they are never applied.
   const filtered =
@@ -142,7 +144,7 @@ function Listing({ Page, basePath }: PageProps) {
               <FilterFields
                 values={values}
                 staff={staff}
-                authors={[...authors].map(([id, label]) => ({ id, label }))}
+                owners={[...owners].map(([id, label]) => ({ id, label }))}
                 chapterName={chapterName}
                 onChange={(patch) => update(patch)}
               />
@@ -196,7 +198,7 @@ function Listing({ Page, basePath }: PageProps) {
               quiz={quiz}
               basePath={basePath}
               staff={staff}
-              lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
+              last={quiz.id ? lastResults.get(quiz.id) : undefined}
             />
           ))}
         </EntityList>
@@ -219,14 +221,14 @@ interface ChipSources {
   values: QuizFilters;
   teacher: boolean;
   staff: boolean;
-  authors: ReadonlyMap<string, string>;
+  owners: ReadonlyMap<string, string>;
   chapterName: (id: string) => string | undefined;
   scopeLabel: (scope: Scope) => string;
   update: (patch: Partial<QuizFilters>) => void;
   setScope: (scope: string) => void;
 }
 
-function useChips({ values, teacher, staff, authors, chapterName, scopeLabel, update, setScope }: ChipSources) {
+function useChips({ values, teacher, staff, owners, chapterName, scopeLabel, update, setScope }: ChipSources) {
   const { t } = useTranslation('quizzes');
   const format = useFormat();
   const day = (value: string) => format.date(`${value}T12:00:00Z`);
@@ -239,7 +241,13 @@ function useChips({ values, teacher, staff, authors, chapterName, scopeLabel, up
         id: 'state',
         label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
       },
-      { id: 'author', label: (id) => t('list.filters.chip.author', { name: authors.get(id) ?? id }) },
+      {
+        id: 'owner',
+        label: (id) => {
+          const name = owners.get(id);
+          return name === undefined ? t('list.filters.chip.ownerUnnamed') : t('list.filters.chip.owner', { name });
+        },
+      },
       { id: 'chapter', label: (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }) },
       staff && values.from && { id: 'from', label: t('list.filters.chip.from', { date: day(values.from) }) },
       staff && values.to && { id: 'to', label: t('list.filters.chip.to', { date: day(values.to) }) },
@@ -285,22 +293,41 @@ function ListEmpty({
   );
 }
 
+/** The student's latest result of a quiz, judged by the limit of its attempt. */
+function LastBadge({ result }: { result: QuickQuizResult }) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  const passPercent = passPercentOf(result.passPercent);
+  const percent = format.percentage(result.percentage, { score: { passPercent } });
+  return (
+    <StatusBadge
+      tone={gradeTone[gradeOf(result, passPercent)]}
+      label={isPassed(result, passPercent) ? t('list.lastPassed', { percent }) : t('list.lastFailed', { percent })}
+    />
+  );
+}
+
 function QuizRow({
   quiz,
   basePath,
   staff,
-  lastPercent,
+  last,
 }: {
   quiz: QuickQuiz;
   basePath: string;
   staff: boolean;
-  lastPercent: number | undefined;
+  last: QuickQuizResult | undefined;
 }) {
   const { t } = useTranslation('quizzes');
   const format = useFormat();
   // Name and description are the teacher's plain text (R42): rendered as text, never as markup.
   const name = quiz.name?.trim() || t('common.unnamed');
   const id = quiz.id ?? '';
+  // Left out (unlike null): the names could not be read, so none is shown.
+  const owner =
+    quiz.ownerName === undefined
+      ? null
+      : (quiz.ownerName ?? (staff && quiz.ownerId ? t('list.meta.unknownOwner') : null));
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
@@ -323,16 +350,7 @@ function QuizRow({
         // after the list, and nothing under it may move then.
         staff ? null : (
           <span key="result" className={styles.lastResult}>
-            {lastPercent === undefined ? null : (
-              <StatusBadge
-                tone={gradeTone[gradeOf(lastPercent)]}
-                label={
-                  lastPercent >= PASS_PERCENT
-                    ? t('list.lastPassed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
-                    : t('list.lastFailed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
-                }
-              />
-            )}
+            {last === undefined ? null : <LastBadge result={last} />}
           </span>
         ),
       ]}
@@ -347,9 +365,9 @@ function QuizRow({
         },
         { label: t('list.meta.questions'), value: format.number(quiz.questionCount) },
         { label: t('list.meta.points'), value: format.number(quiz.maxScore) },
-        // The author for everyone, as in chapters: the Autor filter offers these names, so a student sees whom they
+        // The owner for everyone, as in chapters: the Vlastník filter offers these names, so a student sees whom they
         // filter by (DEVCR-M3-7b NIT 2).
-        quiz.creatorName ? { label: t('list.meta.author'), value: quiz.creatorName } : null,
+        owner ? { label: t('list.meta.owner'), value: owner } : null,
         quiz.updated ? { label: t('list.meta.updated'), value: format.date(quiz.updated) } : null,
       ]}
     />

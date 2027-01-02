@@ -74,7 +74,8 @@
         "percentage": "⟦Ňěějlěpšíí škóřěě⟧",
         "name": "⟦Póóďlě kvíížů⟧",
         "userName": "⟦Póóďlě šťůůďěňťáá⟧"
-      }
+      },
+      "ownGroups": "⟦Jšóóů ťůů jěň váášě škůůpíňýý. Škůpííňý jííňýčh ůůčíťěělů vííďí jěěň óňíí á špřáávčě.⟧"
     },
     "grade": {
       "excellent": "⟦Výýbóřňěě⟧",
@@ -97,6 +98,7 @@
     "open": "⟦ÓÓťěvřííť⟧",
     "overviewLink": "⟦Přěěhlěď kvíížů⟧",
     "note": "⟦Výýšlěďěěk šmážááňéhóó kvížůů žůšťáává čííťělňýý; jěň ňěějďě kvííž špůšťííť žňóvůů.⟧",
+    "noteAdmin": "⟦Jáákó špřáávčě vííďíťěě výšlěěďký všěěčh kvížůů. Výšlěěďěk šmáážáňééhó kvíížů žůůšťáváá číťěělňý.⟧",
     "noteTeacher": "⟦Vííďíťěě výšlěěďký kvíížů, kťěěřé přáávě vláášťňíťěě. Výšlěěďěk šmáážáňééhó kvíížů žůůšťáváá číťěělňý.⟧"
   },
   "overview": {
@@ -126,6 +128,7 @@
       "students": "⟦Šťůůďěňťůů⟧",
       "average": "⟦Přůůměřňáá úšpěěšňóšť⟧"
     },
+    "fewStudents": "⟦Čííšlá výýčhážěějí jěěň ž {count,plural,one{póókůšůů jěďňóóhó šťůůďěňťáá} few{póókůšůů # šťůůďěňťůů} other{póókůšůů # šťůůďěňťůů}}, móóhóůů ťěďýý výpóóvíďááť ó kóóňkřéťňíím člóvěěků.⟧",
     "studentsLink": "⟦Výýšlěďkýý jěďňóóťlívýýčh šťůďěěňťů⟧",
     "distribution": {
       "title": "⟦Řóóžlóžěěňí výýšlěďkůů⟧",
@@ -151,6 +154,18 @@
         "MATCHING": "⟦Příířážóóváňíí⟧",
         "ORDERING": "⟦Šěěřážóóváňíí⟧",
         "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
+      },
+      "earlier": "⟦Ďříívějšíí žňěňíí⟧",
+      "changed": "⟦Ňěěkťěřéé óťáážký šěě pó óóďěvžďááňí žměěňílýý (žňěňíí, móžňóóšťí ňěěbó špřáávňá óóďpóvěěď) ňěbóó ž kvížůů žmížěělý. Ďříívějšíí žňěňíí šťójíí žvlášť, šěě švýmíí pókůůšý áá číšlýý.⟧",
+      "earlierNumbered": "⟦Ďříívějšíí žňěňíí {version, number}⟧",
+      "changedParts": "⟦žměěňěňóó: {parts}⟧",
+      "part": {
+        "TYPE": "⟦ťýýp óťáážký⟧",
+        "QUESTION_TEXT": "⟦žňěěňí⟧",
+        "HINT": "⟦ňáápóvěěďá⟧",
+        "OPTIONS": "⟦móóžňóšťíí⟧",
+        "MODEL": "⟦móóďěl ňěěbó ťěěxťůřáá⟧",
+        "CORRECT_ANSWER": "⟦špřáávňá óóďpóvěěď⟧"
       }
     },
     "quality": {
@@ -184,7 +199,8 @@
         "itemUnknown": "⟦Móóžňóšť {id}⟧",
         "text": "⟦Ťěěxť: „{text}“⟧",
         "none": "⟦Žááďňá špááťňá óóďpóvěěď šě ňěěópáákůjěě.⟧",
-        "tooFew": "⟦Póóďřóbňóóšťí óóďpóvěěďí šěě ůkáážóůů óď {count, number} šťůůďěňťůů, ábýý ňěšlóó póžňááť jěďňóóťlívčěě.⟧"
+        "tooFew": "⟦Póóďřóbňóóšťí óóďpóvěěďí šěě ůkáážóůů óď {count, number} šťůůďěňťůů, ábýý ňěšlóó póžňááť jěďňóóťlívčěě.⟧",
+        "captionEarlier": "⟦Ňěějčášťěější špááťňé óóďpóvěěďí ňáá óťáážků {number, number} ({wording})⟧"
       },
       "confusion": {
         "title": "⟦Kťěěřóůů óbláášť šťůďěěňťí výýbířáálí⟧",
@@ -193,8 +209,11 @@
         "count": "⟦Póóčěť⟧",
         "unknownArea": "⟦ÓÓblášť ůůž v móďěělů ňěěňí⟧",
         "none": "⟦Žááťím ňííkďó žááďňóůů óbláášť ňěvýýbřál.⟧",
-        "tooFew": "⟦Přěěhlěď výýběřůů šě ůůkážěě óď {count, number} šťůůďěňťůů.⟧"
-      }
+        "tooFew": "⟦Přěěhlěď výýběřůů šě ůůkážěě óď {count, number} šťůůďěňťůů.⟧",
+        "captionEarlier": "⟦Výýbřáňéé óbláášťí ůů óťáážký {number, number} ({wording}): póóčěť výýběřůů⟧"
+      },
+      "expandEarlier": "⟦Žóóbřážííť póďřóóbňóšťíí óťáážký {number, number} ({wording})⟧",
+      "collapseEarlier": "⟦Škřýýť póďřóóbňóšťíí óťáážký {number, number} ({wording})⟧"
     },
     "study": {
       "title": "⟦Šťůůďíůům á výýšlěďěěk⟧",

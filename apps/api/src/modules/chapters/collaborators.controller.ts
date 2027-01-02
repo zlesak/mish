@@ -14,7 +14,8 @@ import {
 import { permissionCheck, type AccessCheck } from './access';
 import { collaboratorIdSchema, collaboratorInputSchema, type ChapterDocument, type CollaboratorInput } from './chapter';
 import { ChapterLoader } from './chapter.loader';
-import { ChaptersService, type ChapterCollaboratorView } from './chapters.service';
+import type { ChapterCollaboratorView, CollaboratorImpactView } from './chapter-collaborators';
+import { ChaptersService } from './chapters.service';
 
 /** The permission of the collaborator writes, decided again in the write's transaction (T-B9-10). */
 export function collaboratorCheck(matrix: PermissionMatrix, principal: Principal): AccessCheck {
@@ -51,6 +52,16 @@ export class ChapterCollaboratorsController {
   @Operation('listChapterCollaborators', { load: ChapterLoader })
   async list(@LoadedResource() resource: ResourceFacts): Promise<{ elements: ChapterCollaboratorView[] }> {
     return { elements: await this.chapters.listCollaborators(chapterOf(resource)) };
+  }
+
+  /** CRS-049: asked before the removal, by those who may remove. */
+  @Get(':userId/impact')
+  @Operation('getChapterCollaboratorImpact', { load: ChapterLoader })
+  impact(
+    @LoadedResource() resource: ResourceFacts,
+    @Param('userId') rawUserId: string,
+  ): Promise<CollaboratorImpactView> {
+    return this.chapters.collaboratorImpact(chapterOf(resource), userIdOf(rawUserId));
   }
 
   @Put(':userId')

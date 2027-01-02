@@ -17,12 +17,13 @@ import {
 } from '../../src/check/index.js';
 
 const areas: AreaIndex = { skull: { tex1: ['a-red', 'a-green'] } };
+const CREDIT = { author: 'Jan Novák', license: 'CC0 1.0' };
 /** A chapter that passes the check: one subchapter with a model and text, everything described. */
 const clean = (): ChapterContent =>
   doc(
     h('s1', 1, 'Lebka'),
     p('p1', `Čelní kost je ${area('skull', 'tex1', 'a-red', 'červená oblast')}.`),
-    img('i1', 'Lebka zepředu'),
+    { ...img('i1', 'Lebka zepředu'), data: { ...img('i1', 'Lebka zepředu').data, credit: CREDIT } },
     table('t1'),
     h('s1a', 2, 'Detail'),
     p('p2', '<a href="https://example.org/atlas">Atlas kostí lebky</a>'),
@@ -278,6 +279,24 @@ describe('checkChapter (#49)', () => {
       ]);
     });
 
+    it('CH-070: a draft target and one some readers may not open are warnings, each link with its text', () => {
+      const draftTargets = new Set([targetKey({ kind: 'model', id: 'm_2' })]);
+      const restrictedTargets = new Set([targetKey({ kind: 'chapter', id: 'ch-1' })]);
+      expect(
+        checkChapter(withLinks, ctx({ draftTargets, restrictedTargets })).filter((f) =>
+          f.code.startsWith('INTERNAL_LINK_'),
+        ),
+      ).toEqual([
+        {
+          severity: 'warning',
+          code: 'INTERNAL_LINK_RESTRICTED',
+          blockId: 'p1',
+          params: { text: 'kapitolu', kind: 'chapter' },
+        },
+        { severity: 'warning', code: 'INTERNAL_LINK_DRAFT', blockId: 'p1', params: { text: 'model', kind: 'model' } },
+      ]);
+    });
+
     it("CH-035: a target not judged (no lookup yet) and the server's check (no lookup at all) report nothing", () => {
       expect(codes(withLinks)).not.toContain('INTERNAL_LINK_MISSING');
       expect(codes(withLinks, ctx({ missingTargets: new Set() }))).not.toContain('INTERNAL_LINK_MISSING');
@@ -384,5 +403,29 @@ describe('areaLinks (#615)', () => {
       `<mark class="texture-link" data-model-id="m" data-texture-id="t" data-area-id="${id}">x</mark>`;
     const blocks = [p('a', `<b>${link('one')}</b> a ${link('two')}`), h('s', 1, link('three'))];
     expect(areaLinks(doc(...blocks)).map((a) => a.areaId)).toEqual(['one', 'two', 'three']);
+  });
+});
+
+describe('IMAGE_CREDIT_MISSING (CH-069)', () => {
+  const credited = (id: string, credit?: { author?: string; source?: string; license?: string }) => {
+    const block = img(id, 'x');
+    return { ...block, data: { ...block.data, ...(credit ? { credit } : {}) } };
+  };
+  const of = (...blocks: ChapterContent['blocks']) =>
+    checkChapter(doc(h('s1', 1, 'L'), p('p', 'x'), ...blocks), ctx()).filter((f) => f.code === 'IMAGE_CREDIT_MISSING');
+
+  it('one warning for all pictures without an author or a licence, leading to the first of them', () => {
+    expect(
+      of(
+        credited('ok', { author: 'Jan', license: 'CC0 1.0' }),
+        credited('a', { author: 'Jan' }),
+        credited('b', { license: 'CC0 1.0' }),
+        credited('c'),
+      ),
+    ).toEqual([{ severity: 'warning', code: 'IMAGE_CREDIT_MISSING', blockId: 'a', params: { count: 3 } }]);
+  });
+
+  it('a source is not required', () => {
+    expect(of(credited('ok', { author: 'Jan', license: 'own-work' }))).toEqual([]);
   });
 });

@@ -113,6 +113,9 @@ export const overview = (quizId: string, over: Record<string, unknown> = {}) => 
   questions: [
     {
       questionId: 'q1',
+      number: 1,
+      wordingId: 'w1',
+      earlierWording: false,
       questionText: 'Jedna',
       type: 'SINGLE_CHOICE',
       resultCount: 14,
@@ -121,6 +124,9 @@ export const overview = (quizId: string, over: Record<string, unknown> = {}) => 
     },
     {
       questionId: 'q2',
+      number: 2,
+      wordingId: 'w2',
+      earlierWording: false,
       questionText: 'Dvě',
       type: 'SINGLE_CHOICE',
       resultCount: 14,
@@ -129,6 +135,9 @@ export const overview = (quizId: string, over: Record<string, unknown> = {}) => 
     },
     {
       questionId: 'q3',
+      number: 3,
+      wordingId: 'w3',
+      earlierWording: false,
       questionText: 'Tři',
       type: 'SINGLE_CHOICE',
       resultCount: 14,

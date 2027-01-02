@@ -85,11 +85,13 @@ components:
           description: Název entity.
         creatorId:
           type: [string, 'null']
-          description: Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6, #113).
+          description: Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6, #113). Student ho nedostává (`null`).
           readOnly: true
         creatorName:
           type: [string, 'null']
-          description: Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+          description: |
+            Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+            a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
           readOnly: true
         created:
           type: [string, 'null']
@@ -121,7 +123,9 @@ components:
       description: |
         Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
         když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
-        `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+        `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+        odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+        (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
 
     VersionInput:
       type: object
@@ -642,6 +646,7 @@ components:
       description: |
         Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
         bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+        Podle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
       required: false
       schema:
         type: string
@@ -679,7 +684,7 @@ components:
       in: query
       description: |
         Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
-        SRC-021, zlesak/mish#253).
+        SRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
       required: false
       style: form
       explode: true
@@ -688,7 +693,9 @@ components:
     CreatorName:
       name: creatorName
       in: query
-      description: Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).
+      description: |
+        Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). Jen učitel a správce, student
+        dostane `403 ROLE_REQUIRED`.
       required: false
       schema:
         $ref: '#/components/schemas/QueryText'
@@ -741,10 +748,13 @@ components:
       name: ownerId
       in: query
       required: false
-      description: Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91, #57).
+      description: |
+        Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+        opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
+      style: form
+      explode: true
       schema:
-        type: string
-        maxLength: 255
+        $ref: '#/components/schemas/SubFilter'
     DeleteVersion:
       name: version
       in: query

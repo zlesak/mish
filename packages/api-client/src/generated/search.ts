@@ -56,7 +56,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -116,6 +117,12 @@ export const QuickChapterMyRight = {
  * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
  */
 export type QuickChapter = EntityBase & {
+  /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
    * `ownerId = creatorId`; změna vlastníka (`changeChapterOwner`) mění jen `ownerId`. `null` =
@@ -222,7 +229,9 @@ export type QueryText = string;
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -765,6 +774,34 @@ export interface ChapterCollaboratorList {
   elements: ChapterCollaborator[];
 }
 
+export type CollaboratorImpactCoursesItem = {
+  courseId: Id;
+  name: string;
+  /** @minimum 0 */
+  students: number;
+  everyone: boolean;
+};
+
+/**
+ * Co vezme odebrání spolupracovníka (CRS-049).
+ */
+export interface CollaboratorImpact {
+  /**
+   * Studenti, kteří kapitolu přestanou číst, každý jednou.
+   * @minimum 0
+   */
+  students: number;
+  /** Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý. */
+  everyone: boolean;
+  /**
+   * Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+   * @nullable
+   */
+  from: string | null;
+  /** Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu. */
+  courses: CollaboratorImpactCoursesItem[];
+}
+
 /**
  * Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic.
  */
@@ -855,6 +892,10 @@ export interface ContentBlock {
  * zod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005
  * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
  * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
+ *
+ * **Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se
+ * stejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,
+ * prázdné vynechá a bez jediného údaje klíč `credit` neuloží.
  *
  * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
  * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
@@ -960,7 +1001,7 @@ export type ContentFindingParams = { [key: string]: unknown };
  */
 export interface ContentFinding {
   /**
-   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `SUBCHAPTER_WITHOUT_MODEL`.
+   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `IMAGE_CREDIT_MISSING` (jeden nález za kapitolu, `params.count`), `SUBCHAPTER_WITHOUT_MODEL`.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   code: string;
@@ -1068,12 +1109,19 @@ export type ChapterAccessGrant = AccessGrantInput & {
   /** Platí právě teď (uvnitř intervalu od–do). */
   readonly active?: boolean;
   /**
-   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
-   * (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
-   * popisek ukáže UI.
+   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`, i cizí (CRS-019: výpis čtou jen ti,
+   * kdo smějí zpřístupnění kapitoly spravovat); `null` = skupina už neexistuje (CRS-020). Neutrální popisek
+   * ukáže UI.
    * @nullable
    */
   readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
   /**
    * Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
    * neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil

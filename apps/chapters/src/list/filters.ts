@@ -24,8 +24,8 @@ export const filterSchema = {
   scope: { kind: 'enum', values: scopes, defaultValue: 'all' },
   /** Stav: teachers only (a student sees published chapters only, D7); both ticked = no filter (#253). */
   state: { kind: 'values' },
-  /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
-  author: { kind: 'values' },
+  /** Vlastník: the current owners' `sub` (ownerId), several at once (#253, SRC-021); chosen, it says whose instead of "Moje". */
+  owner: { kind: 'values' },
   /** Obsahuje model: the models' ids (`modelId`, exact), several at once = any of them (#253, SRC-021). */
   model: { kind: 'values' },
   from: { kind: 'day' },
@@ -43,17 +43,17 @@ export const filterSchema = {
 export type ChapterFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
-export const panelKeys = ['state', 'author', 'model', 'from', 'to'] as const;
+export const panelKeys = ['state', 'owner', 'model', 'from', 'to'] as const;
 /**
- * The panel criteria a student has (#253, compact): Autor and Obsahuje model. No Stav (D7) and no Upraveno od–do: a
+ * The panel criteria a student has (#253, compact): Vlastník and Obsahuje model. No Stav (D7) and no Upraveno od–do: a
  * student reads published chapters, when a teacher last edited one is the teacher's concern.
  */
-export const studentPanelKeys = ['author', 'model'] as const;
+export const studentPanelKeys = ['owner', 'model'] as const;
 
 /**
  * The `listChapters` query for the URL state. A student's request never carries the teacher-only filters (scope,
  * state, dates): a draft filter would only show them an empty list (D7), and "Moje" means nothing for a reader.
- * Several authors or models are a repeated parameter, an OR within the filter (SRC-021).
+ * Several owners or models are a repeated parameter, an OR within the filter (SRC-021).
  */
 export function listParams(
   values: ChapterFilters,
@@ -66,13 +66,13 @@ export function listParams(
   // #391: never more than the API accepts; the listing tells the user when the text was shortened.
   const search = shortenQuery(values.q, MAX_SEARCH_TEXT).text;
   if (search) params.searchText = search;
-  if (values.author.length > 0) params.creatorId = [...values.author];
+  if (values.owner.length > 0) params.ownerId = [...values.owner];
   if (values.model.length > 0) params.modelId = [...values.model];
   if (viewer.isTeacher) {
     const range = toUtcDayRange(values.from, values.to, timeZone);
     if (range.from) params.updatedFrom = range.from;
     if (range.to) params.updatedTo = range.to;
-    if (values.scope !== 'all' && viewer.userId) params.ownerId = viewer.userId;
+    if (values.scope !== 'all' && viewer.userId && values.owner.length === 0) params.ownerId = [viewer.userId];
     const state = values.scope === 'mine-drafts' ? 'draft' : stateOf(values.state);
     if (state) params.state = state;
   }

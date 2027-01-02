@@ -4,8 +4,14 @@
 import { Fragment, useId, useState, type ComponentType } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { useListQuizResults, useListQuizResultStudents, type QuizResultStudent } from '@mish/api-client/assessment';
+import {
+  useListQuizResults,
+  useListQuizResultStudents,
+  type QuickQuizResult,
+  type QuizResultStudent,
+} from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { gradeOf, passPercentOf, type Grade } from '@mish/quiz-core';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { ListingBody } from '@mish/remote-kit/listing-body';
 import { filterChips, useListing } from '@mish/remote-kit/use-listing';
@@ -17,7 +23,7 @@ import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
-import { gradeOf, gradeTone, type Grade } from '../common/grade';
+import { gradeTone } from '../common/grade';
 import { useQuizNames } from '../common/useChapterNames';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
@@ -208,13 +214,13 @@ function StudentRow({ row, quizId, basePath }: { row: QuizResultStudent; quizId:
           <span className={styles.cellLabel} aria-hidden="true">
             {t('students.last')}
           </span>
-          <Score percentage={row.last.percentage} />
+          <Score result={row.last} />
         </td>
         <td role="cell">
           <span className={styles.cellLabel} aria-hidden="true">
             {t('students.best')}
           </span>
-          <Score percentage={row.best.percentage} />
+          <Score result={row.best} />
         </td>
         <td role="cell">
           <span className={styles.cellLabel} aria-hidden="true">
@@ -289,7 +295,7 @@ function Attempts({
             </Link>
             {result.created ? <span>{format.dateTime(result.created)}</span> : null}
             <span>{t('results.meta.scoreValue', { score: result.totalScore, max: result.maxScore })}</span>
-            <Score percentage={result.percentage} />
+            <Score result={result} />
             {result.completion === 'expired' ? <span>{t('results.meta.expired')}</span> : null}
           </li>
         ))}
@@ -306,10 +312,11 @@ function Attempts({
   );
 }
 
-function Score({ percentage }: { percentage: number }) {
+function Score({ result }: { result: QuizResultStudent['last'] | QuickQuizResult }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
-  const grade: Grade = gradeOf(percentage);
+  const passPercent = passPercentOf(result.passPercent);
+  const grade: Grade = gradeOf(result, passPercent);
   const words = {
     excellent: t('results.grade.excellent'),
     good: t('results.grade.good'),
@@ -318,7 +325,7 @@ function Score({ percentage }: { percentage: number }) {
   };
   return (
     <span className={styles.score}>
-      <span>{format.percentage(percentage, { wholeDown: true })}</span>
+      <span>{format.percentage(result.percentage, { score: { passPercent } })}</span>
       <StatusBadge tone={gradeTone[grade]} label={words[grade]} />
     </span>
   );

@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Collection, Filter, MongoClient, Sort } from 'mongodb';
+import type { Collection, MongoClient, Sort } from 'mongodb';
 import { normalizeSearchText } from '@mish/content';
 import { KIT_MONGO, type PendingFilter, type Principal } from '@mish/service-kit';
-import { literalRegex } from '../../shared/query-text';
+import { listSort } from '../../shared/list-query';
 import { ModelsPublicApi } from '../models';
 import { filterNeedsGroups, readFilter } from './access';
 import {
@@ -13,6 +13,7 @@ import {
   type ListQuery,
   type QuickChapterView,
 } from './chapter';
+import { chapterFilter } from './list-query';
 import { withModelPictures } from './model-pictures';
 import { ChapterTextSearch, GroupDirectory } from './ports';
 
@@ -53,51 +54,18 @@ export class ChapterListing {
     const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
     const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return empty;
-    const and: Filter<ChapterDocument>[] = [access];
-    // SRC-026 (R101): the course editor's picker – the caller's own chapters and the ones shared with her.
-    if (shareable === 'mine')
-      and.push({ $or: [{ ownerId: principal.sub }, { 'collaborators.userId': principal.sub }] });
-    // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
-    // SRC-008: every name is matched on its stored folded key, the typed text folded the same way and then escaped.
-    const name = normalizeSearchText(query.name ?? '');
-    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
-    // SRC-007, R26: `searchText` = the name contains it (here, at once) OR the indexed text contains every word of it
-    // (the `search` projection, after its consumer ran, AS-05). The ids come without authorization; the access filter
-    // above and the other filters still apply to them.
+    // SRC-007: the index is asked only when the typed text has a word to look for.
     const searchText = query.searchText?.trim();
-    const searchKey = normalizeSearchText(searchText ?? '');
-    if (searchText && searchKey) {
-      const ids = await this.search.matchChapterIds(searchText);
-      and.push({ $or: [{ nameKey: { $regex: literalRegex(searchKey) } }, { _id: { $in: [...ids] } }] });
-    }
-    if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
-    const creatorName = normalizeSearchText(query.creatorName ?? '');
-    if (creatorName) and.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
-    if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
-    if (query.state !== undefined) and.push({ state: query.state });
-    if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
-    // CH-039 (PV-8): the stored projection; the caller's filter is then chapter.list-issues' alone (the controller).
-    if (query.hasIssues === true) and.push({ issueCount: { $gt: 0 } });
+    const textIds =
+      searchText && normalizeSearchText(searchText) ? await this.search.matchChapterIds(searchText) : undefined;
+    let namedModelIds: readonly string[] | undefined;
     if (query.modelName !== undefined && normalizeSearchText(query.modelName)) {
-      const ids = await this.models.findModelIdsByName(query.modelName.trim());
-      if (ids.length === 0) return empty;
-      and.push({ modelIds: { $in: [...ids] } });
+      namedModelIds = await this.models.findModelIdsByName(query.modelName.trim());
+      if (namedModelIds.length === 0) return empty;
     }
-    const range = (from?: string, to?: string) => ({
-      ...(from === undefined ? {} : { $gte: new Date(from) }),
-      ...(to === undefined ? {} : { $lte: new Date(to) }),
-    });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({ created: range(query.createdFrom, query.createdTo) });
-    }
-    if (query.updatedFrom !== undefined || query.updatedTo !== undefined) {
-      and.push({ updated: range(query.updatedFrom, query.updatedTo) });
-    }
-    const where: Filter<ChapterDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    const field =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const sort: Sort = { [field]: dir, _id: dir };
+    const sharedWith = shareable === 'mine' ? principal.sub : undefined;
+    const where = chapterFilter(query, { access, sharedWith, textIds, namedModelIds });
+    const sort: Sort = listSort(query);
     const [docs, total] = await Promise.all([
       this.collection
         .find(where, { projection: LIST_PROJECTION })

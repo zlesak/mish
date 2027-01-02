@@ -25,6 +25,8 @@ security:
 tags:
   - name: attempts
     description: Pokusy o kvíz.
+  - name: trials
+    description: Zkouška kvízu učitelem nebo správcem; nic se neukládá.
   - name: results
     description: Výsledky pokusů a přehled po kvízu.
 paths:
@@ -109,6 +111,86 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+
+  /attempts/trials:
+    post:
+      tags: [trials]
+      operationId: startQuizTrial
+      summary: Zkouška kvízu (nic se neukládá)
+      description: |
+        Otázky kvízu ve studentském tvaru (bez klíče, R41, R50) z jeho uloženého stavu, i konceptu. **Nic nezapíše**:
+        žádný pokus, výsledek, úlohu ani událost (ASM-090). Akce `quiz.try-own` (vlastník a správce jakýkoli svůj
+        stav), `quiz.try-others` (jiný učitel jen publikovaný kvíz, který smí spustit; správce jakýkoli); student
+        `403`. Otázky, které teď položit nejde (nedokončené, model nebo oblast chybí), vynechá a jejich čísla uvede
+        v `leftOut` (QZ-081). Publikovaný kvíz, který studenti nespustí (R43), zkusí jen vlastník a správce
+        (`startable: false`); jiný učitel dostane `422 QUIZ_NEEDS_REPAIR` jako při startu pokusu, i u vyhodnocení.
+        Pro limit brány platí totéž co pro pokusy.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.try-own, quiz.try-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttemptStart'
+      responses:
+        '200':
+          description: Zkouška.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizTrial'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+  /attempts/trials/score:
+    post:
+      tags: [trials]
+      operationId: scoreQuizTrial
+      summary: Vyhodnocení zkoušky (nic se neukládá)
+      description: |
+        Ohodnotí odpovědi zkoušky proti kvízu, jak je uložený teď, a nic nezapíše (ASM-090). Klient vrací, co mu
+        bylo ukázáno (`presentation`: pořadí položek a písmena oblastí); server z ní přijme jen rozmístění, které
+        odpovídá otázkám. Změněný kvíz nebo model → `409 VERSION_CONFLICT` (ASM-092). Vlastník a správce dostanou
+        vyhodnocení se správnými odpověďmi vždy, jiný učitel jen u kvízu s `showCorrectAnswers`; jinak `403` bez
+        ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem). Tělo smí mít 1 MiB (celá zkouška
+        jde najednou), jen pro učitele a správce.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [quiz.try-own, quiz.try-others]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuizTrialScore'
+      responses:
+        '200':
+          description: Vyhodnocení.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizTrialResult'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/StaleUpdate'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
 
   /attempts/mine:
     get:
@@ -439,7 +521,8 @@ paths:
       operationId: listQuizResultStudents
       summary: Výsledky jednoho kvízu po studentech (#1000)
       description: |
-        Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+        Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+        hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
         které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
         právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
         `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -460,7 +543,7 @@ paths:
           required: false
           description: |
             Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního
-            výsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.
+            výsledku, nejlepší výsledek (splněný před nesplněným, pak procenta). Stejné hodnoty rozhodne `userId`.
           schema:
             type: string
             enum: [userName, lastSubmitted, lastPercentage, bestPercentage]
@@ -515,7 +598,8 @@ paths:
       summary: Přehled výsledků jednoho kvízu (#56)
       description: |
         Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
-        (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+        (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+        v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
         (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
 
         **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -666,6 +750,124 @@ components:
         quizId:
           $ref: './common.yaml#/components/schemas/Id'
 
+    QuizTrial:
+      type: object
+      description: Zkouška kvízu (ASM-090); nikde se neukládá.
+      required:
+        [quizId, quizVersion, quizName, chapterId, chapterName, timeLimit, passPercent, scored, startable, questions, leftOut]
+      properties:
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        quizVersion:
+          type: integer
+          minimum: 1
+          description: Verze kvízu, ze které jsou otázky; vrací se s vyhodnocením.
+        quizName:
+          type: string
+        chapterId:
+          type: [string, 'null']
+        chapterName:
+          type: [string, 'null']
+        timeLimit:
+          type: integer
+          minimum: 0
+          description: Limit v minutách, `0` bez limitu; hlídá ho jen prohlížeč.
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+        scored:
+          type: boolean
+          description: Zda zkouška skončí vyhodnocením (ASM-091).
+        startable:
+          type: boolean
+          description: |
+            `false` = publikovaný kvíz teď studenti nespustí (R43); zkouší ho jen vlastník a správce (QZ-080).
+        questions:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AttemptQuestion'
+        leftOut:
+          type: array
+          description: Čísla otázek kvízu, které zkouška vynechala (QZ-081).
+          maxItems: 100
+          items:
+            type: integer
+            minimum: 1
+
+    QuizTrialShown:
+      type: object
+      description: Jak byla otázka ukázána.
+      required: [questionId]
+      properties:
+        questionId:
+          $ref: './quiz.yaml#/components/schemas/QuestionId'
+        order:
+          type: array
+          description: Seřazování a přiřazování – pořadí ukázaných položek.
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 64
+        colors:
+          type: string
+          description: Otázka na texturu – barvy ukázaných písmen v pořadí od A, bez oddělovače (`#rrggbb#rrggbb…`).
+          maxLength: 127946
+
+    QuizTrialScore:
+      type: object
+      required: [quizId, quizVersion, presentation, answers]
+      properties:
+        quizId:
+          $ref: './common.yaml#/components/schemas/Id'
+        quizVersion:
+          type: integer
+        presentation:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/QuizTrialShown'
+        answers:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [questionId, answer]
+            properties:
+              questionId:
+                $ref: './quiz.yaml#/components/schemas/QuestionId'
+              answer:
+                $ref: '#/components/schemas/StudentAnswer'
+
+    QuizTrialResult:
+      type: object
+      description: Vyhodnocení zkoušky; nikde se neukládá.
+      required:
+        [totalScore, maxScore, percentage, passPercent, studentsSeeAnswers, items]
+      properties:
+        totalScore:
+          type: integer
+          minimum: 0
+        maxScore:
+          type: integer
+          minimum: 0
+        percentage:
+          type: number
+          minimum: 0
+          maximum: 100
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+        studentsSeeAnswers:
+          type: boolean
+          description: Nastavení kvízu `showCorrectAnswers`.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizResultItem'
+
     AttemptState:
       type: string
       description: |
@@ -724,6 +926,13 @@ components:
                 - $ref: './common.yaml#/components/schemas/Id'
                 - type: 'null'
               description: Výsledek uzavřeného pokusu; `null`, dokud pokus běží.
+            passPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: |
+                Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji
+                posílá vždy; bez hodnoty platí 60.
 
     MyAttempt:
       description: Vlastní pokus pro přehled (v1.1, ASM-065) – souhrn s názvem kvízu ze snímku pokusu.
@@ -1209,6 +1418,13 @@ components:
               minimum: 0
               maximum: 100
               description: '`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'
+            passPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: |
+                Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *
+                maxScore`. Server ji posílá vždy; bez hodnoty platí 60.
 
     QuizResult:
       description: Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).
@@ -1337,6 +1553,11 @@ components:
         created:
           type: string
           format: date-time
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.
 
     QuizResultStudent:
       type: object
@@ -1413,16 +1634,72 @@ components:
                 minimum: 0
         questions:
           type: array
-          description: Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu.
+          description: |
+            Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se
+            nikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle
+            posledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak
+            dřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.
           items:
             type: object
-            required: [questionId, questionText, type, resultCount, correctShare, unansweredShare]
+            required:
+              - questionId
+              - number
+              - wordingId
+              - earlierWording
+              - questionText
+              - type
+              - resultCount
+              - correctShare
+              - unansweredShare
             properties:
               questionId:
                 $ref: './quiz.yaml#/components/schemas/QuestionId'
+              number:
+                type: integer
+                minimum: 1
+                description: |
+                  Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U
+                  smazaného kvízu pořadí v tomto seznamu.
+              changed:
+                type: array
+                description: |
+                  Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se
+                  liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
+                items:
+                  type: string
+                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER]
+              wordingId:
+                type: string
+                maxLength: 64
+                description: |
+                  Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
+                  i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+              earlierWording:
+                type: boolean
+                description: |
+                  `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
+                  současným zněním to naposledy viděné.
               questionText:
                 type: string
-                description: Znění ze snímku nejnovějšího výsledku, který otázku obsahuje.
+                description: Znění, které studenti této položky viděli.
+              options:
+                type: array
+                description: Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`).
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [itemId, text]
+                  properties:
+                    itemId:
+                      $ref: './quiz.yaml#/components/schemas/ItemId'
+                    text:
+                      type: string
+              analysedStudents:
+                type: integer
+                minimum: 0
+                description: |
+                  Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a
+                  posuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).
               type:
                 $ref: './quiz.yaml#/components/schemas/QuestionType'
               resultCount:

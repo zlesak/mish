@@ -220,6 +220,12 @@ export interface WeakSpot {
   quizId: Id;
   quizName: string;
   percentage: Percentage;
+  /**
+   * Hranice splnění pokusu, podle které je výsledek posouzen (ASM-075); bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
   chapterId?: Id;
   chapterName?: string;
   /**
@@ -285,6 +291,12 @@ export interface QuizAverage {
   quizName: string;
   own: Percentage;
   /**
+   * Hranice splnění posledního výsledku (ASM-075), pro jeho zaokrouhlení; bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
+  /**
    * Průměr posledních výsledků všech studentů kvízu jako pásmo po 5 bodech (vedle vlastního přesného výsledku
    * se nevrací přesně); `null` při méně než 5 studentech (AN-033).
    */
@@ -298,7 +310,7 @@ export interface LearningSummary {
   /** Počty kapitol z postupu čtení (jen kapitoly, které student teď smí číst). */
   chapters: LearningSummaryChapters;
   /**
-   * Kvízy, jejichž poslední výsledek je pod 60 % (AN-031), od nejnižšího.
+   * Kvízy, jejichž poslední výsledek nesplnil hranici svého pokusu (AN-031, ASM-075), od nejnižšího.
    * @maxItems 20
    */
   weakSpots: WeakSpot[];
@@ -312,11 +324,13 @@ export interface LearningSummary {
 }
 
 /**
- * Stav příznaků `analytics.collect` (T1 a příjem) a `analytics.client` (sběrač T2).
+ * Stav příznaků `analytics.collect` (T1 a příjem), `analytics.client` (sběrač T2) a `analytics.reading-time` (doba čtení).
  */
 export type LearningDataCollection = {
   collect: boolean;
   client: boolean;
+  /** `false` = provozovatel dobu čtení podkapitoly neměří (AN-047). */
+  readingTime: boolean;
 };
 
 export interface LearningPreferences {
@@ -367,7 +381,7 @@ export interface LearningDataCategory {
  * Co se o přihlášeném sbírá (R74, AN-051).
  */
 export interface LearningData {
-  /** Stav příznaků `analytics.collect` (T1 a příjem) a `analytics.client` (sběrač T2). */
+  /** Stav příznaků `analytics.collect` (T1 a příjem), `analytics.client` (sběrač T2) a `analytics.reading-time` (doba čtení). */
   collection: LearningDataCollection;
   objection: LearningPreferences;
   /**
@@ -394,7 +408,8 @@ export type ChapterReachSubchaptersItem = {
   title: string;
   /**
    * Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je
-   * otevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026).
+   * otevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026), a vždy, když se doba čtení
+   *   neměří (AN-047): bez ní by šlo otevření poznat jen z dočtení.
    * @minimum 5
    * @nullable
    */
@@ -415,6 +430,11 @@ export type ChapterReachSubchaptersItem = {
 };
 
 export interface ChapterReach {
+  /**
+   * `false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` i
+   * `opened` jsou `null` u všech podkapitol a UI místo nich řekne proč.
+   */
+  readingTimeMeasured: boolean;
   chapterId: Id;
   /**
    * Počet různých studentů (bez námitky), kteří kapitolu otevřeli; `null`, když kapitolu otevřelo méně než 5
@@ -596,7 +616,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -627,7 +648,9 @@ export interface EntityBase {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -1223,7 +1246,8 @@ export const getIngestLearningEventsUrl = () => {
  * nebo přihlášený s rolí `teacher` či `admin` (AN-012: záznamy jen studentů) → `202` a nic se nezapíše;
  * objekt, který volající nesmí číst (kapitola, podkapitola mimo osnovu, nepublikovaný cizí model, kvíz bez
  * běžícího pokusu volajícího), se zahodí a jen započte (AN-044). Hodnoty server ořízne (AN-045): doba na
- * 30 min, počty gest na 10 000, UV na násobky 1/256. Čas záznamu je čas přijetí serverem, ne čas klienta.
+ * 30 min, počty gest na 10 000, UV na násobky 1/256. Při vypnutém
+ * `analytics.reading-time` server události `subchapter-dwell` zahodí (AN-047); ostatní z dávky zapíše. Čas záznamu je čas přijetí serverem, ne čas klienta.
  * Log příjmu nese jen počty, nikdy pseudonym ani obsah události (S9).
  * @summary Přijmout dávku učebních událostí z prohlížeče (T2)
  */
@@ -1293,7 +1317,8 @@ export type IngestLearningEventsMutationVariables = { data: LearningEventBatch }
  * nebo přihlášený s rolí `teacher` či `admin` (AN-012: záznamy jen studentů) → `202` a nic se nezapíše;
  * objekt, který volající nesmí číst (kapitola, podkapitola mimo osnovu, nepublikovaný cizí model, kvíz bez
  * běžícího pokusu volajícího), se zahodí a jen započte (AN-044). Hodnoty server ořízne (AN-045): doba na
- * 30 min, počty gest na 10 000, UV na násobky 1/256. Čas záznamu je čas přijetí serverem, ne čas klienta.
+ * 30 min, počty gest na 10 000, UV na násobky 1/256. Při vypnutém
+ * `analytics.reading-time` server události `subchapter-dwell` zahodí (AN-047); ostatní z dávky zapíše. Čas záznamu je čas přijetí serverem, ne čas klienta.
  * Log příjmu nese jen počty, nikdy pseudonym ani obsah události (S9).
  * @summary Přijmout dávku učebních událostí z prohlížeče (T2)
  */

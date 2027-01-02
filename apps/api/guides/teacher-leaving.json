@@ -1,0 +1,103 @@
+{
+  "id": "teacher-leaving",
+  "title": "Odchod učitele",
+  "area": "account",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Když učitel odchází, je potřeba předat, co má po něm fungovat dál. Vlastníka modelu, kapitoly, kvízu a skupiny mění jen správce. Učitel si sám může přibrat kolegu ke kapitole nebo ke kurzu a smazat, co už nemá zůstat."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Co udělá učitel před odchodem",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Kapitoly: v detailu své kapitoly v panelu <b>Spolupracovníci</b> přidejte kolegu s právem <b>Upravovat</b>. Vlastníkem zůstáváte, dokud ho správce nezmění.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kurzy: v editoru kurzu v části <b>Vlastníci</b> zvolte <b>Přidat spoluvlastníka</b>. Spoluvlastník kurz upravuje a zpřístupňuje, vaše kapitoly tím ale sdílené nemá.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Modely, kvízy a skupiny: spolupracovníky nemají. Napište správci, komu je má předat.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Co už nemá zůstat, smažte: kapitolu v editoru (<b>Smazat kapitolu</b>), kvíz a model z jejich detailu, kurz v editoru kurzu a skupinu na její stránce. Smazání nejde vrátit a studenti o smazané přijdou. Model, který nějaká kapitola nebo kvíz používá, smazat nejde.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h4",
+      "type": "header",
+      "data": {
+        "text": "Co udělá správce",
+        "level": 2
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 5
+        },
+        "items": [
+          {
+            "content": "Začněte kapitolami: u každé, která má zůstat, zvolte <b>Změnit vlastníka</b>, vyberte nového učitele a zaškrtněte <b>Ponechat předchozímu vlastníkovi právo upravovat</b> (samo zaškrtnuté není). Bez toho přestanou pro kapitolu platit zpřístupnění kurzů, která založil odcházející učitel, a studenti, kteří ji mají jen z nich, o ni přijdou. Nabízejí se učitelé, kteří se do MISH aspoň jednou přihlásili.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Modely a kvízy, které mají zůstat: u každého zvolte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kurzy: vlastník se tu takhle nemění. V editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele a odeberte odcházejícího. Obojí se uloží hned.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Skupiny: na stránce skupiny zvolte <b>Změnit vlastníka</b>. Skupinu z Moodlu předat nelze.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Právo upravovat jde kapitole ponechat, jen dokud má odcházející učitel v MISH roli učitele. Kapitoly proto předejte dřív, než mu ji někdo odebere. Ponechané právo mu neodebírejte, dokud nový vlastník kurzu nezaloží v kurzu nová zpřístupnění se stejnými cíli a termíny; postup popisuje návod <i>Změnit vlastníka</i> (pro správce). Kde u zpřístupnění jednotlivému studentovi chybí jeho jméno (stojí tam jen <i>Student …</i>), znovu založit nejde, a právo proto ponechte. Výsledky kvízu po předání vidí nový vlastník."
+      }
+    }
+  ]
+}

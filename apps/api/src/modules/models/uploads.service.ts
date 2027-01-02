@@ -1,4 +1,3 @@
-import { StringDecoder } from 'node:string_decoder';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { Request } from 'express';
 import { ObjectId, type ClientSession, type Collection, type Db, type MongoClient } from 'mongodb';
@@ -19,22 +18,7 @@ import {
   type VirusScanner,
   withTransaction,
 } from '@mish/service-kit';
-import {
-  decodeText,
-  detectFileType,
-  GLB_JSON_START,
-  glbHasNothingToDraw,
-  glbJsonLength,
-  MAX_CSV_BYTES,
-  MAX_GLB_JSON_BYTES,
-  ObjInspector,
-  parseGlbJson,
-  refusedGlbCompression,
-  safeFileName,
-  SNIFF_BYTES,
-  type FileFinding,
-  type UploadedFileType,
-} from '@mish/model-files';
+import { safeFileName, SNIFF_BYTES, type UploadedFileType } from '@mish/model-files';
 import {
   OperationFailedError,
   OperationsService,
@@ -46,7 +30,7 @@ import {
 } from '../operations';
 import { receiveSingleFile, storageFailure, uploadDeadlineMs } from '../../shared/receive-single-file';
 import { RequestLostError } from '../../shared/request-lost';
-import { pictureIsBroken } from './content-check';
+import { checkContent } from './file-checks';
 import { deleteFile, FileTooLargeError, openDownload, readAll, readHead, storeStream } from './file-store';
 import { UPLOADS_COLLECTION, type UploadDocument } from './model';
 import { MODELS_OPTIONS, VIRUS_SCANNER, type ModelsOptions } from './options';
@@ -271,66 +255,21 @@ export class UploadsService implements OnModuleInit {
     }
 
     await ctx.progress(70, 'TYPE_CHECK');
-    const head = await readHead(ctx.db, id, upload.size, SNIFF_BYTES);
-    const detection = detectFileType(head, upload.size);
-    const errors = (findings: readonly FileFinding[]) =>
-      findings
-        .filter((f) => f.severity === 'error')
-        .map((f) => ({ pointer: '/file', code: f.code, ...(f.params === undefined ? {} : { params: f.params }) }));
-    // #721: a CSV in another encoding says so, also when only a line past the head tells.
-    if (detection.type === 'csv' && upload.size <= MAX_CSV_BYTES && decodeText(await readAll(ctx.db, id)) === null)
-      await refuse({
-        code: 'FILE_TYPE_MISMATCH',
-        params: { fileName },
-        errors: [{ pointer: '/file', code: 'CSV_ENCODING' }],
-      });
-    if (detection.type === null || errors(detection.findings).length > 0)
-      await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: errors(detection.findings) });
-    const fileType = detection.type!;
-    if (fileType === 'csv' && upload.size > MAX_CSV_BYTES)
-      await refuse({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: MAX_CSV_BYTES / MB } });
-    if (fileType === 'glb') {
-      // #605: a model the viewer cannot show is refused here, from its JSON chunk alone.
-      const length = glbJsonLength(head, upload.size);
-      if (length !== null && length > MAX_GLB_JSON_BYTES)
+    const content = await checkContent({
+      fileName,
+      size: upload.size,
+      head: await readHead(ctx.db, id, upload.size, SNIFF_BYTES),
+      readAll: () => readAll(ctx.db, id),
+      readHead: (bytes) => readHead(ctx.db, id, upload.size, bytes),
+      open: () => openDownload(ctx.db, id),
+      signal: ctx.signal,
+      glbNotChecked: () =>
         this.logger.warn(
           { 'event.dataset': 'mish.models', 'event.action': 'glb-not-checked', 'mish.upload.id': ctx.payload.uploadId },
           'GLB JSON chunk over the read limit: extensions not checked',
-        );
-      else if (length !== null) {
-        const end = GLB_JSON_START + length;
-        const bytes = end <= head.length ? head : await readHead(ctx.db, id, upload.size, end);
-        const json = parseGlbJson(bytes.subarray(GLB_JSON_START, end));
-        const compression = refusedGlbCompression(json);
-        if (compression !== null)
-          await refuse({ code: 'MODEL_COMPRESSION_UNSUPPORTED', params: { fileName, compression } });
-        if (glbHasNothingToDraw(json))
-          await refuse({
-            code: 'FILE_TYPE_MISMATCH',
-            params: { fileName },
-            errors: [{ pointer: '/file', code: 'GLB_NO_GEOMETRY' }],
-          });
-      }
-    }
-    if (fileType === 'obj') {
-      // Streamed: a 150 MB OBJ is never decoded whole.
-      const inspector = new ObjInspector();
-      const decoder = new StringDecoder('utf8');
-      for await (const chunk of openDownload(ctx.db, id)) inspector.feed(decoder.write(chunk as Buffer));
-      inspector.feed(decoder.end());
-      const objErrors = errors(inspector.finish());
-      if (objErrors.length > 0) await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: objErrors });
-    }
-
-    if (
-      (fileType === 'png' || fileType === 'jpeg') &&
-      (await pictureIsBroken(fileType, () => openDownload(ctx.db, id), ctx.signal))
-    )
-      await refuse({
-        code: 'IMAGE_INVALID',
-        params: { fileName },
-        errors: [{ pointer: '/file', code: 'IMAGE_BROKEN' }],
-      });
+        ),
+    });
+    const fileType = content.ok ? content.value : await refuse(content.error);
 
     const result: FileCheckResult = {
       uploadId: ctx.payload.uploadId,
@@ -357,12 +296,5 @@ export class UploadsService implements OnModuleInit {
       await ctx.fence(session);
       await work(session);
     });
-  }
-
-  /** Checked uploads of an owner, for createModel / updateModel (ADR 0005 R30). */
-  findForOwner(ids: readonly ObjectId[], session?: ClientSession): Promise<UploadDocument[]> {
-    return this.uploads()
-      .find({ _id: { $in: [...ids] } }, session === undefined ? {} : { session })
-      .toArray();
   }
 }

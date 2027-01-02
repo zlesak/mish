@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, testQueryClient } from '../render';
+import { QueryClient } from '@tanstack/react-query';
+import csChapters from '../../../../packages/i18n/locales/cs/chapters.json';
+import csPlayer from '../../../../packages/i18n/locales/cs/quiz-player.json';
+import enChapters from '../../../../packages/i18n/locales/en/chapters.json';
+import enPlayer from '../../../../packages/i18n/locales/en/quiz-player.json';
+
+const cs = { chapters: csChapters, player: csPlayer };
+const en = { chapters: enChapters, player: enPlayer };
 
 // "Ověřte si znalosti" under the text of a chapter (M3-10, #48, #84, R46) over a fake API. The viewer is a stand-in.
 vi.mock('../../src/reader/SceneView', () => ({ default: () => null }));
@@ -14,7 +22,7 @@ const chapter = {
   name: 'Stehenní kost',
   version: 3,
   state: 'published',
-  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] },
+  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] as Record<string, unknown>[] },
 };
 const quiz = (id: string, name: string, timeLimit = 0) => ({
   id,
@@ -41,7 +49,19 @@ let quizzesTotal: number | null = null;
 let quizzesStatus = 200;
 /** When set, the results request waits for this promise (results still loading). */
 let resultsGate: Promise<void> | null = null;
+/** The reader's running attempts. */
+let running: unknown[] = [];
+let results: unknown[] | null = null;
+let attemptsStatus = 200;
+/** When set, every read of the attempts and results waits for it. */
+let readsGate: Promise<void> | null = null;
+/** An attempt the read of the running ones closes (its time was over): its result is there only after that read. */
+let closesOnRead = false;
+/** When set, only the read of the running attempts waits for it. */
+let attemptsGate: Promise<void> | null = null;
+let closed = false;
 let resultPercentage = 60;
+let resultLimit: number | undefined;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
@@ -52,9 +72,28 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     return quizzesStatus === 200
       ? json({ elements: quizzes, total: quizzesTotal ?? quizzes.length, page: 0, size: 20 })
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
+  if (url.pathname === '/api/attempts/mine') {
+    if (readsGate) await readsGate;
+    if (attemptsGate) await attemptsGate;
+    if (closesOnRead) {
+      // The close takes a moment: a read of the results made beside this one does not see it.
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      closed = true;
+    }
+    return attemptsStatus === 200
+      ? json(running)
+      : json({ type: 'about:blank', title: 'Down', status: 503, code: 'SERVICE_UNAVAILABLE' }, attemptsStatus);
+  }
   if (url.pathname === '/api/results') {
     if (resultsGate) await resultsGate;
-    return json({ elements: [{ ...result, percentage: resultPercentage }], total: 1, page: 0, size: 20 });
+    if (readsGate) await readsGate;
+    if (closesOnRead && !closed) return json({ elements: [], total: 0, page: 0, size: 20 });
+    return json({
+      elements: results ?? [{ ...result, percentage: resultPercentage, passPercent: resultLimit }],
+      total: 1,
+      page: 0,
+      size: 20,
+    });
   }
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -89,6 +128,13 @@ afterEach(() => {
   quizzesTotal = null;
   resultsGate = null;
   resultPercentage = 60;
+  running = [];
+  results = null;
+  attemptsStatus = 200;
+  readsGate = null;
+  attemptsGate = null;
+  closesOnRead = false;
+  closed = false;
 });
 
 describe('Ověřte si znalosti', () => {
@@ -147,6 +193,16 @@ describe('Ověřte si znalosti', () => {
     expect(await screen.findByRole('link', { name: /^89\s?%/ })).toBeTruthy();
   });
 
+  it('#1021: the latest result is never rounded up to the limit of its attempt (79.6 % of 80 → 79 %)', async () => {
+    resultPercentage = 79.6;
+    resultLimit = 80;
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByRole('link', { name: /^79\s?%/ })).toBeTruthy();
+    resultLimit = undefined;
+    resultPercentage = 60;
+  });
+
   it('a chapter without quizzes has no section, and nobody asks for results', async () => {
     render(remote(i18n, '/chapters/c1'));
     await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
@@ -166,6 +222,133 @@ describe('Ověřte si znalosti', () => {
     quizzes = [quiz('q1', 'Kosti stehna')];
     await userEvent.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+});
+
+describe('#1058 beside the quiz', () => {
+  it('a started quiz is said to be started, with the way back to it, never "not filled in"', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna'), quiz('q2', 'Pánev')];
+    results = [];
+    running = [{ attemptId: 'a2', quizId: 'q2', quizName: 'Pánev', answeredCount: 1, questionCount: 8 }];
+    render(remote(i18n, '/chapters/c1'));
+    const back = await screen.findByRole('link', { name: t('reader.quizzes.resume') });
+    expect(back.getAttribute('href')).toBe('/quizzes/q2/attempt');
+    expect(back.closest('li')!.textContent).toContain('Pánev');
+    expect(back.closest('li')!.textContent).toContain(t('reader.quizzes.running'));
+    expect(back.closest('li')!.textContent).not.toContain(t('reader.quizzes.noResult'));
+    expect(screen.getAllByText(t('reader.quizzes.noResult'))).toHaveLength(1);
+  });
+
+  it('a student reads what the teacher sees, in the words of the result', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByText(t('reader.quizzes.teacherSees'))).toBeTruthy();
+    for (const language of [cs, en]) {
+      expect(language.chapters.reader.quizzes.teacherSees).toBe(language.player.result.teacherSees);
+    }
+  });
+});
+
+describe('#1058 what is said of the reader’s attempts is what was read now', () => {
+  const noResult = () => screen.queryByText(t('reader.quizzes.noResult'));
+  const startedText = () => screen.queryByText(t('reader.quizzes.running'));
+  /** A cache that would serve what it holds for ever: only an explicit new read changes it. */
+  const keeping = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+  it('back on the chapter after a start: nothing from the last visit is claimed while it is read again', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    results = [];
+    const client = keeping();
+    const { unmount } = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByText(t('reader.quizzes.noResult'));
+    unmount();
+    running = [{ attemptId: 'a1', quizId: 'q1' }];
+    let open: () => void = () => undefined;
+    readsGate = new Promise((resolve) => (open = resolve));
+    const again = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(noResult()).toBeNull();
+    expect(again.container.querySelector('li [data-pending]')).not.toBeNull();
+    open();
+    expect(await screen.findByText(t('reader.quizzes.running'))).toBeTruthy();
+    expect(noResult()).toBeNull();
+    again.unmount();
+    // Handed in: the started line of the last visit is not shown again.
+    running = [];
+    results = [result];
+    readsGate = new Promise((resolve) => (open = resolve));
+    render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(startedText()).toBeNull();
+    open();
+    expect(await screen.findByRole('link', { name: /60\s?%/ })).toBeTruthy();
+    expect(startedText()).toBeNull();
+  });
+
+  it('a slow second read of the attempts beside a quick one of the results: nothing is claimed meanwhile', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    results = [];
+    const client = keeping();
+    const { unmount } = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByText(t('reader.quizzes.noResult'));
+    unmount();
+    running = [{ attemptId: 'a1', quizId: 'q1' }];
+    let open: () => void = () => undefined;
+    attemptsGate = new Promise((resolve) => (open = resolve));
+    const again = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    // Long enough for a read of the results that did not wait.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(noResult()).toBeNull();
+    expect(again.container.querySelector('li [data-pending]')).not.toBeNull();
+    open();
+    expect(await screen.findByText(t('reader.quizzes.running'))).toBeTruthy();
+  });
+
+  it('attempts that cannot be read: "not filled in" is not claimed, the way to the quiz stays', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    results = [];
+    attemptsStatus = 503;
+    const { container } = render(remote(i18n, '/chapters/c1', testQueryClient()));
+    await vi.waitFor(() => expect(requests('/api/results')).toHaveLength(1));
+    await vi.waitFor(() => expect(container.querySelector('li [data-pending]')).toBeNull());
+    expect(noResult()).toBeNull();
+    expect(screen.getByRole('link', { name: 'Kosti stehna' }).getAttribute('href')).toBe('/quizzes/q1');
+  });
+
+  it('an attempt closed by the read of the running ones shows as its result, not as "not filled in"', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    closesOnRead = true;
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByRole('link', { name: /60\s?%/ })).toBeTruthy();
+    expect(noResult()).toBeNull();
+  });
+});
+
+describe('#1057 at the end of the chapter it is said that a quiz follows', () => {
+  it('on the last subchapter: a line under the text with a button that takes the keyboard to the quizzes', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?subchapter=s1'));
+    const hint = await screen.findByText(t('reader.quizzes.ahead', { count: 1 }));
+    const heading = await screen.findByRole('heading', { level: 2, name: t('reader.quizzes.title') });
+    await user.click(within(hint.parentElement!).getByRole('button', { name: t('reader.quizzes.title') }));
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('not before the last subchapter, and not without a quiz', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    // An introduction before the one subchapter, so the start is not the end.
+    chapter.content.blocks.unshift({ id: 'p0', type: 'paragraph', data: { text: 'Úvodem.' } });
+    onTestFinished(() => void chapter.content.blocks.shift());
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(screen.queryByText(t('reader.quizzes.ahead', { count: 1 }))).toBeNull();
+    cleanup();
+    quizzes = [];
+    render(remote(i18n, '/chapters/c1?subchapter=s1'));
+    await waitFor(() => expect(requests('/api/quizzes').length).toBeGreaterThan(1));
+    expect(screen.queryByText(t('reader.quizzes.ahead', { count: 1 }))).toBeNull();
   });
 });
 

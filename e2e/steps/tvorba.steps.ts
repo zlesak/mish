@@ -151,10 +151,13 @@ When(
 
 When('uloží kapitolu jako koncept', async ({ page }) => saveDraft(page));
 
-Then('je na stránce nové kapitoly', async ({ page, editing }) => {
-  // The reader of the new chapter (not /chapters/new, where the save started).
-  await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/);
+Then('zůstane v editoru uložené kapitoly a přejde na její stránku', async ({ page, editing }) => {
+  // CH-077: the editor goes on under the new chapter's address, and its bar leads to the chapter.
+  await expect(page).toHaveURL(/\/chapters\/(?!new\/)[^/]+\/edit$/);
   editing.created.push(new URL(page.url()).pathname.split('/')[2]!);
+  await expect(page.getByText(t.toast.created, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t.actions.show }).click();
+  await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(editing.name);
 });
 
@@ -280,17 +283,40 @@ When('ve výběru výchozího modelu hledá {string}', async ({ page }, query: s
   await page.getByRole('dialog').getByRole('searchbox', { name: t.picker.search }).fill(query);
 });
 
-Then('nabídka obsahuje model {string} i {string}, ale ne koncept modelu', async ({ page }, a: string, b: string) => {
-  const list = page.getByRole('dialog').getByRole('list', { name: t.picker.list });
-  await expect(list.getByRole('button', { name: modelName(a), exact: true })).toBeVisible();
-  await expect(list.getByRole('button', { name: modelName(b), exact: true })).toBeVisible();
-  await expect(list.getByRole('button', { name: SEED_CHAPTER_MODELS.draft, exact: true })).toHaveCount(0);
+const offered = (page: Page, name: string) =>
+  page.getByRole('dialog').getByRole('list', { name: t.picker.list }).getByRole('button', { name, exact: true });
+
+Then(
+  'nabídka obsahuje model {string} i {string} a svůj koncept modelu označený jako koncept',
+  async ({ page }, a: string, b: string) => {
+    await expect(offered(page, modelName(a))).toBeVisible();
+    await expect(offered(page, modelName(b))).toBeVisible();
+    // The mark under the name; the name itself has "koncept" in lower case only.
+    await expect(offered(page, SEED_CHAPTER_MODELS.draft)).toContainText(texts.chapters.list.state.draft);
+  },
+);
+
+Then('učitelce {string} výběr modelu tento cizí koncept nenabídne', async ({ browser }, user: TestUser) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await useSession(context, user);
+    const page = await context.newPage();
+    await openEditor(page, '/chapters/new');
+    await page.getByRole('button', { name: chooseFor(mainRow) }).click();
+    await page.getByRole('dialog').getByRole('searchbox', { name: t.picker.search }).fill('Ukázková koule');
+    // The count of the search is said once both lists have come.
+    await expect(page.getByRole('dialog').getByRole('status').first()).not.toHaveText(t.picker.loading);
+    await expect(offered(page, SEED_MODEL_NAME)).toBeVisible();
+    await expect(offered(page, SEED_CHAPTER_MODELS.draft)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
 
 When('v prvním okně změní název a uloží koncept', async ({ page }) => {
   await nameField(page).fill(unique('První okno'));
   await saveDraft(page);
-  await expect(page).toHaveURL(/\/chapters\/[^/]+$/);
+  await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
 });
 
 When('ve druhém okně změní název a uloží koncept', async ({ editing }) => {

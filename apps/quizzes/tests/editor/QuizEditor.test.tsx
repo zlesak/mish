@@ -10,7 +10,7 @@ import { getGetModelQueryOptions } from '@mish/api-client/models';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../auth';
 import {
@@ -47,6 +47,7 @@ const items = () => [...drafts.store!.data.keys()].map((at) => at.replace(/~@[^~
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  closeToast: vi.fn(),
   showToast: vi.fn(),
 }));
 
@@ -354,6 +355,86 @@ describe('creating a quiz (#90)', () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe(t('basics.chapterNone')));
   });
 
+  it('QZ-071: opened from a refused publish, one question at a time: its question is shown and focused', async () => {
+    window.localStorage.setItem('mish.quizzes.editorWhole', '0');
+    stored = storedQuiz([single, { ...single, questionId: 'k2', questionText: '' }]);
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/questions/1/questionText' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    await waitFor(() => expect(document.activeElement?.closest('[data-question]')).toBeTruthy());
+    expect(document.activeElement?.tagName).toBe('TEXTAREA');
+    expect((document.activeElement as HTMLTextAreaElement).value).toBe('');
+  });
+
+  const openForArea = async (modelId: string) => {
+    stored = storedQuiz([
+      {
+        questionId: 'k9',
+        type: 'TEXTURE_CLICK',
+        questionText: 'Kde?',
+        points: 1,
+        modelId,
+        textureId: 't1',
+        key: { type: 'TEXTURE_CLICK', areaId: '' },
+      },
+    ]);
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/questions/0/key/areaId' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    return screen.findByRole<HTMLInputElement>('combobox', { name: t('texture.area') });
+  };
+  const holdModel = () => {
+    let answer!: () => void;
+    modelGate = new Promise<void>((resolve) => (answer = resolve));
+    return () => act(async () => answer());
+  };
+  /** Past the task in which the arrival moves the keyboard. */
+  const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+  it('QZ-071: opened for a missing area, the keyboard is on the list of areas once the model has come', async () => {
+    const answer = holdModel();
+    const areas = await openForArea('m1');
+    await settled();
+    expect(areas.disabled).toBe(true);
+    expect(document.activeElement).not.toBe(areas);
+    await answer();
+    await waitFor(() => expect(document.activeElement).toBe(areas));
+  });
+
+  it('QZ-071: a model that comes late leaves the keyboard where the author types', async () => {
+    const answer = holdModel();
+    const areas = await openForArea('m1');
+    const name = field(t('basics.name'));
+    act(() => name.focus());
+    await answer();
+    await waitFor(() => expect(areas.disabled).toBe(false));
+    await settled();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('QZ-071: the arrival happens once: another model chosen later does not bring the keyboard back', async () => {
+    const areas = await openForArea('m2');
+    await waitFor(() => expect(document.activeElement).toBe(areas));
+    const u = user();
+    const answer = holdModel();
+    await u.click(screen.getByRole('button', { name: t('texture.changeOf', { name: 'Koncept koule', n: 1 }) }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }, { timeout: PICKER_WAIT }));
+    await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const name = field(t('basics.name'));
+    act(() => name.focus());
+    await answer();
+    await settled();
+    expect(document.activeElement).toBe(name);
+  });
+
   it('a published quiz whose chapter is taken away says who will see it once saved', async () => {
     await openStored(storedQuiz([single], { state: 'published' }));
     const save = screen.getByRole('button', { name: t('bar.savePublished') });
@@ -414,7 +495,7 @@ describe('creating a quiz (#90)', () => {
       });
       expect(body.questions[0]!.key.correctItemId).toBe(body.questions[0]!.options[0]!.itemId);
       expect(sent('POST', '/api/quizzes/new1/publish')).toHaveLength(0);
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     },
     LONG,
   );
@@ -452,14 +533,50 @@ describe('creating a quiz (#90)', () => {
     expect(currentLocation()).toBe(before);
   });
 
+  it('#1021: the pass limit starts at 60, says its points, is checked as 1–100 and is sent', async () => {
+    await openNew();
+    const u = user();
+    const limit = field(t('basics.passPercent')) as HTMLInputElement;
+    expect(limit.value).toBe('60');
+    const points = field(t('card.points'));
+    fireEvent.change(points, { target: { value: '10' } });
+    const hint = (percent: string, needed: number) => t('basics.passPoints', { percent, points: needed, max: 10 });
+    expect(screen.getByText(hint('60 %', 6))).toBeTruthy();
+    fireEvent.change(limit, { target: { value: '75' } });
+    expect(screen.getByText(hint('75 %', 8))).toBeTruthy();
+    for (const bad of ['0', '101', '59.5', '']) {
+      fireEvent.change(limit, { target: { value: bad } });
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      const message = t('findings.QUIZ_PASS_PERCENT_INVALID', { min: 1, max: 100 });
+      await waitFor(() => expect(limit.getAttribute('aria-invalid')).toBe('true'));
+      const described = limit.getAttribute('aria-describedby')!.split(' ');
+      expect(described.some((id) => document.getElementById(id)?.textContent?.includes(message))).toBe(true);
+    }
+    expect(sent('POST', '/api/quizzes')).toHaveLength(0);
+    // A quiz that does not exist yet has no attempts to speak of.
+    expect(screen.queryByText(t('basics.passAttempts'))).toBeNull();
+  });
+
+  it('#1021: changing the limit of a stored quiz says that started attempts keep theirs, results or none', async () => {
+    stored = storedQuiz([single], { passPercent: 80 });
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    const limit = field(t('basics.passPercent')) as HTMLInputElement;
+    expect(limit.value).toBe('80');
+    expect(screen.queryByText(t('basics.passAttempts'))).toBeNull();
+    fireEvent.change(limit, { target: { value: '90' } });
+    expect(await screen.findByText(t('basics.passAttempts'))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(sent('PUT', '/api/quizzes/q1')[0]!.body).toMatchObject({ passPercent: 90 });
+  });
+
   it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
     await openNew();
     const u = user();
     const points = field(t('card.points')) as HTMLInputElement;
     // maxLength 3 used to cut a pasted "1000" to a valid "100" without a word; the field now keeps all four digits.
     expect(Number(points.getAttribute('maxlength'))).toBeGreaterThanOrEqual(4);
-    // #1000: the editor says the limit to pass.
-    expect(screen.getByText(t('basics.passNote', { percent: '60 %' }))).toBeTruthy();
     for (const label of [t('basics.timeLimit'), t('basics.maxAttempts')]) {
       const input = screen.getByRole('textbox', {
         name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
@@ -820,7 +937,8 @@ describe('editing a stored quiz', () => {
         { questionId: 'k1', options: [item('o1', 'Hlavice'), item('o2', 'Chocholík')], key: { correctItemId: 'o2' } },
       ],
     });
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.saved') }));
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
   });
 
   it('a published quiz is saved as published ("Uložit změny"): no publish call, no draft button', async () => {
@@ -847,13 +965,16 @@ describe('editing a stored quiz', () => {
   });
 
   it('QZ-033: a version conflict (409) asks, and "Načíst aktuální verzi" starts again from the server\'s quiz', async () => {
-    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    const params = { savedByName: 'Dana' };
+    replies.update = () =>
+      json({ type: 'about:blank', title: 'x', status: 409, code: 'VERSION_CONFLICT', params }, 409);
     replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
     await openStored();
     const u = user();
     enter(field(t('basics.name')), ' moje');
     await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(within(dialog).getByText(t('conflict.text', { who: 'named', name: 'Dana' }))).toBeTruthy();
     await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný'));
     expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(2);
@@ -1342,7 +1463,7 @@ describe('editing a stored quiz', () => {
     await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
     expect(reloadAsks()).toBe(true);
     await act(async () => release());
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await waitFor(() => expect(screen.queryByText(`· ${t('bar.dirty')}`)).toBeNull());
     expect(reloadAsks()).toBe(false);
   });
 
@@ -1552,7 +1673,7 @@ describe('the stored copy after a failed publish (#558)', () => {
       stored = storedQuiz([single], { id, version });
       replies.update = () => json({ ...(stored as object), version: version + 1 });
       await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-      await waitFor(() => expect(currentLocation()).toBe(`/quizzes/${id}`));
+      await waitFor(() => expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.saved') }));
       expect((sent('PUT', `/api/quizzes/${id}`).at(-1)!.body as { version: number }).version).toBe(version);
       expect(screen.queryByRole('alertdialog')).toBeNull();
       cleanup();
@@ -1591,7 +1712,7 @@ describe('the stored copy after a failed publish (#558)', () => {
       // A quiz the editor has just created is not read back: there is no copy of it at all.
       if (kind !== 'new') expect(queryClient.getQueryData(key)).toBeTruthy();
 
-      await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+      await u.click(screen.getByRole('button', { name: t('bar.show') }));
       await waitFor(() => expect(currentLocation()).toBe(`/quizzes/${id}`));
       await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
       cleanup();
@@ -2018,7 +2139,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     await openStored();
     vi.mocked(showToast).mockClear();
     await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('toast.saved') }]]);
   });
 
@@ -2283,7 +2404,7 @@ describe('what the editor says after a publish that did not end well', () => {
       expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
       replies.update = () => json({ ...stored, version: 5 });
       await saveDraft();
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      await waitFor(() => expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.saved') }));
       expect((sent('PUT', '/api/quizzes/q1').at(-1)!.body as { version: number }).version).toBe(4);
     },
     LONG,
@@ -2300,7 +2421,7 @@ describe('what the editor says after a publish that did not end well', () => {
       enter(field(t('basics.name')), ' moje');
       await publish();
       const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      expect(dialog.textContent).toContain(t('publishConflict.text'));
+      expect(dialog.textContent).toContain(t('publishConflict.text', { who: 'other' }));
       expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
       await user().click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
       await waitFor(() => expect(name()).toBe('Cizí'));
@@ -2329,7 +2450,7 @@ describe('what the editor says after a publish that did not end well', () => {
       replies.update = () => problem(409, 'VERSION_CONFLICT');
       await saveDraft();
       expect((await screen.findByRole('alertdialog', { name: t('conflict.title') })).textContent).toContain(
-        t('conflict.text'),
+        t('conflict.text', { who: 'other' }),
       );
     },
     LONG,
@@ -2472,7 +2593,7 @@ describe('what the editor says after a publish that did not end well', () => {
       await act(async () => void (await goTo('/quizzes/q1/edit#main')));
       expect(name()).toBe('Kosti stehna moje');
       await saveDraft();
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      await waitFor(() => expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.saved') }));
       expect((sent('PUT', '/api/quizzes/q1').at(-1)!.body as { version: number }).version).toBe(4);
     },
     LONG,
@@ -2787,7 +2908,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     const other = { baseVersion: what === 'a new quiz' ? null : 3, savedAt: Date.now(), body: { name: 'Druhé okno' } };
     await drafts.store!.put(at, other);
     await press('bar.saveDraft');
-    await waitFor(() => expect(currentLocation()).toMatch(/\/quizzes\/(q1|new1)$/));
+    await waitFor(() => expect(toasts()).toHaveLength(1));
     // Where it is: under its own address, or already set aside to be offered by an editor opened on the saved item.
     await waitFor(() =>
       expect([...drafts.store!.data.values()]).toEqual([expect.objectContaining({ body: other.body, kept: true })]),
@@ -2814,8 +2935,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       await waitFor(() => expect(written('alice-sub:quiz:q1')?.baseVersion).toBeGreaterThan(3));
       const published = button === 'bar.publish';
       stored = { ...stored, state: published ? 'published' : 'draft', version: published ? 5 : 4 };
+      const earlier = vi.mocked(showToast).mock.calls.at(-1)![0].id;
+      expect(earlier).toBeTruthy();
+      vi.mocked(closeToast).mockClear();
       await press(published ? 'bar.savePublished' : 'bar.saveDraft');
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect(closeToast).toHaveBeenCalledWith(earlier);
+      await waitFor(() => expect(toasts().at(-1)).toBe(t('toast.saved')));
       expect(puts()[1]).toMatchObject({ name: 'Kosti stehna jedna dvě', version: published ? 5 : 4 });
     },
   );
@@ -2850,7 +2975,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
     enter(nameField(), ' dál');
     await answer();
-    expect(await screen.findByText(t(notice))).toBeTruthy();
+    expect(await screen.findByText(t(notice, { who: 'other' }))).toBeTruthy();
     if (notice === 'publishConflict.text') await press('conflict.back');
     expect(nameField().value).toBe('Nový dál');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
@@ -2884,8 +3009,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
 
   it('a save without an answer that was stored is done', async () => {
     await loseSave('stored');
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
-    expect(toasts()).toEqual([t('toast.saved')]);
+    await waitFor(() => expect(toasts()).toEqual([t('toast.saved')]));
   });
 
   it('a save without an answer that was not stored says so', async () => {
@@ -2893,7 +3017,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(await screen.findByText(t('notSaved.text'))).toBeTruthy();
     expect(screen.getByText(t('saveFailed'))).toBeTruthy();
     await press('bar.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await waitFor(() => expect(toasts()).toEqual([t('toast.saved')]));
     expect(puts().map((p) => p['version'])).toEqual([3, 3]);
   });
 
@@ -2927,7 +3051,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       readStatus = 0;
       await user().click(screen.getByRole('button', { name: t('localDraft.restore') }));
       await press('bar.saveDraft');
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      await waitFor(() => expect(toasts().at(-1)).toBe(t('toast.saved')));
       expect(puts()[1]).toMatchObject({ name: 'Rozepsaný', version: lose === 'stored' ? 4 : 3 });
     },
   );
@@ -2950,7 +3074,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     readStatus = 0;
     await user().click(screen.getByRole('button', { name: t('localDraft.restore') }));
     await press('bar.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await waitFor(() => expect(toasts().at(-1)).toBe(t('toast.saved')));
     expect(puts()[1]).toMatchObject({ name: 'Rozepsaný', version: 4 });
   });
 
@@ -3131,7 +3255,7 @@ describe('a quiz left while its save runs (#590)', () => {
       questions: [{ options: [{ itemId: 's1' }, { itemId: 's2' }] }],
     });
     // The save has ended too: nothing of this test is still running.
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
   });
 
   it.each(['not stored', 'stored'] as const)(
@@ -3243,7 +3367,7 @@ describe('a create without an answer: the next save finds out what happened (#64
       await fillAndSave();
       enter(nameField(), ' dál');
       await save();
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
       // The first request again, with its own key and content.
       expect(posts()[1]!.headers.get('Idempotency-Key')).toBe(posts()[0]!.headers.get('Idempotency-Key'));
       expect(posts()[1]!.body).toEqual(posts()[0]!.body);
@@ -3258,7 +3382,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     replies.create = () =>
       json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'new1' } }, 409);
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(posts()).toHaveLength(2);
     expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál', version: 1 })]);
   });
@@ -3275,7 +3399,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     await save();
     await waitFor(() => expect(posts()).toHaveLength(3));
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(new Set(posts().map((c) => c.headers.get('Idempotency-Key'))).size).toBe(1);
     expect(puts()).toHaveLength(1);
     expect(held.size).toBe(1);
@@ -3306,7 +3430,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     held.clear();
     gone = false;
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(posts().at(-1)!.body).toMatchObject({ name: 'Nový dál' });
   });
 
@@ -3397,9 +3521,9 @@ describe('a create without an answer: the next save finds out what happened (#64
     replies.update = () =>
       new Promise<Response>((resolve) => setTimeout(() => resolve(update()), 200)) as unknown as Response;
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(items()).toEqual([]);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+    await waitFor(() => expect(items()).toEqual([]));
   });
 
   it.each([
@@ -3496,7 +3620,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     enter(nameField(), ' dál');
     await reopen();
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(posts()[0]!.headers.get('Idempotency-Key')).toBe([...held.keys()][0]);
     expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál' })]);
     await waitFor(() => expect(drafts.store!.data.size).toBe(0));
@@ -3531,7 +3655,7 @@ describe('a create without an answer: the next save finds out what happened (#64
       await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
       await act(async () => release());
       await save();
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
       expect(posts()[1]!.headers.get('Idempotency-Key')).toBe(posts()[0]!.headers.get('Idempotency-Key'));
       expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál' })]);
       expect(held.size).toBe(1);
@@ -3585,15 +3709,15 @@ describe('the quiet check (#867, #994)', () => {
     expect(document.activeElement).toBe(field(t('basics.description')));
   });
 
-  it('#994: after a refused save what is missing is counted and marked, and the list stays closed', async () => {
+  it('#994: after a refused publish what is missing is counted and marked, and the list stays closed', async () => {
     await openStored(storedQuiz(blank(6)));
     expect(screen.queryByRole('img', { name: t('outline.fault') })).toBeNull();
     enter(field(t('basics.name')), ' II');
-    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    const notice = await screen.findByText(t('blocked.titleSave'));
+    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+    const notice = await screen.findByText(t('blocked.titlePublish'));
     await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
     expect(screen.getAllByRole('img', { name: t('outline.fault') })).toHaveLength(6);
-    expect(panel().getByRole('status').textContent).toBe(t('check.summary', { errors: 6, warnings: 0 }));
+    expect(panel().getByRole('status').textContent).toBe(t('check.summary', { errors: 0, warnings: 6 }));
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await user().click(toggle());
     await user().click(panel().getByRole('button', { name: /chybějící text otázky 6×/ }));
@@ -3619,15 +3743,15 @@ describe('the quiet check (#867, #994)', () => {
     expect(t('check.summary', { errors: 1, warnings: 1 })).toBe('1 chyba brání uložení · 1 věc brání publikování');
   });
 
-  it('the summary of a refused save says each sentence once and leads to the rest in the whole list', async () => {
+  it('the summary of a refused publish says each sentence once and leads to the rest in the whole list', async () => {
     const options = [
       { itemId: 'a', text: '' },
       { itemId: 'b', text: '' },
     ];
     await openStored(storedQuiz(blank(6).map((q) => ({ ...q, options: options.map((o) => ({ ...o })) }))));
     enter(field(t('basics.name')), ' II');
-    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    const notice = noticeBox(await screen.findByText(t('blocked.titleSave')));
+    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+    const notice = noticeBox(await screen.findByText(t('blocked.titlePublish')));
     const said = within(notice)
       .getAllByRole('listitem')
       .map((li) => li.textContent);
@@ -3839,8 +3963,8 @@ describe('the outline (QZ-052)', () => {
     expect(texts()).toHaveLength(1);
     expect(document.activeElement).toBe(texts()[0]);
     expect(row(2).getAttribute('aria-current')).toBe('true');
-    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
-    await screen.findByText(t('blocked.titleSave'));
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    await screen.findByText(t('blocked.titlePublish'));
     expect(within(row(2)).getByRole('img', { name: t('outline.fault') })).toBeTruthy();
     expect(within(row(1)).queryByRole('img')).toBeNull();
   });
@@ -3915,5 +4039,122 @@ describe('the outline (QZ-052)', () => {
       await act(() => listeners.forEach((listener) => listener()));
       expect(panel()).toBeNull();
     });
+  });
+});
+
+describe('storing a draft keeps the author in the editor (QZ-090)', () => {
+  const saveDraft = () => screen.getByRole('button', { name: t('bar.saveDraft') });
+  const dirtyMark = () => screen.queryByText(`· ${t('bar.dirty')}`);
+
+  beforeEach(() => void vi.mocked(showToast).mockClear());
+
+  it('a new quiz takes its own address; the editor stays and the next save changes the same quiz', async () => {
+    await openNew();
+    enter(field(t('basics.name')), 'Femur');
+    const name = field(t('basics.name'));
+    const entries = window.history.length;
+
+    // A second press while the create is on its way sends nothing.
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    replies.create = () =>
+      slow.then(() =>
+        json(createdQuiz('new1', sent('POST', '/api/quizzes')[0]!.body as Record<string, unknown>), 201),
+      ) as never;
+    await user().dblClick(saveDraft());
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(sent('POST', '/api/quizzes')).toHaveLength(1);
+    expect(sent('PUT', '/api/quizzes/new1')).toHaveLength(0);
+    expect(window.history.length).toBe(entries);
+    // The same form, not one read again.
+    expect(field(t('basics.name'))).toBe(name);
+    expect(sent('GET', '/api/quizzes/new1/with-answers')).toHaveLength(0);
+    expect(document.activeElement).toBe(saveDraft());
+    expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.created') });
+    expect(dirtyMark()).toBeNull();
+
+    enter(field(t('basics.name')), ' 2');
+    replies.update = () => json(createdQuiz('new1', { version: 2 }));
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/new1')).toHaveLength(1));
+    expect(sent('PUT', '/api/quizzes/new1')[0]!.body).toMatchObject({ name: 'Femur 2', version: 1 });
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.saved') }));
+    expect(sent('POST', '/api/quizzes')).toHaveLength(1);
+    await waitFor(() => expect(items()).toEqual([]));
+  });
+
+  it('a stored draft is saved again and again; nothing is asked on the way to its page', async () => {
+    await openStored();
+    const text = field(t('basics.name'));
+    enter(text, ' a');
+    await user().click(saveDraft());
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.saved') }));
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
+    expect(dirtyMark()).toBeNull();
+    await waitFor(() => expect(items()).toEqual([]));
+
+    enter(field(t('basics.name')), 'b');
+    replies.update = () => json({ ...(stored as object), version: 5 });
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(2));
+    expect(sent('PUT', '/api/quizzes/q1')[1]!.body).toMatchObject({ name: 'Kosti stehna ab', version: 4 });
+    await waitFor(() => expect(dirtyMark()).toBeNull());
+    expect(field(t('basics.name'))).toBe(text);
+    await user().click(screen.getAllByRole('button', { name: t('bar.show') })[0]!);
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each(['nothing is typed', 'text is typed'])(
+    'a row keeps the keyboard when the save gives its item another id (%s meanwhile)',
+    async (what) => {
+      let answer!: () => void;
+      const slow = new Promise<void>((resolve) => (answer = resolve));
+      type Sent = { questions: { options: { itemId: string; text: string }[] }[] };
+      replies.create = () =>
+        slow.then(() => {
+          const body = structuredClone(sent('POST', '/api/quizzes')[0]!.body) as Sent;
+          body.questions[0]!.options.forEach((option, i) => (option.itemId = `server-${i}`));
+          return json(createdQuiz('new1', body as unknown as Record<string, unknown>), 201);
+        }) as never;
+      await openNew();
+      enter(field(t('basics.name')), 'Femur');
+      await user().click(saveDraft());
+      const second = field(t('choice.option', { n: 2 }));
+      act(() => second.focus());
+      if (what === 'text is typed') enter(second, 'Chocholík');
+      await act(async () => answer());
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+      await waitFor(() => expect(showToast).toHaveBeenCalled());
+      expect(field(t('choice.option', { n: 2 }))).toBe(second);
+      expect(document.activeElement).toBe(second);
+    },
+  );
+
+  it('a question about leaving asked during the save goes on once it is stored', async () => {
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const usual = replies.update;
+    replies.update = () => slow.then(usual) as never;
+    await openStored();
+    enter(field(t('basics.name')), ' a');
+    await user().click(saveDraft());
+    await user().click(screen.getAllByRole('button', { name: t('bar.cancel') })[0]!);
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('with something unsaved again, the bar offers to discard it', async () => {
+    await openStored();
+    enter(field(t('basics.name')), ' a');
+    await user().click(saveDraft());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: t('bar.show') })[0]).toBeTruthy());
+    enter(field(t('basics.name')), 'b');
+    expect(screen.queryByRole('button', { name: t('bar.show') })).toBeNull();
+    expect(screen.getAllByRole('button', { name: t('bar.cancel') })[0]).toBeTruthy();
   });
 });

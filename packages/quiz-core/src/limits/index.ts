@@ -10,6 +10,8 @@ export const QUIZ_LIMITS = {
   questionsMin: 1,
   questionsMax: 100,
   questionTextMax: 2000,
+  passPercentMin: 1,
+  passPercentMax: 100,
   pointsMin: 1,
   pointsMax: 100,
   /** Options, ordering items, and each matching column. */

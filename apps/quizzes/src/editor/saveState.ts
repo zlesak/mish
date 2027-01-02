@@ -1,6 +1,6 @@
 // The state of the editor's save (#553): what is on its way, how the last write ended, and what the dialog, the notices
 // and the keyboard are told about it. Pure, so it is tested without React; useQuizSave holds the workflow.
-import { isApiError } from '@mish/api-client';
+import { isApiError, type SavedBy } from '@mish/api-client';
 
 export type Intent = 'save' | 'publish';
 /** The button of the action bar that started a save: "Uložit koncept", or the main one (publish, save changes). */
@@ -32,9 +32,9 @@ export type Conflict =
    * A save. `moved`: nothing was sent, the quiz turned out to be published or changed after an unknown publish. `kept`:
    * the unsaved text is stored in the browser.
    */
-  | { about: 'write'; from: SaveButton; moved: boolean; kept: boolean }
+  | { about: 'write'; from: SaveButton; moved: boolean; kept: boolean; by?: SavedBy }
   /** A publish of the saved quiz: someone else changed it since, or its result is unknown. */
-  | { about: 'publish'; unknown: boolean };
+  | { about: 'publish'; unknown: boolean; by?: SavedBy };
 
 export interface SaveState {
   status: SaveStatus;

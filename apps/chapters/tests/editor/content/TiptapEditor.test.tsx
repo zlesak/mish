@@ -555,6 +555,48 @@ describe('Tiptap adapter', () => {
       expect(JSON.stringify(saved)).not.toContain('data:image');
     });
 
+    it('CH-069: the origin of the picture is written in its dialog, closed by default, and undone in one step', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      const u = userEvent.setup();
+      const dialog = await openImageDialog(u);
+      await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+      const more = within(dialog).getByText(i18n.t('common:origin.title'));
+      expect(more.closest('details')!.open).toBe(false);
+      await u.click(more);
+      await u.type(within(dialog).getByRole('textbox', { name: i18n.t('common:origin.author') }), ' Jan ');
+      await u.selectOptions(within(dialog).getByRole('combobox', { name: i18n.t('common:origin.licence') }), 'CC0 1.0');
+      await u.type(altField(dialog), 'x');
+      await u.click(insertButton(dialog));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const picture = async () => (await ref.current!.save()).blocks.find((b) => b.type === 'image');
+      expect((await picture())!.data).toMatchObject({ credit: { author: 'Jan', license: 'CC0 1.0' } });
+    });
+
+    it('CH-069: editing the text of a picture keeps its origin', async () => {
+      const credit = { author: 'Jan', source: 'Atlas', license: 'CC0 1.0' };
+      const { ref } = mount({
+        initial: {
+          blocks: [
+            ...doc.blocks,
+            { id: 'i1', type: 'image', data: { file: { url: PNG }, alt: 'x', caption: '', credit } },
+          ],
+        },
+      });
+      await ready();
+      act(() => ref.current!.focusBlock('i1'));
+      const u = userEvent.setup();
+      await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.imageEdit'));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.image.editTitle') });
+      await u.type(altField(dialog), 'y');
+      await u.click(within(dialog).getByRole('button', { name: t('editor.image.save') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const saved = await ref.current!.save();
+      expect(saved.blocks.find((b) => b.type === 'image')!.data).toMatchObject({ alt: 'xy', credit });
+    });
+
     it('CH-033: every way an upload fails is told in words and keeps the picture out of the text', async () => {
       const { ref } = mount();
       await ready();
@@ -1162,13 +1204,13 @@ describe('Tiptap adapter', () => {
     await openMenu(u, t('editor.toolbar.insert'));
     const items = screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName);
     expect(items).toEqual(
-      ['table', 'image', 'codeBlock', 'quote', 'areaLink'].map((name) => t(`editor.toolbar.${name}`)),
+      ['table', 'image', 'codeBlock', 'quote', 'areaLinkNeedsText'].map((name) => t(`editor.toolbar.${name}`)),
     );
     // The area link's shortcut (bound in extensions.ts) is part of its label and name (M3-14 NIT 2), so the visible
     // text and the accessible name stay one text (axe label-content-name-mismatch).
     const areaLink = screen.getByRole('menuitem', {
       hidden: true,
-      name: `${t('editor.toolbar.areaLink')} (Ctrl+Shift+A)`,
+      name: `${t('editor.toolbar.areaLinkNeedsText')} (Ctrl+Shift+A)`,
     });
     // The area link needs a selection.
     expect(areaLink.getAttribute('aria-disabled')).toBe('true');
@@ -1345,5 +1387,57 @@ describe('#756: a change not reported yet', () => {
     expect(onChange).not.toHaveBeenCalled();
     act(() => void window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
     expect(onChange).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the place a finding leads to, and what cannot be used', () => {
+  const cell = (type: 'tableHeader' | 'tableCell') => ({ type, content: [{ type: 'paragraph' }] });
+  /** A table without a row of headings, after a line of text. */
+  const table: ChapterContent = {
+    blocks: [
+      { id: 'p1', type: 'paragraph', data: { text: 'Text.' } },
+      {
+        id: 't1',
+        type: 'table',
+        data: {
+          withHeadings: false,
+          content: [
+            ['a', 'b'],
+            ['c', 'd'],
+          ],
+        },
+      },
+    ],
+  };
+
+  it('"Přejít" at a table puts the caret in its first cell, so "Řádek záhlaví" works', async () => {
+    const { ref } = mount({ initial: table });
+    await ready();
+    act(() => ref.current!.focusBlock('t1'));
+    const { $from } = tiptap().state.selection;
+    expect($from.parent.isTextblock).toBe(true);
+    expect($from.node(-1).type.name).toBe(cell('tableCell').type);
+    await frames();
+    expect(document.activeElement).toBe(tiptap().view.dom);
+    await choose(userEvent.setup(), t('editor.toolbar.tableTools'), t('editor.toolbar.headerRow'));
+    expect((await ref.current!.save()).blocks[1]).toMatchObject({ data: { withHeadings: true } });
+  });
+
+  it('"Oblast modelu" says why it cannot be used, and drops the reason once text is selected', async () => {
+    mount();
+    await ready();
+    const u = userEvent.setup();
+    await openMenu(u, t('editor.toolbar.insert'));
+    const grey = screen.getByRole('menuitem', {
+      hidden: true,
+      name: `${t('editor.toolbar.areaLinkNeedsText')} (Ctrl+Shift+A)`,
+    });
+    expect(grey.getAttribute('aria-disabled')).toBe('true');
+    await closeMenu(u);
+    select('chocholík');
+    await openMenu(u, t('editor.toolbar.insert'));
+    expect(
+      screen.getByRole('menuitem', { hidden: true, name: `${t('editor.toolbar.areaLink')} (Ctrl+Shift+A)` }),
+    ).toBeTruthy();
   });
 });

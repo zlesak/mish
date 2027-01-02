@@ -12,6 +12,8 @@ import {
   type OpenCreate,
   useTakesLong,
   useAction,
+  savedBy,
+  type SavedBy,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -48,6 +50,7 @@ import { useCourseGrants } from './courseGrants';
 import { hrefs } from './routes';
 import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
 import { CourseAccess } from './CourseAccess';
+import { CourseImpact } from './CourseImpact';
 import { isCourseMissing, useCourseManager, useDebounced } from './manage';
 import { gives, seenBy, MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
 import { OwnersSection, type StoredOwners } from './OwnersSection';
@@ -291,6 +294,11 @@ function EditorForm({
   const createRef = useRef<OpenCreate<CourseInput>>(undefined);
   const lostRef = useRef<LostSave<Course>>(undefined);
   const [conflict, setConflict] = useState(false);
+  const [conflictBy, setConflictBy] = useState(() => savedBy(undefined));
+  const metConflict = (by: SavedBy) => {
+    setConflictBy(by);
+    setConflict(true);
+  };
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [storingOwners, setStoringOwners] = useState(false);
@@ -382,7 +390,7 @@ function EditorForm({
         refused: (error) => {
           if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
             result = { ok: false, closed: true };
-            setConflict(true);
+            metConflict(savedBy(error));
             void reload();
           } else result = { ok: false, error: saveErrors(error, chapters, next, ownerName).join(' ') };
         },
@@ -514,7 +522,7 @@ function EditorForm({
           setOwnerIds,
           setServerNames,
           setSending,
-          setConflict,
+          metConflict,
           setFailures,
           explain: (error) => saveErrors(error, chapters, ownerIds, ownerName),
         },
@@ -642,6 +650,9 @@ function EditorForm({
                 reachesAll={reachesAll}
                 seen={seen}
                 removalWarning={removalWarning}
+                removalImpact={(chapterId) =>
+                  course?.id ? <CourseImpact courseId={course.id} chapterId={chapterId} /> : null
+                }
                 onChange={setChapters}
               />
               <div className={styles.actions}>
@@ -775,7 +786,7 @@ function EditorForm({
         }}
         texts={{
           title: t('editor.conflict.title'),
-          text: t('editor.conflict.text'),
+          text: t('editor.conflict.text', { ...conflictBy }),
           note: t('editor.conflict.reloadNote'),
           back: t('editor.conflict.back'),
           reload: t('editor.conflict.reload'),
@@ -794,6 +805,7 @@ function EditorForm({
         goes={deleteGoes()}
         stays={[t('editor.delete.stays.chapters'), t('editor.delete.stays.results')]}
       >
+        {deleting && course?.id ? <CourseImpact courseId={course.id} chapters={stored?.chapters ?? []} /> : null}
         <p>{t('editor.delete.forGood')}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
       </DeleteDialog>
@@ -849,11 +861,11 @@ function ChapterPicker({
   );
   const chosen = new Set(taken.map((c) => c.chapterId));
   const candidates = (found.data?.elements ?? []).filter((c) => c.id && !chosen.has(c.id));
-  // "Sdílí {vlastník}": the owner's name is the author's when she still owns it (the list carries no owner's name).
+  // "Sdílí {vlastník}"
   const sharedBy = (c: (typeof candidates)[number]) =>
     c.myRight === 'share' || c.myRight === 'edit'
-      ? c.creatorName && c.creatorId === c.ownerId
-        ? t('picker.sharedBy', { name: c.creatorName })
+      ? c.ownerName
+        ? t('picker.sharedBy', { name: c.ownerName })
         : t('picker.shared')
       : null;
   const describe = (c: (typeof candidates)[number]) =>

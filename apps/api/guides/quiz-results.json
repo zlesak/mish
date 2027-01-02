@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy studentů vašich kvízů; hledat jde i podle názvu kvízu nebo jména studenta.",
+            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele a správce se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy: učiteli pokusy v jeho kvízech, správci ve všech. Hledá se podle názvu kvízu, ne podle jména studenta; podle jména se hledá v tabulce <i>Studenti jednoho kvízu</i> (níže).",
             "meta": {},
             "items": []
           },
@@ -66,7 +66,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; nabízejí se jen vaše skupiny a kurzy.",
+            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; učiteli se nabízejí jen jeho skupiny a kurzy, správci všechny. Skupiny jiných učitelů učitel nevidí; vidí je jen oni a správce.",
             "meta": {},
             "items": []
           }
@@ -99,7 +99,7 @@
       "id": "p13",
       "type": "paragraph",
       "data": {
-        "text": "V přehledu kvízu zvolte <b>Výsledky jednotlivých studentů</b>. Tabulka má za každého studenta jeden řádek: poslední a nejlepší výsledek s hodnocením slovem (<i>Výborně</i>, <i>Dobrá práce</i>, <i>Splněno</i> nebo <i>Nesplněno</i>), počet pokusů a čas posledního odevzdání. Hledá se podle jména, řadit jde podle jména, času nebo výsledku. Kliknutím na jméno se řádek rozbalí a ukáže pokusy, které jde otevřít."
+        "text": "V přehledu kvízu zvolte <b>Výsledky jednotlivých studentů</b>. Tabulka má za každého studenta jeden řádek: poslední a nejlepší výsledek s hodnocením slovem (<i>Výborně</i>, <i>Dobrá práce</i>, <i>Splněno</i> nebo <i>Nesplněno</i>), počet pokusů a čas posledního odevzdání. Nejlepší je splněný pokus před nesplněným, potom ten s vyššími procenty. Hledá se podle jména, řadit jde podle jména, času nebo výsledku. Kliknutím na jméno se řádek rozbalí a ukáže pokusy, které jde otevřít."
       }
     },
     {
@@ -126,12 +126,12 @@
             "items": []
           },
           {
-            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání.",
+            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání. Když po odevzdání změníte znění otázky, možnosti nebo správnou odpověď (nebo otázku odeberete), odpovědi zůstanou u znění, které studenti viděli: pod současným zněním stojí řádek <i>Dřívější znění</i> se svými pokusy a čísly, stejně i v části <b>Kvalita otázek</b>. Dělí je i přehození možností u otázky s výběrem, protože studentům se nemíchají. Změna pořadí otázek nebo bodů řádek nedělí. Je-li dřívějších znění víc, jsou očíslovaná. U dřívějšího znění stojí, co se od současného liší (například <i>změněno: správná odpověď, možnosti</i>). <b>Nejhorší otázka</b> na úvodní stránce se vybírá jen ze současných znění.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Nahoře v polích <b>Skupina</b> a <b>Kurz</b> vyberete skupinu nebo kurz: počty i analýza otázek se pak počítají jen ze studentů vybrané skupiny nebo kurzu. U malé skupiny proto uvidíte <i>Zatím málo dat</i>.",
+            "content": "Nahoře v polích <b>Skupina</b> a <b>Kurz</b> vyberete skupinu nebo kurz: počty i analýza otázek se pak počítají jen ze studentů vybrané skupiny nebo kurzu. U malé skupiny proto uvidíte <i>Zatím málo dat</i>. Když čísla vycházejí z méně než 5 studentů, přehled upozorní, že mohou vypovídat o konkrétním člověku.",
             "meta": {},
             "items": []
           }

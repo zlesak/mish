@@ -3,7 +3,15 @@
 import type { Dispatch, RefObject } from 'react';
 import type { NavigateFunction } from 'react-router';
 import type { QueryClient } from '@tanstack/react-query';
-import { editorQueryKey, failureOutcome, isApiError, nextVersion, publishSaved, sameContent } from '@mish/api-client';
+import {
+  editorQueryKey,
+  failureOutcome,
+  isApiError,
+  nextVersion,
+  publishSaved,
+  sameContent,
+  savedBy,
+} from '@mish/api-client';
 import {
   createChapter,
   deleteChapter,
@@ -24,8 +32,9 @@ import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import type { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
+import type { PublishFailure } from '../access/publish-choice';
 import { dropCopies, invalidateCopies } from './chapterCopies';
 import type { ChapterDraftBody } from './chapterDraft';
 import type { SaveIntent } from './EditorActionBar';
@@ -33,6 +42,9 @@ import { mainAreasToSave, serverFindings, subchapterModelsToSave } from './findi
 import type { SaveAction } from './saveState';
 import type { useSaveMark } from './useChapterDraft';
 import type { ChapterSaveInput } from './useChapterSave';
+
+/** The message that says what was typed during a save is not stored. */
+const EARLIER = 'chapter-saved-earlier';
 
 /** What one save or delete works with, as the press that started it sees it. */
 export interface ChapterWrite extends ChapterSaveInput {
@@ -62,7 +74,7 @@ interface Attempt {
 }
 
 /** What a save sends and a stored chapter holds of it. */
-const savedFields = (c: Chapter) => ({
+export const savedFields = (c: Chapter) => ({
   name: c.name,
   description: c.description ?? null,
   content: c.content,
@@ -82,13 +94,17 @@ export async function openConflict(
   publish: { unknown: boolean } | null = null,
   unsent = false,
   keep?: () => Promise<boolean>,
+  error?: unknown,
 ) {
   // A new chapter's text is on the server; a stored one's is kept for the version the author may load next.
   const store = keep ?? (chapter ? () => localDraft.keep() : undefined);
   const kept = store !== undefined && (await store());
+  // Who saved, where the refusal says it.
+  const by = savedBy(error);
+  const who = by.who === 'other' ? {} : { by };
   const conflict = publish
-    ? ({ about: 'publish', unknown: publish.unknown } as const)
-    : ({ about: 'write', moved: unsent, kept } as const);
+    ? ({ about: 'publish', unknown: publish.unknown, ...who } as const)
+    : ({ about: 'write', moved: unsent, kept, ...who } as const);
   dispatch({ type: 'conflictMet', conflict });
   setOpen('conflict');
 }
@@ -177,7 +193,7 @@ async function notStored(ctx: ChapterWrite, { body, content }: Attempt, outcome:
     };
     const kept = await keepText();
     warnLeftStore(outcome, texts, kept ? t('chapters:editor.left.draft', { name: body.name }) : body.name);
-  } else if (failure.known === 'conflict') await openConflict(ctx, null, !sent, older ? keepText : undefined);
+  } else if (failure.known === 'conflict') await openConflict(ctx, null, !sent, older ? keepText : undefined, error);
   else if (failure.known === 'refused') {
     setRefused(serverFindings(failure.reasons, content, body.mainAreas));
     dispatch({ type: 'failed', failure: { error, of: 'save' }, blocked: true });
@@ -185,7 +201,7 @@ async function notStored(ctx: ChapterWrite, { body, content }: Attempt, outcome:
 }
 
 /** The chapter is saved; publishing met someone else's change, or its result could not be read. */
-async function publishUnsettled(ctx: ChapterWrite, id: string, version: number, unknown: boolean) {
+async function publishUnsettled(ctx: ChapterWrite, id: string, version: number, unknown: boolean, error: unknown) {
   const { events, form, guard, t, dispatch, unknownRef } = ctx;
   void invalidate(ctx, id, true);
   events.emit('content:changed', { kind: 'chapter', id });
@@ -196,7 +212,7 @@ async function publishUnsettled(ctx: ChapterWrite, id: string, version: number, 
     const title = unknown ? t('chapters:editor.publishUnknown.title') : t('chapters:editor.publishConflict.title');
     return warnLeft(title, form.draft.name.trim());
   }
-  await openConflict(ctx, { unknown });
+  await openConflict(ctx, { unknown }, false, undefined, error);
 }
 
 /** Says that the published chapter has no reader yet, with the way to its access on the chapter's page. */
@@ -212,17 +228,18 @@ function toastNobody({ basePath, navigate, t }: ChapterWrite, id: string, descri
   });
 }
 
+/** What a save that worked is called. */
+function savedTitle({ chapter, t }: ChapterWrite, intent: SaveIntent) {
+  if (intent === 'publish') return t('chapters:editor.toast.published');
+  return chapter ? t('chapters:editor.toast.saved') : t('chapters:editor.toast.created');
+}
+
 /** Saved (and published): the editor goes to the chapter's page. `keeps`: what was typed since is kept. */
 function finish(ctx: ChapterWrite, { intent, toNobody }: Attempt, id: string, keeps: boolean) {
-  const { basePath, chapter, events, form, guard, t } = ctx;
+  const { basePath, events, form, guard, t } = ctx;
   void invalidate(ctx, id);
   events.emit('content:changed', { kind: 'chapter', id });
-  const what = intent === 'publish' ? 'published' : chapter ? 'saved' : 'created';
-  const toast = {
-    created: t('chapters:editor.toast.created'),
-    saved: t('chapters:editor.toast.saved'),
-    published: t('chapters:editor.toast.published'),
-  }[what];
+  const toast = savedTitle(ctx, intent);
   // #574: a save that ends after the editor was left names the chapter.
   const name = form.draft.name.trim();
   const description = keeps ? t('chapters:editor.left.draft', { name }) : name;
@@ -237,6 +254,12 @@ const publishRefusalText = ({ t, problemText }: ChapterWrite, error: unknown): s
     ? t('access:add.groupGone')
     : problemText(error);
 
+/** The models a refused publish names (MODEL_NOT_PUBLISHED). */
+const unpublishedModels = (error: unknown): PublishFailure['models'] =>
+  isApiError(error) && error.code === 'MODEL_NOT_PUBLISHED'
+    ? (error.params?.['models'] as PublishFailure['models'])
+    : undefined;
+
 /**
  * Stored, only publishing failed (or was refused): the editor goes on from the stored version and says what is left
  * (a second save from the old one would hit VERSION_CONFLICT or a duplicate).
@@ -249,8 +272,8 @@ async function storedOnly(ctx: ChapterWrite, attempt: Attempt, id: string, store
   const late = await typed(ctx, attempt);
   if (guard.isOpen() && !gone) {
     stay(ctx, attempt, stored);
-    dispatch({ type: 'publishFailed', problem: publishRefusalText(ctx, error) });
-    if (late) showToast({ tone: 'warning', title: t('chapters:editor.toast.savedEarlier') });
+    dispatch({ type: 'publishFailed', problem: publishRefusalText(ctx, error), models: unpublishedModels(error) });
+    if (late) showToast({ id: EARLIER, tone: 'warning', title: t('chapters:editor.toast.savedEarlier') });
     return;
   }
   void invalidate(ctx, id);
@@ -283,29 +306,43 @@ async function afterStore(
   if (intent === 'publish' && chapter?.state !== 'published') {
     // The dialog's copy of the chapter's access is out of date once it is published: the page reads it anew.
     queryClient.removeQueries({ queryKey: getListChapterAccessGrantsQueryKey(id) });
+    let refusal: unknown;
     const outcome = await publishSaved(
       () => publishChapter(id, { version, ...(access ? { access } : {}) }),
       () => getChapter(id),
       version,
+      (error) => (refusal = error),
     );
     if (outcome !== 'published') {
       // A new chapter goes on under its edit address.
       await typed(ctx, attempt);
       if (!guard.isOpen()) await keepTyped(ctx, attempt, id, version);
       else if (!chapter) stay(ctx, attempt, stored);
-      return () => publishUnsettled(ctx, id, version, outcome === 'unknown');
+      return () => publishUnsettled(ctx, id, version, outcome === 'unknown', refusal);
     }
     current = { ...stored, state: 'published', version: version + 1 };
   }
-  if ((await typed(ctx, attempt)) && guard.isOpen()) {
+  // A save over an unpublishing whose answer was lost: the stored chapter is a draft, and nothing is said published.
+  const done: Attempt = current.state === 'draft' ? { ...attempt, intent: 'draft' } : attempt;
+  const late = await typed(ctx, attempt);
+  // CH-077: a stored draft keeps its author writing, unless the save was asked for on the way out.
+  if (guard.isOpen() && (late || (intent === 'draft' && !guard.isLeaving()))) {
     stay(ctx, attempt, current);
-    const title =
-      intent === 'publish' ? t('chapters:editor.toast.publishedEarlier') : t('chapters:editor.toast.savedEarlier');
-    showToast({ tone: 'warning', title });
+    if (late) {
+      const title =
+        done.intent === 'publish'
+          ? t('chapters:editor.toast.publishedEarlier')
+          : t('chapters:editor.toast.savedEarlier');
+      showToast({ id: EARLIER, tone: 'warning', title });
+    } else {
+      // A question about leaving asked during the save has nothing left to ask.
+      guard.saved();
+      toastSaved(savedTitle(ctx, done.intent), true, '');
+    }
     return undefined;
   }
   // #1050: what was typed is over the version this save's publish made, not the one it stored.
-  finish(ctx, attempt, id, await keepTyped(ctx, attempt, id, current.version ?? 1));
+  finish(ctx, done, id, await keepTyped(ctx, attempt, id, current.version ?? 1));
   return undefined;
 }
 
@@ -318,6 +355,8 @@ export async function writeChapter(
   const { chapter, basePath, form, choice, setOpen, dispatch, localDraft, queryClient, navigate } = ctx;
   setOpen(null);
   // Also takes back what was said about an earlier publish.
+  // What was left unsaved by the last save goes with this one.
+  closeToast(EARLIER);
   dispatch({ type: 'saveStarted', kind: intent });
   ctx.fromRef.current = intent === 'draft' && chapter?.state !== 'published' ? 'draft' : 'main';
   const mark = ctx.markSave();
@@ -382,7 +421,8 @@ export async function removeChapter(ctx: ChapterWrite) {
         isApiError(error) && error.status === 404 ? ctx.problemText(error) : t('chapters:editor.left.notDeleted');
       const title = !sent || outcome === 'refused' ? refused : t('chapters:editor.left.deleteUnknown');
       if (outcome) warnLeft(title, chapter.name ?? '');
-    } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(ctx, null, !sent);
+    } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
+      await openConflict(ctx, null, !sent, undefined, error);
     else {
       setOpen(null);
       const of = sent && failureOutcome(error) === 'unanswered' ? 'delete-unknown' : 'delete';

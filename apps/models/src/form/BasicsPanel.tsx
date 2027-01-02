@@ -1,4 +1,5 @@
 import { useTranslation } from '@mish/i18n';
+import { OriginFields, type OriginValues } from '@mish/remote-kit/origin-fields';
 import { TextField } from '@mish/ui/text-field';
 import styles from './ModelForm.module.css';
 
@@ -9,6 +10,8 @@ export function BasicsPanel({
   onName,
   description,
   onDescription,
+  origin,
+  onOrigin,
   nameError,
 }: {
   baseId: string;
@@ -16,6 +19,8 @@ export function BasicsPanel({
   onName: (name: string) => void;
   description: string;
   onDescription: (description: string) => void;
+  origin: OriginValues;
+  onOrigin: (origin: OriginValues) => void;
   /** After a refused save. */
   nameError?: string | undefined;
 }) {
@@ -49,6 +54,12 @@ export function BasicsPanel({
         <p id={`${baseId}-description-hint`} className={styles.hint}>
           {t('form.descriptionHint')}
         </p>
+      </div>
+      <div role="group" aria-labelledby={`${baseId}-origin`} className={styles.field}>
+        <h3 id={`${baseId}-origin`} className={styles.label}>
+          {t('form.origin.title')}
+        </h3>
+        <OriginFields value={origin} authorHint={t('form.origin.authorHint')} onChange={onOrigin} />
       </div>
     </section>
   );

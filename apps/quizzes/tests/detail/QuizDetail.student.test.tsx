@@ -169,19 +169,69 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
   });
 
+  it('#1058: a running attempt with a limit shows the time left; without a limit none', async () => {
+    const running = { attemptId: 'a1', answeredCount: 4, questionCount: 6 };
+    attempts = { quizId: 'q1', attemptsUsed: 1, running: { ...running, remainingSeconds: 247 } };
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('link', { name: t('detail.start.resume') });
+    const left = i18n.t('quiz-player:player.resume.time', { time: '4:07' });
+    expect(await screen.findByText(left)).toBeTruthy();
+    cleanup();
+    attempts = { quizId: 'q1', attemptsUsed: 1, running: { ...running, remainingSeconds: null } };
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('link', { name: t('detail.start.resume') });
+    expect(
+      screen.queryByText(new RegExp(i18n.t('quiz-player:player.resume.time', { time: '' }).slice(0, 10))),
+    ).toBeNull();
+  });
+
+  it('#1021: while an attempt goes on, says its limit, and that new attempts have another', async () => {
+    attempts = {
+      quizId: 'q1',
+      attemptsUsed: 1,
+      running: { attemptId: 'a1', answeredCount: 4, questionCount: 6, passPercent: 60 },
+    };
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes/q1/summary'
+        ? json({ ...quiz, passPercent: 90 })
+        : serveQuiz(input),
+    );
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('link', { name: t('detail.start.resume') });
+    const pass = screen.getByText(new RegExp(t('detail.params.passValue', { percent: '60 %' })));
+    expect(pass.textContent.replaceAll('\u00a0', ' ')).toContain(t('detail.params.passNext', { percent: '90 %' }));
+  });
+
   it('all attempts used: no start, and the last result with a link', async () => {
     attempts = { quizId: 'q1', attemptsUsed: 3, maxAttempts: 3, running: null };
     results = {
       total: 1,
       page: 0,
-      elements: [{ id: 'r1', quizId: 'q1', totalScore: 9, maxScore: 15, percentage: 60, completion: 'expired' }],
+      elements: [
+        {
+          id: 'r1',
+          quizId: 'q1',
+          totalScore: 199,
+          maxScore: 250,
+          percentage: 79.6,
+          passPercent: 80,
+          completion: 'expired',
+        },
+      ],
     };
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes/q1/summary'
+        ? json({ ...quiz, passPercent: 80 })
+        : serveQuiz(input),
+    );
     render(remote(i18n, '/quizzes/q1'));
     expect(await screen.findByText(t('detail.start.limitReached'))).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
     const link = await screen.findByRole('link', { name: t('detail.last.link') });
     expect(link.getAttribute('href')).toBe('/quizzes/results/r1');
     expect(screen.getByText(new RegExp(t('detail.last.expired')))).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('detail.params.passValue', { percent: '80 %' })))).toBeTruthy();
+    expect(screen.getByText(t('detail.last.score', { score: 199, max: 250, percent: '79 %' }))).toBeTruthy();
   });
 
   it('a draft or a deleted quiz (404 for a student, D7) is the page of content that cannot be opened', async () => {

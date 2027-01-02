@@ -18,18 +18,19 @@
       "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
       "retry": "Zkusit znovu"
     },
-    "collection": "{state, select, off {Sběr je teď vypnutý: nic nového se o vašem učení nezaznamenává.} objection {Máte podanou námitku: váš prohlížeč nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.} server {Zaznamenává se jen to, co při vašich akcích vidí server (otevření kapitol, pokusy o kvízy). Váš prohlížeč nic neposílá.} other {Zaznamenává se to, co při vašich akcích vidí server, a údaje, které posílá váš prohlížeč (doba čtení, prohlížení modelů).}}",
+    "collection": "{state, select, off {Sběr je teď vypnutý: nic nového se o vašem učení nezaznamenává.} objection {Máte podanou námitku: váš prohlížeč nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.} server {Zaznamenává se jen to, co při vašich akcích vidí server (otevření kapitol, pokusy o kvízy). Váš prohlížeč nic neposílá.} other {Zaznamenává se to, co při vašich akcích vidí server, a údaje, které posílá váš prohlížeč (doba čtení, prohlížení modelů na jejich stránkách a kliknutí na jejich textury tam a v kvízu).} noReadingTime {Zaznamenává se to, co při vašich akcích vidí server, a z prohlížeče prohlížení modelů na jejich stránkách a kliknutí na jejich textury tam a v kvízu. Dobu čtení tato instalace neměří.}}",
     "records": {
       "title": "Co se o mně zaznamenalo",
       "caption": "Moje záznamy podle druhu",
       "kind": "Druh záznamu",
       "source": "Odkud",
       "count": "Počet",
+      "notMeasured": "neměří se",
       "none": "Zatím o vás není žádný záznam.",
       "oldest": "Nejstarší záznam je z {date}.",
       "retention": "Každý záznam se {days, plural, one {po # dni} few {po # dnech} other {po # dnech}} od vzniku sám smaže."
     },
-    "category": "{category, select, chapterOpened {Otevření kapitoly} subchapterCompleted {Dočtení podkapitoly} quizAttempted {Začátek pokusu o kvíz} quizCompleted {Dokončení pokusu o kvíz (výsledek a odpovědi bez volného textu)} subchapterDwell {Doba čtení podkapitoly} modelView {Prohlížení modelu (doba, počet otočení a přiblížení)} areaSelect {Výběr oblasti na modelu} other {Jiný záznam}}",
+    "category": "{category, select, chapterOpened {Otevření kapitoly} subchapterCompleted {Dočtení podkapitoly} quizAttempted {Začátek pokusu o kvíz} quizCompleted {Dokončení pokusu o kvíz (výsledek a odpovědi bez volného textu)} subchapterDwell {Doba čtení podkapitoly} modelView {Prohlížení modelu na jeho stránce (doba, počet otočení, přiblížení a přepnutí textury); model v kapitole se nepočítá} areaSelect {Kliknutí na texturu modelu (na stránce modelu a v kvízu; v kapitole se nepočítá)} other {Jiný záznam}}",
     "tier": "{tier, select, T1 {server} other {prohlížeč}}",
     "objection": {
       "title": "Námitka proti sběru",
@@ -43,5 +44,20 @@
       "unknown": "Nepodařilo se zjistit, jestli se změna uložila. Zkuste to prosím znovu.",
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
     }
+  },
+  "groups": {
+    "title": "Moje skupiny",
+    "loading": "Načítám moje skupiny",
+    "error": {
+      "title": "Skupiny se nepodařilo načíst",
+      "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
+      "retry": "Zkusit znovu"
+    },
+    "list": "Skupiny, ve kterých jste",
+    "teacher": "Vyučující: {name}",
+    "unknownTeacher": "Vyučující není uveden",
+    "empty": "Zatím nejste v žádné skupině. Máte od vyučujícího kód? Zapište se jím.",
+    "leave": "Ze skupiny se sami odhlásit nemůžete. Chcete-li ji opustit, požádejte jejího vyučujícího.",
+    "join": "Zapsat se kódem"
   }
 }

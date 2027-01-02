@@ -30,6 +30,20 @@ test('the footer on a phone is short and keeps every link', async ({ page }) => 
   await page.goto('/info');
   const footer = page.getByRole('contentinfo');
   await expect(footer.getByRole('link')).not.toHaveCount(0);
-  expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(200);
+  // Read again while the page is redrawn: a footer being replaced has no box.
+  await expect.poll(async () => (await footer.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the title "Dokumentace" stays on one line at double text size (#1056)', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/help');
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    const title = page.getByRole('heading', { level: 1, name: texts.docs.title });
+    await expect(title).toBeVisible();
+    expect(
+      await title.evaluate((h) => h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)),
+    ).toBeLessThan(1.5);
+  }
 });

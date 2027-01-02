@@ -1,7 +1,7 @@
 // One save of the quiz editor (#553), after its check: the storing (@mish/remote-kit/store-item), the publish, and what
 // the editor makes of each end: notices, the copy kept in the browser and the address. No hooks here.
 import type { Dispatch, RefObject } from 'react';
-import { isApiError, publishSaved } from '@mish/api-client';
+import { isApiError, publishSaved, savedBy, type SavedBy } from '@mish/api-client';
 import {
   createQuiz,
   getQuizWithAnswers,
@@ -16,13 +16,16 @@ import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import type { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
 import { serverFindings } from './check';
 import { sameQuiz, withStoredIds, type Draft } from './draft';
 import type { Intent, SaveAction, SaveButton } from './saveState';
 import type { useQuizDraft } from './useQuizDraft';
 import type { QuizSaveProps } from './useQuizSave';
+
+/** The message that says what was typed during a save is not stored. */
+const EARLIER = 'quiz-saved-earlier';
 
 /** What one save works with. */
 export interface QuizWrite {
@@ -109,6 +112,12 @@ function store(ctx: QuizWrite, body: QuizInput) {
   });
 }
 
+/** Who saved, where the refusal says it. */
+function known(error: unknown): { by?: SavedBy } {
+  const by = savedBy(error);
+  return by.who === 'other' ? {} : { by };
+}
+
 type Failed = Extract<StoreOutcome<QuizWithAnswers>, { sent: boolean }>;
 
 /** Nothing was stored, or it is not known: the text stays, and the author hears which. */
@@ -129,7 +138,8 @@ async function notStored(ctx: QuizWrite, attempt: Attempt, outcome: Failed) {
     warnLeftStore(outcome, texts, kept ? t('quiz-editor:left.draft', { name: body.name }) : body.name);
   } else if (failure.known === 'conflict') {
     const kept = await keepText();
-    dispatch({ type: 'conflictMet', conflict: { about: 'write', from: button, moved: !sent, kept } });
+    const conflict = { about: 'write', from: button, moved: !sent, kept, ...known(error) } as const;
+    dispatch({ type: 'conflictMet', conflict });
   } else if (failure.known === 'refused') {
     const refusedBy = serverFindings(failure.reasons, failure.code);
     form.showRefused(refusedBy);
@@ -139,7 +149,13 @@ async function notStored(ctx: QuizWrite, attempt: Attempt, outcome: Failed) {
 }
 
 /** The quiz is saved; publishing met someone else's change, or its result could not be read. */
-async function publishUnsettled(ctx: QuizWrite, attempt: Attempt, saved: QuizWithAnswers, unknown: boolean) {
+async function publishUnsettled(
+  ctx: QuizWrite,
+  attempt: Attempt,
+  saved: QuizWithAnswers,
+  unknown: boolean,
+  error: unknown,
+) {
   const { props, guard, localDraft, t, dispatch } = ctx;
   void ctx.invalidate(saved.id!, true);
   dispatch({ type: 'saveEnded' });
@@ -151,35 +167,50 @@ async function publishUnsettled(ctx: QuizWrite, attempt: Attempt, saved: QuizWit
   }
   // A new quiz's text is on the server; a stored one's is kept for the version the author may load next.
   if (props.quiz) await localDraft.keep();
-  dispatch({ type: 'conflictMet', conflict: { about: 'publish', unknown } });
+  dispatch({ type: 'conflictMet', conflict: { about: 'publish', unknown, ...known(error) } });
 }
 
 /** The quiz as published; when that did not settle, what is then to say about it. */
 async function publish(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnswers) {
   const id = stored.id ?? '';
   const version = stored.version ?? 1;
+  let refusal: unknown;
   const outcome = await publishSaved(
     () => publishQuiz(id, { version }),
     () => getQuizWithAnswers(id),
     version,
+    (error) => (refusal = error),
   );
   if (outcome === 'published') return { ...stored, state: 'published' as const, version: version + 1 };
   if (!ctx.guard.isOpen()) await keepTyped(ctx, attempt, stored);
   else if (!ctx.props.quiz) stay(ctx, attempt, stored);
-  return () => publishUnsettled(ctx, attempt, stored, outcome === 'unknown');
+  return () => publishUnsettled(ctx, attempt, stored, outcome === 'unknown', refusal);
 }
 
-/** Saved (and published): the editor stays over what was typed meanwhile, or goes to the quiz's page. */
+/** Saved (and published): the editor stays (a draft, or text typed meanwhile), or goes to the quiz's page. */
 async function finish(ctx: QuizWrite, attempt: Attempt, current: QuizWithAnswers) {
   const { props, guard, t } = ctx;
   const { intent, body } = attempt;
   const id = current.id ?? '';
   // Who sees the quiz published just now, as the detail says it after its "Publikovat".
   const seenBy = body.chapterId ? t('quiz-editor:toast.seenBy.chapter') : t('quiz-editor:toast.seenBy.everybody');
-  if (typed(ctx, attempt) && guard.isOpen()) {
+  const late = typed(ctx, attempt);
+  // QZ-090: a stored draft keeps its author writing, unless the save was asked for on the way out.
+  const draft = intent === 'save' && props.quiz?.state !== 'published';
+  if (guard.isOpen() && (late || (draft && !guard.isLeaving()))) {
     stay(ctx, attempt, current);
+    if (!late) {
+      // A question about leaving asked during the save has nothing left to ask.
+      guard.saved();
+      return toastSaved(props.quiz ? t('quiz-editor:toast.saved') : t('quiz-editor:toast.created'), true, '');
+    }
     const title = intent === 'publish' ? t('quiz-editor:toast.publishedEarlier') : t('quiz-editor:toast.savedEarlier');
-    return showToast({ tone: 'warning', title, ...(intent === 'publish' ? { description: seenBy } : null) });
+    return showToast({
+      id: EARLIER,
+      tone: 'warning',
+      title,
+      ...(intent === 'publish' ? { description: seenBy } : null),
+    });
   }
   void ctx.invalidate(id);
   const keeps = await keepTyped(ctx, attempt, current);
@@ -212,7 +243,7 @@ async function storedOnly(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnsw
     stay(ctx, attempt, stored);
     form.showRefused(failures);
     dispatch({ type: 'publishFailed', found: failures.length > 0 });
-    if (typed(ctx, attempt)) showToast({ tone: 'warning', title: t('quiz-editor:toast.savedEarlier') });
+    if (typed(ctx, attempt)) showToast({ id: EARLIER, tone: 'warning', title: t('quiz-editor:toast.savedEarlier') });
     return;
   }
   void ctx.invalidate(stored.id);
@@ -232,6 +263,8 @@ export async function writeQuiz(ctx: QuizWrite, intent: Intent, body: QuizInput)
   const button = intent === 'save' && !published ? 'draft' : 'main';
   ctx.pressedButtonRef.current = button;
   // Also takes back what was said about an earlier publish.
+  // What was left unsaved by the last save goes with this one.
+  closeToast(EARLIER);
   dispatch({ type: 'saveStarted', intent });
   // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
   if (props.quiz) void ctx.invalidate(props.quiz.id!, true);

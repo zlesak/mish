@@ -70,7 +70,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -132,6 +133,11 @@ export interface CourseChapter {
    * @maxItems 50
    */
   grantingOwnerIds?: string[];
+  /**
+   * CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění
+   * kapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.
+   */
+  otherAccess?: boolean;
 }
 
 /**
@@ -158,6 +164,12 @@ export type Course = EntityBase & {
    * @minItems 1
    */
   ownerIds: string[];
+  /**
+   * Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.
+   * Jen pro učitele a správce; studentovi pole chybí.
+   * @maxItems 50
+   */
+  readonly ownerNames?: readonly (string | null)[];
   state: PublicationState;
   /**
    * Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.
@@ -180,6 +192,36 @@ export type Course = EntityBase & {
    */
   readonly owners?: readonly CourseOwner[];
 };
+
+export type CourseImpactChaptersItem = {
+  chapterId: Id;
+  /** @minimum 0 */
+  students: number;
+  everyone: boolean;
+};
+
+/**
+ * Kolik studentů změnou o něco přijde (CRS-048).
+ */
+export interface CourseImpact {
+  /**
+   * Studenti, kteří přijdou aspoň o jednu kapitolu, každý jednou.
+   * @minimum 0
+   */
+  students: number;
+  /** Některou kapitolu otevíralo jen zpřístupnění všem přihlášeným, počet studentů tedy není známý. */
+  everyone: boolean;
+  /**
+   * Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+   * @nullable
+   */
+  from: string | null;
+  /**
+   * Kapitoly, o které někdo přijde, v pořadí kurzu.
+   * @maxItems 100
+   */
+  chapters: CourseImpactChaptersItem[];
+}
 
 /**
  * Data kurzu zapisovaná klientem.
@@ -207,7 +249,9 @@ export interface CourseInput {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -312,6 +356,25 @@ export type CourseAccessGrant = AccessGrantInput & {
    * které zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).
    */
   readonly createdByAdmin?: boolean;
+  /**
+   * Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,
+   * kdo smějí zpřístupnění kurzu spravovat.
+   * @nullable
+   */
+  readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
+  /**
+   * Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl
+   * vymazán (#110). Žádný další osobní údaj.
+   * @nullable
+   */
+  readonly userName?: string | null;
   /**
    * Kapitoly kurzu, na které toto zpřístupnění nedosáhne (CRS-039): zakladatel je nevlastní a nemá na nich
    * právo. U zpřístupnění správce vždy prázdné. UI z něj ukáže „Platí pro N z M kapitol“.
@@ -483,12 +546,51 @@ export interface GroupJoinInput {
   code: string;
 }
 
+export interface GroupOpened {
+  id: Id;
+  name: string;
+}
+
 /**
  * Skupina, do které se přihlášený zapsal.
  */
 export interface GroupJoinResult {
   groupId: Id;
   name: string;
+  /**
+   * Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
+   * @nullable
+   */
+  ownerName: string | null;
+  /**
+   * Publikované kapitoly zpřístupněné této skupině (CRS-047). `null` = po zápisu se je nepodařilo načíst (zápis
+   * platí; totéž u `courses`, `ownerName` je pak také `null`).
+   * @maxItems 100
+   * @nullable
+   */
+  chapters: GroupOpened[] | null;
+  /**
+   * Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu; `null` =
+   * nenačteno.
+   * @maxItems 100
+   * @nullable
+   */
+  courses: GroupOpened[] | null;
+}
+
+export interface GroupMembership {
+  id: Id;
+  name: string;
+  /**
+   * Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
+   * @nullable
+   */
+  ownerName: string | null;
+}
+
+export interface GroupMembershipList {
+  /** @maxItems 100 */
+  elements: GroupMembership[];
 }
 
 /**
@@ -1075,6 +1177,7 @@ export type ListCoursesParams = {
   /**
    * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
    * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   * Podle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   sortBy?: ListCoursesSortBy;
   /** Směr řazení. */
@@ -1126,6 +1229,11 @@ export const ListCoursesSortDir = {
   asc: 'asc',
   desc: 'desc',
 } as const;
+
+export type GetCourseImpactParams = {
+  /** Jen tato kapitola kurzu; bez ní všechny. */
+  chapterId?: Id;
+};
 
 export type ListGroupsParams = {
   /**
@@ -1732,6 +1840,166 @@ export const useDeleteCourse = <TError = Problem, TContext = unknown>(
 ): UseMutationResult<Awaited<ReturnType<typeof deleteCourse>>, TError, DeleteCourseMutationVariables, TContext> => {
   return useMutation(getDeleteCourseMutationOptions(options), queryClient);
 };
+
+export const getGetCourseImpactUrl = (courseId: string, params?: GetCourseImpactParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/courses/${courseId}/impact?${stringifiedParams}`
+    : `/api/courses/${courseId}/impact`;
+};
+
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export const getCourseImpact = async (
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CourseImpact> => {
+  return apiFetch<CourseImpact>(getGetCourseImpactUrl(courseId, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetCourseImpactQueryKey = (courseId: string, params?: GetCourseImpactParams) => {
+  return [`/api/courses/${courseId}/impact`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetCourseImpactQueryOptions = <TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCourseImpactQueryKey(courseId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCourseImpact>>> = ({ signal }) =>
+    getCourseImpact(courseId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: courseId !== null && courseId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetCourseImpactQueryResult = NonNullable<Awaited<ReturnType<typeof getCourseImpact>>>;
+export type GetCourseImpactQueryError = Problem;
+
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params: undefined | GetCourseImpactParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCourseImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getCourseImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCourseImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getCourseImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCourseImpactQueryOptions(courseId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getListCourseAccessGrantsUrl = (courseId: string) => {
   return `/api/courses/${courseId}/access-grants`;
@@ -3404,6 +3672,128 @@ export const useDeleteGroupJoinCode = <TError = Problem | GroupConflictResponse,
   return useMutation(getDeleteGroupJoinCodeMutationOptions(options), queryClient);
 };
 
+export const getListMyGroupsUrl = () => {
+  return `/api/groups/memberships`;
+};
+
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export const listMyGroups = async (options?: Parameters<typeof apiFetch>[1]): Promise<GroupMembershipList> => {
+  return apiFetch<GroupMembershipList>(getListMyGroupsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListMyGroupsQueryKey = () => {
+  return [`/api/groups/memberships`] as const;
+};
+
+export const getListMyGroupsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listMyGroups>>,
+  TError = Problem,
+>(options?: {
+  query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>>;
+  request?: SecondParameter<typeof apiFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListMyGroupsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyGroups>>> = ({ signal }) =>
+    listMyGroups({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listMyGroups>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListMyGroupsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyGroups>>>;
+export type ListMyGroupsQueryError = Problem;
+
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyGroups>>,
+          TError,
+          Awaited<ReturnType<typeof listMyGroups>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listMyGroups>>,
+          TError,
+          Awaited<ReturnType<typeof listMyGroups>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>, TError = Problem>(
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listMyGroups>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListMyGroupsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getJoinGroupUrl = () => {
   return `/api/groups/join`;
 };
@@ -3416,8 +3806,10 @@ export const getJoinGroupUrl = () => {
  * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
  * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
  * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
- * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
- * skupiny.
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese id a název
+ * skupiny, jméno jejího vlastníka a to, co skupina přihlášenému otevřela (zlesak/mish#1057, CRS-047):
+ * publikované kapitoly s platným zpřístupněním té skupině a publikované kurzy s platným zpřístupněním té
+ * skupině, v nichž smí číst aspoň jednu kapitolu; od každého nejvýš 100, podle názvu.
  *
  * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
  * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
@@ -3470,8 +3862,10 @@ export type JoinGroupMutationVariables = { data: GroupJoinInput };
  * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
  * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
  * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
- * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
- * skupiny.
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese id a název
+ * skupiny, jméno jejího vlastníka a to, co skupina přihlášenému otevřela (zlesak/mish#1057, CRS-047):
+ * publikované kapitoly s platným zpřístupněním té skupině a publikované kurzy s platným zpřístupněním té
+ * skupině, v nichž smí číst aspoň jednu kapitolu; od každého nejvýš 100, podle názvu.
  *
  * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
  * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).

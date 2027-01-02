@@ -13,9 +13,13 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  lastSave,
+  versionProblem,
   withTransaction,
 } from '@mish/service-kit';
+import type { GrantedGroup } from '../../shared/grant-group';
 import { literalRegex } from '../../shared/query-text';
+import { KEY_SPAN, type LossCount, type LossTarget } from '../../shared/access-loss';
 import { UsersPublicApi } from '../users';
 import { readFilter } from './access';
 import { COURSES_COLLECTION, type CourseDocument } from './course';
@@ -48,6 +52,9 @@ const GROUP_SYNCED: AppError = { code: 'GROUP_SYNCED' };
 const GROUP_FULL: AppError = { code: 'GROUP_FULL', params: { maxMembers: MAX_MEMBERS } };
 const GROUP_LIMIT_REACHED: AppError = { code: 'GROUP_LIMIT_REACHED', params: { maxGroups: MAX_GROUPS_PER_OWNER } };
 const JOIN_CODE_INVALID: AppError = { code: 'JOIN_CODE_INVALID' };
+
+/** The most groups `listMyGroups` answers (CRS-046), far above what a student is in. */
+const MAX_MEMBERSHIPS = 100;
 
 /**
  * Groups (course.yaml `/groups/**`, ADR 0007 R60–R62). Authorization happened in the guard (matrix `group.*`, the
@@ -108,6 +115,17 @@ export class GroupsService {
     return { total, page: query.page, elements: await this.named(elements, principal) };
   }
 
+  /** listMyGroups (CRS-046): only the caller's own memberships, each with the owner's name and nothing more. */
+  async memberships(sub: string): Promise<{ id: string; name: string; ownerName: string | null }[]> {
+    const docs = await this.collection
+      .find({ memberIds: sub }, { projection: { name: 1, ownerId: 1 } })
+      .sort({ nameKey: 1, _id: 1 })
+      .limit(MAX_MEMBERSHIPS)
+      .toArray();
+    const names = await this.users.displayNames([...new Set(docs.map((d) => d.ownerId))]);
+    return docs.map((d) => ({ id: d._id, name: d.name, ownerName: names.get(d.ownerId) ?? null }));
+  }
+
   /** getGroup and the answer of every write: members with name and login (known users), the code's state. */
   async detail(doc: GroupDocument, principal: Principal): Promise<GroupView> {
     const view = toDetailView(doc, await this.users.profiles(doc.memberIds), this.clock());
@@ -136,13 +154,75 @@ export class GroupsService {
     return [...new Set(docs.flatMap((d) => d.memberIds))];
   }
 
-  /** id → name of existing groups among `ids`; with `ownerId` only that owner's groups (access.ts visibleTo). */
-  async names(ids: readonly string[], ownerId?: string): Promise<ReadonlyMap<string, string>> {
+  /**
+   * How many students a change takes something from (CRS-048, CRS-049), counted by the database in one aggregation: the
+   * current members of the targets' groups and the targets' users, each once; a student loses a key when one of her
+   * targets loses a period of it and none keeps that period (planLoss). No member is read into the application.
+   */
+  async countLosing(targets: readonly LossTarget[]): Promise<LossCount> {
+    if (targets.length === 0) return { students: 0, perKey: new Map() };
+    const groups = targets.flatMap((t) => (t.groupId === undefined ? [] : [{ g: t.groupId, l: t.lost, k: t.kept }]));
+    const users = targets.flatMap((t) => (t.userId === undefined ? [] : [{ m: t.userId, l: t.lost, k: t.kept }]));
+    const union = (field: string) => ({
+      $reduce: { input: field, initialValue: [], in: { $setUnion: ['$$value', '$$this'] } },
+    });
+    const [counted] = await this.mongo
+      .db()
+      .aggregate<{ students: { n: number }[]; perKey: { _id: number; n: number }[] }>(
+        [
+          { $documents: { $literal: groups } },
+          {
+            $lookup: {
+              from: GROUPS_COLLECTION,
+              localField: 'g',
+              foreignField: '_id',
+              pipeline: [{ $project: { _id: 0, memberIds: 1 } }],
+              as: 'group',
+            },
+          },
+          { $unwind: '$group' },
+          { $unwind: '$group.memberIds' },
+          { $project: { m: '$group.memberIds', l: 1, k: 1 } },
+          { $unionWith: { pipeline: [{ $documents: { $literal: users } }] } },
+          { $group: { _id: '$m', l: { $push: '$l' }, k: { $push: '$k' } } },
+          { $project: { lost: { $setDifference: [union('$l'), union('$k')] } } },
+          {
+            $project: {
+              keys: {
+                $setUnion: [
+                  { $map: { input: '$lost', in: { $toInt: { $floor: { $divide: ['$$this', KEY_SPAN] } } } } },
+                ],
+              },
+            },
+          },
+          { $match: { 'keys.0': { $exists: true } } },
+          {
+            $facet: {
+              students: [{ $count: 'n' }],
+              perKey: [{ $unwind: '$keys' }, { $group: { _id: '$keys', n: { $sum: 1 } } }],
+            },
+          },
+        ],
+        { allowDiskUse: true },
+      )
+      .toArray();
+    return {
+      students: counted?.students[0]?.n ?? 0,
+      perKey: new Map((counted?.perKey ?? []).map((r) => [r._id, r.n])),
+    };
+  }
+
+  /**
+   * id → name and owner of the groups among `ids` that exist, of any owner, for the grants of a chapter or course the
+   * caller may manage (CRS-019): the caller authorized that.
+   */
+  async granted(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
-    const where = ownerId === undefined ? { _id: { $in: unique } } : { _id: { $in: unique }, ownerId };
-    const docs = await this.collection.find(where, { projection: { name: 1 } }).toArray();
-    return new Map(docs.map((d) => [d._id, d.name]));
+    const docs = await this.collection
+      .find({ _id: { $in: unique } }, { projection: { name: 1, ownerId: 1 } })
+      .toArray();
+    return new Map(docs.map((d) => [d._id, { name: d.name, ownerId: d.ownerId }]));
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -197,7 +277,7 @@ export class GroupsService {
     if (!fields.ok) return fields;
     const after = await this.collection.findOneAndUpdate(
       { _id: current._id, source: 'manual', version: input.version },
-      { $set: { ...fields.value, updated: this.clock() }, $inc: { version: 1 } },
+      { $set: { ...fields.value, updated: this.clock(), ...lastSave(input.version + 1) }, $inc: { version: 1 } },
       { returnDocument: 'after' },
     );
     if (after === null) return err(await this.whyNot(current._id));
@@ -225,7 +305,7 @@ export class GroupsService {
     }
     const after = await this.collection.findOneAndUpdate(
       { _id: current._id, source: 'manual', version },
-      { $set: { ownerId, updated: this.clock() }, $inc: { version: 1 } },
+      { $set: { ownerId, updated: this.clock(), ...lastSave(version + 1) }, $inc: { version: 1 } },
       { returnDocument: 'after' },
     );
     if (after === null) return err(await this.whyNot(current._id));
@@ -437,9 +517,8 @@ export class GroupsService {
   /** Why a conditional write on a manual group matched nothing: gone (404), synced (409) or another version (409). */
   private async whyNot(id: string): Promise<AppError> {
     const now = await this.get(id);
-    if (now === null) return { code: 'NOT_FOUND' };
-    if (now.source !== 'manual') return GROUP_SYNCED;
-    return { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+    if (now !== null && now.source !== 'manual') return GROUP_SYNCED;
+    return versionProblem(now);
   }
 
   private audited(action: string, doc: GroupDocument): void {

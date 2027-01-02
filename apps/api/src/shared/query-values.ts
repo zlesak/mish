@@ -13,10 +13,10 @@ export const MAX_FILTER_VALUES = 20;
 
 /**
  * A filter parameter given once or repeated → its distinct values, or `undefined` when there are none. Empty and blank
- * values are no filter (SRC-012); every other value must pass `item`, and more than MAX_FILTER_VALUES of them is a 400
+ * values are no filter (SRC-012); every other value must pass `item`, and more than `max` of them is a 400
  * naming the parameter (the caller's REQUEST_INVALID mapping), never a silently shortened filter.
  */
-export function queryValues(item: z.ZodType<string>) {
+export function queryValues(item: z.ZodType<string>, max = MAX_FILTER_VALUES) {
   return z.preprocess(
     (raw) =>
       raw === undefined
@@ -24,7 +24,7 @@ export function queryValues(item: z.ZodType<string>) {
         : (Array.isArray(raw) ? raw : [raw]).filter((v) => !(typeof v === 'string' && v.trim() === '')),
     z
       .array(item)
-      .max(MAX_FILTER_VALUES)
+      .max(max)
       .transform((values) => (values.length === 0 ? undefined : [...new Set(values)]))
       .optional(),
   );

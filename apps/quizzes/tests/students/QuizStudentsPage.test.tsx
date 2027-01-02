@@ -12,8 +12,8 @@ const attempt = (id: string, percentage: number, attemptNumber: number) => ({
   id,
   attemptNumber,
   completion: 'submitted',
-  totalScore: 9,
-  maxScore: 15,
+  totalScore: percentage,
+  maxScore: 100,
   percentage,
   created: '2026-11-26T21:01:00Z',
 });
@@ -21,8 +21,9 @@ const student = {
   userId: 'bart-sub',
   userName: 'Bart Student',
   attemptCount: 2,
-  last: attempt('r2', 40, 2),
-  best: attempt('r1', 66, 1),
+  // #1021: limits other than 60, so the words come from the limit of each attempt.
+  last: { ...attempt('r2', 40, 2), passPercent: 30 },
+  best: { ...attempt('r1', 66, 1), passPercent: 80 },
 };
 const { spy, requests } = fakeApi({
   '/api/results/students': (url) => json(url.searchParams.get('studentName') === 'nikdo' ? page([]) : page([student])),

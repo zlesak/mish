@@ -86,6 +86,9 @@ export interface EditorCheckInput {
   knownTitles: Readonly<Record<string, string>>;
   /** Internal link targets (`targetKey`) the lookup found missing (CH-035, useLinkTargets); absent = none known. */
   missingTargets?: ReadonlySet<string>;
+  /** CH-070: drafts among the targets, and chapters some readers may not open. */
+  draftTargets?: ReadonlySet<string>;
+  restrictedTargets?: ReadonlySet<string>;
 }
 
 export interface EditorCheck {
@@ -147,6 +150,8 @@ export function checkEditor(input: EditorCheckInput): EditorCheck {
     mainAreas: mainAreaList(input.mainAreas ?? {}),
     previous,
     ...(input.missingTargets ? { missingTargets: input.missingTargets } : {}),
+    ...(input.draftTargets ? { draftTargets: input.draftTargets } : {}),
+    ...(input.restrictedTargets ? { restrictedTargets: input.restrictedTargets } : {}),
   })) {
     if ((finding.code === 'AREA_LINK_MISSING' || finding.code === 'MAIN_AREA_MISSING') && !input.areasReady) continue;
     findings.push(finding);

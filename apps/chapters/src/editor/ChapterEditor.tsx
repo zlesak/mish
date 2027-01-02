@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { type LostSave, type OpenCreate } from '@mish/api-client';
-import { type Chapter, type ChapterInput } from '@mish/api-client/chapters';
+import { useListChapterAccessGrants, type Chapter, type ChapterInput } from '@mish/api-client/chapters';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
 import { useFlag } from '@mish/flags/web';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -26,7 +26,8 @@ import { findingText } from './findingText';
 import { activeAreas, areaAt, checkEditor, type EditorFinding } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel, modelRowId } from './ModelsPanel';
-import { useMissingTargets } from './useLinkTargets';
+import { distinctTargets, hasUnjudgedTargets, useTargetStates } from '../common/useLinkTargets';
+import { linkReaders, useRestrictedTargets } from '../access/link-reach';
 import { useChapterModels } from './useChapterModels';
 import { ConflictDialog } from './ConflictDialog';
 import { DeleteChapterDialog } from './DeleteChapterDialog';
@@ -52,12 +53,17 @@ import styles from './Editor.module.css';
 const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
+// "Zrušit publikování" loads when it is asked for: a new chapter never needs it.
+const UnpublishChapterDialog = lazyRetry(() => import('./UnpublishChapterDialog'));
 const MODELS_ANCHOR = 'modely-podkapitol';
+
+/** The save bar's "Další akce"; its `aria-haspopup` is "menu" until the menu's code is there and "true" after. */
+const focusBarMenu = () => document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup]')?.focus();
 
 /** The scroll and the focus of the page now. */
 const placeNow = () => ({ x: window.scrollX, y: window.scrollY, focus: document.activeElement });
 
-type Open = null | 'publish' | 'conflict' | 'delete' | 'history' | 'import';
+type Open = null | 'publish' | 'unpublish' | 'conflict' | 'delete' | 'history' | 'import';
 
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/new. */
@@ -195,7 +201,11 @@ function ChapterEditorForm(props: FormProps) {
   }, [reloadFailed]);
   // The conflict dialog opens after a request, while its button was disabled: the dialog has nothing to return to.
   useEffect(() => {
-    if (returnFocus) document.querySelector<HTMLElement>(`[data-opens="${returnFocus.to}"]`)?.focus();
+    if (!returnFocus) return;
+    const opener = document.querySelector<HTMLElement>(`[data-opens="${returnFocus.to}"]`);
+    opener?.focus();
+    // A narrow bar keeps some of them in its menu: the menu's button takes the keyboard instead.
+    if (document.activeElement !== opener) focusBarMenu();
   }, [returnFocus]);
   useEffect(() => {
     const to = openerRef?.current;
@@ -224,8 +234,24 @@ function ChapterEditorForm(props: FormProps) {
   // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
   const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
-  // CH-035: the targets of the internal links of that document that do not exist (looked up once per target).
-  const missingTargets = useMissingTargets(lastGood);
+  // CH-035: the targets of the internal links of that document that do not exist (looked up once per target), CH-070
+  // the drafts and the chapters its readers may not all open; the readers are for whoever manages the access to see.
+  const { missing: missingTargets, draft: draftTargets } = useTargetStates(lastGood, chapter?.id);
+  const grants = useListChapterAccessGrants(chapter?.id ?? '', {
+    query: { enabled: Boolean(chapter?.id) && manages && distinctTargets(lastGood).some((x) => x.kind === 'chapter') },
+  });
+  // A draft's readers are also the ones chosen for publishing it, so Kontrola and the dialog say the same.
+  const reach = useRestrictedTargets(
+    lastGood,
+    manages ? linkReaders(grants.data ?? [], published ? undefined : choice) : null,
+    chapter?.id,
+  );
+  const restrictedTargets = reach.restricted;
+  /** CH-070: what has not been judged is said, in Kontrola and in the publish dialog. */
+  const linkNotes = [
+    ...(reach.pending || grants.isLoading ? [t('editor.check.checkingLinks')] : []),
+    ...(hasUnjudgedTargets(lastGood) ? [t('editor.check.linksUnjudged')] : []),
+  ];
 
   const check = useMemo(
     () =>
@@ -239,8 +265,22 @@ function ChapterEditorForm(props: FormProps) {
         areasReady,
         knownTitles,
         missingTargets,
+        draftTargets,
+        restrictedTargets,
       }),
-    [name, raw, mainModelId, subModels, mainAreas, catalog.index, areasReady, knownTitles, missingTargets],
+    [
+      name,
+      raw,
+      mainModelId,
+      subModels,
+      mainAreas,
+      catalog.index,
+      areasReady,
+      knownTitles,
+      missingTargets,
+      draftTargets,
+      restrictedTargets,
+    ],
   );
   if (check.content && check.content !== lastGood) setLastGood(check.content);
   const rows = useMemo(() => buildOutline(lastGood).subchapters.map((s) => ({ id: s.id, title: s.title })), [lastGood]);
@@ -276,6 +316,8 @@ function ChapterEditorForm(props: FormProps) {
         areasReady,
         knownTitles,
         missingTargets,
+        draftTargets,
+        restrictedTargets,
       }),
     areasReady,
     choice,
@@ -303,11 +345,11 @@ function ChapterEditorForm(props: FormProps) {
   useEffect(() => {
     if (publishFailure) publishFailedRef.current?.focus();
   }, [publishFailure]);
-  const { onImported, onVersionRestored } = useReplacedChapter({
+  const { onImported, onVersionRestored, onUnpublished } = useReplacedChapter({
     events,
+    onStay,
     guard,
     localDraft,
-    stayed,
     reload,
     openerRef,
     close: () => setOpen(null),
@@ -341,9 +383,7 @@ function ChapterEditorForm(props: FormProps) {
     const toggle = document.getElementById(`${baseId}-preview-toggle`);
     toggle?.focus();
     // A narrow bar keeps the preview toggle in its menu: the menu's button takes the keyboard instead (#660).
-    if (toggle && document.activeElement !== toggle)
-      // Its `aria-haspopup` is "menu" until the menu's code is there and "true" after.
-      document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup]')?.focus();
+    if (toggle && document.activeElement !== toggle) focusBarMenu();
   }, [baseId]);
 
   /** Where the author was when the student preview was opened. */
@@ -487,6 +527,7 @@ function ChapterEditorForm(props: FormProps) {
   }
   if (!areasReady)
     items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas'), keep: true });
+  for (const text of linkNotes) items.push({ id: text, severity: 'info', text, keep: true });
 
   function closeConflict() {
     setOpen(null);
@@ -575,7 +616,7 @@ function ChapterEditorForm(props: FormProps) {
               variant="quiet"
               data-opens="history"
               onPress={() => {
-                save.openedFromHistory();
+                save.openedFrom('history');
                 setOpen('history');
               }}
             >
@@ -778,6 +819,7 @@ function ChapterEditorForm(props: FormProps) {
         </div>
         <EditorActionBar
           editing={editing}
+          stayed={stayed}
           published={published}
           manages={manages}
           dirty={dirty}
@@ -818,12 +860,18 @@ function ChapterEditorForm(props: FormProps) {
           previewToggleId={`${baseId}-preview-toggle`}
           onCancel={cancel}
           onTogglePreview={togglePreview}
+          onUnpublish={() => {
+            save.forgetFailure();
+            save.openedFrom('unpublish');
+            setOpen('unpublish');
+          }}
           onSave={(intent) => void requestSave(intent)}
         />
       </div>
 
       <ModelPicker
         target={picker}
+        ownDraftsOf={published ? undefined : viewer.user?.id}
         onClose={() => setPicker(null)}
         onSelect={(model) => {
           rememberName(model);
@@ -836,6 +884,7 @@ function ChapterEditorForm(props: FormProps) {
       <AreaLinkDialog
         request={areaRequest}
         choices={catalog.choices}
+        fresh={areasReady}
         onClose={() => setAreaRequest(undefined)}
         onConfirm={(area) => editorRef.current?.insertAreaLink(area)}
       />
@@ -848,6 +897,7 @@ function ChapterEditorForm(props: FormProps) {
               : null,
           }}
           choices={catalog.choices.filter((c) => c.modelId === areaPick.modelId)}
+          fresh={areasReady}
           oneModel={{
             title: t('editor.mainArea.title', { row: areaPick.row }),
             confirm: t('editor.mainArea.confirm'),
@@ -864,6 +914,7 @@ function ChapterEditorForm(props: FormProps) {
         chapterId={chapter?.id}
         content={check.content}
         warnings={warnings}
+        notes={linkNotes}
         sentence={sentence}
         choice={choice}
         choiceProblem={choiceProblem}
@@ -879,11 +930,31 @@ function ChapterEditorForm(props: FormProps) {
         onPublish={(content, access, toNobody) => void save.publish(content, access, toNobody)}
       />
 
+      {open === 'unpublish' && chapter ? (
+        <LazySection onClose={() => setOpen(null)} fallback={null}>
+          <UnpublishChapterDialog
+            chapter={chapter}
+            dirty={dirty}
+            onClose={() => setOpen(null)}
+            onUnpublished={(next) => {
+              setOpen(null);
+              onUnpublished({ ...next, myRight: chapter.myRight });
+              // The pressed button is gone with the publication: "Uložit koncept" stands there now.
+              setReturnFocus({ to: 'draft' });
+            }}
+            onConflict={(error) => void save.openConflict(error)}
+            onUnknown={save.unpublishLost}
+            alone={save.alone}
+          />
+        </LazySection>
+      ) : null}
+
       <ConflictDialog
         isOpen={open === 'conflict'}
         onClose={closeConflict}
         onReload={() => void loadCurrent()}
         unsettled={conflict.about === 'publish' ? conflict : null}
+        by={conflict.by}
         moved={conflict.about === 'write' && conflict.moved}
         kept={conflict.about === 'write' && conflict.kept}
         dirty={dirty}
@@ -902,7 +973,7 @@ function ChapterEditorForm(props: FormProps) {
           lostRef={restoreRef}
           dirty={dirty}
           onRestored={onVersionRestored}
-          onConflict={() => void save.openConflict()}
+          onConflict={(error) => void save.openConflict(error)}
           subchapterModels={savedSubchapterModels}
           mainAreas={savedMainAreas}
         />

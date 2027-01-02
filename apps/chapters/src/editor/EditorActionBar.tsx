@@ -15,6 +15,8 @@ export interface EditorActionBarProps {
   /** May publish and delete the chapter (ADR 0010 O1). */
   manages: boolean;
   dirty: boolean;
+  /** A save has left this editor open: "Zrušit" would sound like taking it back. */
+  stayed: boolean;
   /** What is on its way to the server. */
   saving: SaveIntent | 'delete' | null;
   /** The save has had no answer for long: the bar says so. */
@@ -31,14 +33,17 @@ export interface EditorActionBarProps {
   onCancel: () => void;
   onTogglePreview: () => void;
   onSave: (intent: SaveIntent) => void;
+  /** "Zrušit publikování", offered on a published chapter to whoever may publish it. */
+  onUnpublish: () => void;
 }
 
-/** The editor's bar: the chapter's state, cancel and preview, save and publish. */
+/** The editor's bar: the chapter's state, cancel and preview, save, publish and unpublish. */
 export function EditorActionBar(props: EditorActionBarProps) {
   const { editing, published, saving, previewing, onCancel, onTogglePreview, onSave } = props;
   const { t } = useTranslation('chapters');
   // The question about leaving saves a published chapter as `draft`: its one button waits for that too.
   const mainWaits = saving === 'publish' || (published && saving === 'draft');
+  const cancelLabel = props.stayed && !props.dirty ? t('editor.actions.show') : t('editor.actions.cancel');
   const previewLabel = previewing ? t('editor.actions.backToEdit') : t('editor.actions.preview');
   // Not while a save is on its way (ChapterEditor closes an open one).
   const previewWaits = !previewing && saving !== null;
@@ -73,11 +78,11 @@ export function EditorActionBar(props: EditorActionBarProps) {
       more={[
         {
           id: 'cancel',
-          label: t('editor.actions.cancel'),
+          label: cancelLabel,
           onAction: onCancel,
           control: (
             <Button variant="quiet" onPress={onCancel}>
-              {t('editor.actions.cancel')}
+              {cancelLabel}
             </Button>
           ),
         },
@@ -98,6 +103,26 @@ export function EditorActionBar(props: EditorActionBarProps) {
             </Button>
           ),
         },
+        ...(published && props.manages
+          ? [
+              {
+                id: 'unpublish',
+                label: t('editor.unpublish.open'),
+                onAction: props.onUnpublish,
+                isDisabled: saving !== null,
+                control: (
+                  <Button
+                    variant="quiet"
+                    data-opens="unpublish"
+                    isDisabled={saving !== null}
+                    onPress={props.onUnpublish}
+                  >
+                    {t('editor.unpublish.open')}
+                  </Button>
+                ),
+              },
+            ]
+          : []),
       ]}
     >
       {published ? null : (

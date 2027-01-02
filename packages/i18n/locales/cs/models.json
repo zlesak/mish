@@ -37,7 +37,7 @@
     "state": {
       "label": "Stav"
     },
-    "author": "Autor",
+    "owner": "Vlastník",
     "usage": {
       "label": "Použití",
       "any": "Všechny modely",
@@ -56,7 +56,8 @@
       "search": "Hledá se „{text}“",
       "draft": "Jen koncepty",
       "published": "Jen publikované",
-      "author": "Autor: {name}",
+      "owner": "Vlastník: {name}",
+      "ownerUnnamed": "Vlastník: jméno není k dispozici",
       "used": "Používané",
       "unused": "Nepoužívané",
       "from": "Upraveno od {date}",
@@ -72,7 +73,8 @@
     "error": "Modely se nepodařilo načíst",
     "meta": {
       "textures": "Textury:",
-      "author": "Autor:",
+      "owner": "Vlastník:",
+      "unknownOwner": "neznámý uživatel",
       "updated": "Upraveno:"
     },
     "empty": {
@@ -102,7 +104,8 @@
     "error": "Model se nepodařilo načíst",
     "breadcrumb": "Drobečková navigace",
     "summary": "{textures, plural, one {# textura} few {# textury} other {# textur}} · {areas, plural, one {# pojmenovaná oblast} few {# pojmenované oblasti} other {# pojmenovaných oblastí}}",
-    "author": "autor {name}",
+    "owner": "vlastník: {name}",
+    "creator": "založil(a) {name}",
     "updated": "upraveno {date}",
     "processing": "Model se zpracovává",
     "processingText": "Zpracováváme soubory modelu (oblasti a textury). Publikovat půjde, až zpracování skončí.",
@@ -118,6 +121,8 @@
     "description": "Popis pro studenty",
     "chapters": "Kapitoly s tímto modelem",
     "allChapters": "Všechny kapitoly s tímto modelem ({count})",
+    "quizzes": "Kvízy s tímto modelem",
+    "quizzesShown": "Zobrazeno prvních {shown} kvízů z {count}.",
     "usage": {
       "title": "Kde se model používá",
       "none": "Model zatím nepoužívá žádná kapitola ani kvíz.",
@@ -186,11 +191,12 @@
       "areas": "Problémové oblasti",
       "selections": "Výběry studentů"
     },
-    "backToList": "Zpět na modely"
+    "backToList": "Zpět na modely",
+    "areaGone": "Oblast „{area}“ tento model nemá. Model je otevřený bez vybrané oblasti."
   },
   "conflict": {
     "title": "Model se mezitím změnil",
-    "text": "Model {name} se po otevření této stránky změnil. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.",
+    "text": "{who, select, self {Model {name} jste po otevření této stránky změnili vy v jiném okně. Aby se ty změny nepřepsaly, načtěte aktuální verzi.} named {Model {name} se po otevření této stránky změnil; naposledy ho uložil jiný uživatel: {author}. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.} other {Model {name} se po otevření této stránky změnil. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.}}",
     "savedText": "Model {name} je uložený, ale mezitím se znovu změnil. Načtěte aktuální verzi a před publikováním ji zkontrolujte.",
     "reload": "Načíst aktuální verzi a pokračovat",
     "back": "Zpět k úpravám",
@@ -219,7 +225,8 @@
     "title": "Upravit model",
     "titleOf": "Upravit model {name}",
     "notOwner": {
-      "title": "Model nahrál(a) {author}",
+      "title": "Vlastníkem modelu je {owner}",
+      "unnamed": "Tento model patří jinému uživateli",
       "text": "Upravit ho může jen jeho vlastník nebo správce."
     },
     "backToDetail": "Zpět na detail modelu"
@@ -285,7 +292,7 @@
     },
     "warningsDialog": {
       "title": "Publikovat model s upozorněními?",
-      "text": "{count, plural, one {Model jde publikovat, ale studenti narazí na # upozornění.} few {Model jde publikovat, ale studenti narazí na # upozornění.} other {Model jde publikovat, ale studenti narazí na # upozornění.}}",
+      "text": "{count, plural, one {Model jde publikovat, ale má # upozornění.} few {Model jde publikovat, ale má # upozornění.} other {Model jde publikovat, ale má # upozornění.}}",
       "later": "Upozornění můžete opravit i později v úpravě modelu.",
       "back": "Zpět k úpravám",
       "publish": "Přesto publikovat"
@@ -424,7 +431,11 @@
     "look": {
       "title": "Jak model vypadá"
     },
-    "discard": "Zrušit úpravy"
+    "discard": "Zrušit úpravy",
+    "origin": {
+      "title": "Původ díla",
+      "authorHint": "Kdo model vytvořil. Nemusí to být ten, kdo ho nahrál."
+    }
   },
   "file": {
     "status": {
@@ -519,7 +530,8 @@
       "file": "soubor modelu"
     },
     "list": "Celý seznam",
-    "goTo": "Přejít"
+    "goTo": "Přejít",
+    "ORIGIN_MISSING": "Není uvedený autor díla nebo licence."
   },
   "owner": {
     "loading": "Načítám učitele…",

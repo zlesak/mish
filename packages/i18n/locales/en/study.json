@@ -23,12 +23,12 @@
     "areaAction": "Open model",
     "linkLabel": "{action}: {name}",
     "emptyNone": "Once you finish your first quiz, tips on what to review will show up here.",
-    "emptyGood": "In every quiz your latest result was at least {threshold}. There is nothing you need to revisit right now.",
+    "emptyGood": "In every quiz your latest result reached the pass limit. There is nothing you need to revisit right now.",
     "emptyNoTip": "We have no specific tip yet, but below you can see the quizzes worth going back to."
   },
   "weak": {
     "title": "Quizzes worth going back to",
-    "intro": "Your latest result in these quizzes was below {threshold}. Only the latest one counts, so another attempt can change it.",
+    "intro": "Your latest result in these quizzes did not reach the pass limit. Only the latest one counts, so another attempt can change it.",
     "result": "Latest result: {percentage}",
     "areas": "Areas to practise: {areas}",
     "area": "{area} (model {model})",

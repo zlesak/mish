@@ -41,7 +41,13 @@
     },
     "meta": {
       "models": "Models:",
-      "author": "Author:",
+      "owner": "Owner:",
+      "unknownOwner": "unknown user",
+      "right": {
+        "read": "read only, ask the owner to edit it or use it in a course",
+        "share": "you may add it to a course, ask the owner for changes",
+        "edit": "you may edit it as a co-author"
+      },
       "updated": "Updated:"
     },
     "pagination": {
@@ -67,7 +73,7 @@
       "state": {
         "label": "State"
       },
-      "author": "Author",
+      "owner": "Owner",
       "model": "Contains model",
       "updatedFrom": "Updated from",
       "updatedTo": "Updated to",
@@ -81,7 +87,8 @@
         "search": "Searching “{text}”",
         "draft": "Drafts only",
         "published": "Published only",
-        "author": "Author: {name}",
+        "owner": "Owner: {name}",
+        "ownerUnnamed": "Owner: name not available",
         "model": "Contains model: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",
@@ -169,15 +176,24 @@
       "noResult": "You have not taken this quiz yet.",
       "empty": "This chapter has no quizzes yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}",
-      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter"
+      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter",
+      "ahead": "{count, plural, one {A quiz follows this chapter.} other {# quizzes follow this chapter.}}",
+      "running": "You have started this quiz.",
+      "resume": "Continue the quiz",
+      "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another."
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {
       "title": "The chapter is no longer available",
       "text": "Someone deleted the chapter meanwhile, or your access to it ended. The other chapters are in the list."
     },
-    "shared": "The chapter's owner shares it with you: you may add it to your courses.",
-    "sharedBy": "{name} shares this chapter with you: you may add it to your courses.",
+    "owner": "Owner: {name}",
+    "creator": "Created by: {name}",
+    "foreign": {
+      "read": "{name} owns this chapter: you may only read it; ask the owner to edit it or to add it to your course.",
+      "share": "{name} owns this chapter: you may read it and add it to your courses, not edit it; ask the owner for changes.",
+      "edit": "{name} owns this chapter: as a co-author you may edit it and add it to your courses."
+    },
     "parts": {
       "scene": "3D model",
       "access": "Access",
@@ -210,6 +226,7 @@
     "actions": {
       "label": "Chapter actions",
       "cancel": "Discard changes",
+      "show": "View chapter",
       "preview": "Preview for students",
       "backToEdit": "Back to editing",
       "saveDraft": "Save draft",
@@ -248,13 +265,15 @@
       "assign": "Assign",
       "checkingAreas": "Checking the area links…",
       "list": "Whole list",
-      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} other {block that cannot be saved}}",
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} INTERNAL_LINK_DRAFT {link to a draft} INTERNAL_LINK_RESTRICTED {link not everybody may open} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} IMAGE_CREDIT_MISSING {missing origin of a picture} other {block that cannot be saved}}",
       "remaining": "Left before saving:",
       "todo": {
         "name": "name",
         "model": "chapter model",
         "text": "text"
-      }
+      },
+      "checkingLinks": "Checking which links readers cannot open…",
+      "linksUnjudged": "At most 25 different link targets are checked (chapters, models and quizzes together); check the others yourself."
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "The chapter has no name.",
@@ -280,9 +299,12 @@
       "CONTENT_INVALID": "This block cannot be saved. Change it or delete it.",
       "IMAGE_DATA_URL": "The image is not uploaded, it is only embedded as data in the text. Upload it again with the Image button.",
       "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}.",
+      "INTERNAL_LINK_DRAFT": "{kind, select, model {The link “{text}” leads to a draft model: students won’t see it.} quiz {The link “{text}” leads to a draft quiz: students won’t see it.} other {The link “{text}” leads to a draft chapter: students won’t see it.}}",
+      "INTERNAL_LINK_RESTRICTED": "The link “{text}” leads to a chapter that some readers may not be able to open.",
       "MAIN_AREA_MISSING": "{place, select, intro {The main area of the chapter introduction} untitled {The main area of an untitled subchapter} other {The main area of the subchapter “{title}”}} is no longer in the model. Choose another one or remove it.",
       "SUBCHAPTER_MAIN_AREA_ORPHANED": "The subchapter “{title}” had the main area “{area}”. Its heading is no longer in the content; saving removes the area.",
-      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "A deleted subchapter had the main area “{area}”. Saving removes the area."
+      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "A deleted subchapter had the main area “{area}”. Saving removes the area.",
+      "IMAGE_CREDIT_MISSING": "{count, plural, one {One picture has no author of the work or no licence.} other {# pictures have no author of the work or no licence.}}"
     },
     "blocked": {
       "title": "The chapter cannot be saved",
@@ -296,7 +318,7 @@
     "saveForbidden": "You may no longer edit this chapter: the right to edit was taken away from you meanwhile, or the chapter changed owners. Your unsaved changes stay in the editor.",
     "publishConflict": {
       "title": "The chapter was saved, but someone else changed it meanwhile",
-      "text": "The chapter is saved, but someone else has changed it since. Load the current version and check it."
+      "text": "{who, select, self {The chapter is saved, but you changed it in another window meanwhile. Load the current version and check it.} named {The chapter is saved, but {name} changed it meanwhile. Load the current version and check it.} other {The chapter is saved, but someone else has changed it since. Load the current version and check it.}}"
     },
     "publishFailed": {
       "title": "The chapter is saved as a draft, but it could not be published",
@@ -318,7 +340,7 @@
       "hidePreview": "Hide preview",
       "unknown": "Model not available",
       "loading": "Loading the model name…",
-      "hint": "Only published models can be chosen. A model is chosen from a searchable list.",
+      "hint": "Models are chosen from a searchable list. A chapter can be published only with published models.",
       "noSubchapters": "The chapter has no subchapters yet. A level-1 heading starts one.",
       "error": "The chapter's models could not be loaded",
       "intro": "Chapter introduction",
@@ -347,7 +369,7 @@
         "title": "No model matches the search",
         "text": "Try another name."
       },
-      "draftChosen": "The model chosen now, “{name}”, is a draft, so it is not in the list."
+      "draftChosen": "The model chosen now, “{name}”, is a draft and is not in the list."
     },
     "area": {
       "title": "Link text to an area of a model",
@@ -374,11 +396,15 @@
       "close": "Close",
       "titlePlain": "Publish the chapter",
       "confirmPlain": "Publish",
-      "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}"
+      "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}",
+      "withoutModel": "These subchapters have no model of their own and will show the chapter’s default model: {titles}.",
+      "quoted": "“{title}”",
+      "draftLinks": "The links {links} lead to drafts: students won’t see them.",
+      "restrictedLinks": "The links {links} lead to chapters that some readers may not be able to open."
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",
-      "text": "Someone saved the chapter while you were editing it. Saving would overwrite their changes.",
+      "text": "{who, select, self {You saved the chapter in another window while editing it here. Saving would overwrite those changes.} named {{name} saved the chapter while you were editing it. Saving would overwrite their changes.} other {Someone saved the chapter while you were editing it. Saving would overwrite their changes.}}",
       "reload": "Load the current version",
       "reloadNote": "Loading the current version takes you back to the saved chapter. You can then restore your unsaved changes.",
       "back": "Back to editing",
@@ -468,7 +494,8 @@
       "insert": "Insert",
       "more": "More",
       "tableTools": "Table tools",
-      "on": "on"
+      "on": "on",
+      "areaLinkNeedsText": "Model area – select text first"
     },
     "caption": {
       "table": "Table caption",
@@ -506,7 +533,8 @@
         "empty": "Nothing here. Try another name.",
         "chosen": "Chosen: {name}",
         "required": "Choose the link target.",
-        "failed": "The list could not be loaded. Try again."
+        "failed": "The list could not be loaded. Try again.",
+        "draft": "{kind, select, model {This model is a draft: students won’t see it.} quiz {This quiz is a draft: students won’t see it.} other {This chapter is a draft: students won’t see it.}}"
       }
     },
     "image": {
@@ -535,7 +563,8 @@
         "payload": "The image is larger than 5 MB. Shrink it and try again.",
         "empty": "The file is empty."
       },
-      "retry": "Try again"
+      "retry": "Try again",
+      "authorHint": "Who made the picture. It need not be who uploaded it."
     },
     "areaLinkNeedsSelection": "Select the text you want to link to a model area first.",
     "areaDropped": {
@@ -566,7 +595,7 @@
       "loading": "Loading the history",
       "error": "The history could not be loaded. {reason}",
       "empty": "The chapter has no earlier version yet. A version is made by every save.",
-      "note": "The last 20 saves are kept, for at most 180 days.",
+      "note": "The last 20 saves are kept, for at most 180 days. Version numbers may skip: they also grow with changes that do not belong here, such as publishing or a change of owner.",
       "list": "Earlier versions",
       "item": "Version {version} · {when} · Saved by: {who}",
       "unknownAuthor": "unknown author",
@@ -686,6 +715,18 @@
       "menuOf": "Options: {row}",
       "outline": "Outline",
       "warned": "Warning"
+    },
+    "unpublish": {
+      "open": "Unpublish",
+      "title": "Unpublish the chapter?",
+      "text": "Students will no longer see the chapter “{name}” or its quizzes. Access stays and applies again once you publish it.",
+      "unsaved": "Unsaved changes stay in the editor; save them with Save draft.",
+      "back": "Back",
+      "confirm": "Unpublish",
+      "pending": "Unpublishing…",
+      "done": "The chapter is no longer published",
+      "failed": "The chapter could not be unpublished",
+      "unknown": "We could not find out whether the chapter was unpublished"
     }
   },
   "owner": {

@@ -27,6 +27,11 @@ export function packageOf(modulePath: string | undefined): string | undefined {
   // its modules are their own package, not the shared @mish/content core (M2-10).
   // The SVG whitelist belongs to the schema entry only (not the reader's core, DEVCR-M2-11 F7).
   if (/(?:^|\/)packages\/content\/(?:dist|src)\/(?:schema\/|sanitize\/svg\.)/.test(path)) return '@mish/content/schema';
+  // @mish/content/links is not shared either: the few lines of the safe-link rule go with whoever asks, so that a page
+  // showing one link doesn't load the whole content chunk.
+  if (/(?:^|\/)packages\/content\/(?:dist|src)\/links\./.test(path)) return '@mish/content/links';
+  // The same for @mish/content/credit: the licences and lengths of a work's origin, used by the forms too.
+  if (/(?:^|\/)packages\/content\/(?:dist|src)\/credit\./.test(path)) return '@mish/content/credit';
   const workspace = /(?:^|\/)packages\/([a-z0-9-]+)\//.exec(path);
   return workspace ? `@mish/${workspace[1]}` : undefined;
 }

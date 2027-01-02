@@ -109,7 +109,10 @@ const members = new Map<string, string[]>();
 const fakeGroups: GroupDirectory = {
   groupIdsOf: async (sub) => members.get(sub) ?? [],
   grantableGroup: async () => null,
-  groupNames: async () => new Map(),
+  grantedGroups: async () => new Map(),
+  visibleGroupIds: async () => new Set(),
+  countLosing: async () => ({ students: 0, perKey: new Map() }),
+  courseNames: async () => new Map(),
 };
 
 @Global()
@@ -650,6 +653,25 @@ describe('getChapterImage (FILE-026, S1)', () => {
 // ------------------------------------------------------------------------------------------------- chapter save
 
 describe('chapter save with images (CH-033, FILE-027)', () => {
+  it('CH-069: the origin of a picture is stored tidied, and publishing warns once about pictures without it', async () => {
+    const imageId = await uploaded();
+    const res = await createChapter([
+      imageBlock('i1', { imageId }, { credit: { author: ' Jan ', source: '', license: 'CC0 1.0' } }),
+      imageBlock('i2', { imageId }, { credit: { author: ' ' } }),
+      imageBlock('i3', { imageId }),
+    ]);
+    expect(res.status).toBe(201);
+    const [, first, second] = (await chapters().findOne({ _id: res.body.id }))!.content.blocks;
+    expect(first!.data).toMatchObject({ credit: { author: 'Jan', license: 'CC0 1.0' } });
+    expect('credit' in second!.data).toBe(false);
+    const published = await http()
+      .post(`/api/chapters/${res.body.id}/publish`)
+      .set(await alice())
+      .send({ version: 1 });
+    expect(published.status).toBe(200);
+    expect(published.body.warnings).toEqual([{ code: 'IMAGE_CREDIT_MISSING', blockId: 'i2', params: { count: 2 } }]);
+  });
+
   it('CH-033: an own unused image is linked; width/height come from the stored image, not from the client', async () => {
     const id = await uploaded(makePng(40, 30));
     const res = await createChapter([imageBlock('i1', { imageId: id }, { width: 1, height: 9 })]);

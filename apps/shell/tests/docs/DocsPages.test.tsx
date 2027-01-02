@@ -87,7 +87,10 @@ const roleGuides: Record<string, DocsGuide> = {
     title: 'Vytvořit kapitolu',
     area: 'chapter',
     roles: ['teacher', 'admin'],
-    blocks: [{ id: 'a', type: 'paragraph', data: { text: 'Postup tvorby' } }],
+    blocks: [
+      { id: 'h', type: 'header', data: { text: 'Nová kapitola', level: 2 } },
+      { id: 'a', type: 'paragraph', data: { text: 'Postup tvorby' } },
+    ],
   },
   'chapter-edit': {
     id: 'chapter-edit',
@@ -287,7 +290,7 @@ describe('overview', () => {
     const search = await screen.findByRole('searchbox', { name: t('search.label') });
     fireEvent.change(search, { target: { value: 'NAJIT' } });
     await waitFor(() => expect(cards()).toEqual(['Jak najít kapitolu']));
-    expect(screen.getByText(t('count', { count: 1 }))).toBeTruthy();
+    expect(await screen.findByText(t('count', { count: 1 }))).toBeTruthy();
     fireEvent.change(search, { target: { value: 'xyz' } });
     await screen.findByRole('heading', { level: 2, name: t('noMatch.title') });
   });
@@ -339,6 +342,8 @@ describe('guide', () => {
     await page('/help/chapter-create', ['student', 'teacher']);
     await screen.findByRole('heading', { level: 1, name: 'Vytvořit kapitolu' });
     expect(screen.getByText('Postup tvorby')).toBeTruthy();
+    // Its sections follow the title without a skipped level (#882).
+    expect(screen.getByRole('heading', { level: 2, name: 'Nová kapitola' })).toBeTruthy();
   });
 });
 
@@ -1071,5 +1076,28 @@ describe('data that never arrive (#716)', () => {
     expect(screen.getByText(i18n.t('common:lazySlow'))).toBeTruthy();
     expect(screen.getByRole('button', { name: i18n.t('shell:error.retry') })).toBeTruthy();
     vi.useRealTimers();
+  });
+});
+
+describe('a guide while the application is in English (#1056)', () => {
+  afterEach(() => i18n.changeLanguage('cs'));
+
+  it.each([
+    ['/help/chapter-find', ['student'], 'dva'],
+    ['/help/chapter-edit', ['teacher'], 'Postup úprav'],
+  ])('%s says that the guides are in Czech', async (address, as, ofGuide) => {
+    await i18n.changeLanguage('en');
+    await page(address, as);
+    expect(await screen.findByText(i18n.t('czechOnly', { ns: 'docs', lng: 'en' }))).toBeTruthy();
+    expect(screen.getByText(/in Czech only/)).toBeTruthy();
+    // The text of the guide is marked as Czech, the sentence about it is not.
+    expect((await screen.findByText(ofGuide)).closest('[lang]')?.getAttribute('lang')).toBe('cs');
+    expect(screen.getByText(/in Czech only/).closest('[lang="cs"]')).toBeNull();
+  });
+
+  it('says nothing of the kind in Czech', async () => {
+    await page('/help/chapter-find');
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    expect(screen.queryByText(t('czechOnly'))).toBeNull();
   });
 });

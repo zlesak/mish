@@ -233,6 +233,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `quiz.delete-others` | `deleteQuiz` | ne | ne | **ano** – cizí |  |
 | `quiz.change-owner` | `changeQuizOwner` | ne | ne | **ano** | Nové. |
 | `quiz.take` | `startQuizAttempt` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly. |
+| `quiz.try-own` | `startQuizTrial`, `scoreQuizTrial` | ne | **ano** – vlastník | **ano** – vlastník | Nové: zkouška kvízu, nic se neukládá. |
+| `quiz.try-others` | `startQuizTrial`, `scoreQuizTrial` | ne | **ano** – publikované, kapitola zpřístupněna, klíč ne; vyhodnocení jen s `showCorrectAnswers` | **ano** | Nové. |
 | `quiz.list-issues` | `listQuizzes` (`hasIssues=true`; `issueCount` v běžném výpisu) | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
 | `quiz.read-study-impact` | `getQuizStudyImpact` (AN-5) | ne | **ano** – vlastník kvízu | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `attempt.take` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje. |
@@ -261,6 +263,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `group.edit` | `updateGroup`, `addGroupMembers`, `removeGroupMember`, `createGroupJoinCode`, `deleteGroupJoinCode` | ne | **ano** – vlastník skupiny, ruční skupina | **ano** – ruční skupina |  |
 | `group.delete` | `deleteGroup` | ne | **ano** – vlastník skupiny, ruční skupina | **ano** – ruční skupina |  |
 | `group.change-owner` | `changeGroupOwner` | ne | ne | **ano** – ruční skupina | Nové (#1025). |
+| `group.read-membership` | `listMyGroups` | **ano** | **ano** | **ano** |  |
 | `group.join-by-code` | `joinGroup` | **ano** | **ano** | **ano** |  |
 | `group.sync` | – (chybí v kontraktu) | nikdo | nikdo | nikdo |  |
 | `enrollment.read-own` | `listMyEnrollments` | **ano** – vlastní zápis | **ano** – vlastní zápis | **ano** – vlastní zápis |  |

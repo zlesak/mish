@@ -120,7 +120,7 @@
             "items": []
           },
           {
-            "content": "Model zobrazené podkapitoly je v osnově pod jejím názvem; podkapitoly s vlastním modelem mají v osnově i jeho obrázek. Přiřazený model má tlačítko s jeho obrázkem a názvem, podkapitola bez vlastního modelu tlačítko <b>Bez modelu, použije se výchozí</b> se znakem krychle; úvod kapitoly má tlačítko jen tehdy, když je co nabídnout. Stiskem otevřete nabídku: <b>Změnit model</b>, <b>Prohlédnout model</b> a u podkapitoly s vlastním modelem <b>Vrátit model kapitoly</b>. Podkapitole, která má ukázat jiný model, zvolte v nabídce <b>Vybrat vlastní model</b>; dokud kapitola výchozí model nemá, je to rovnou tlačítko <b>Vybrat model</b>. Nabízejí se jen publikované modely, s obrázkem, jménem toho, kdo model nahrál, a datem, a s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
+            "content": "Model zobrazené podkapitoly je v osnově pod jejím názvem; podkapitoly s vlastním modelem mají v osnově i jeho obrázek. Přiřazený model má tlačítko s jeho obrázkem a názvem, podkapitola bez vlastního modelu tlačítko <b>Bez modelu, použije se výchozí</b> se znakem krychle; úvod kapitoly má tlačítko jen tehdy, když je co nabídnout. Stiskem otevřete nabídku: <b>Změnit model</b>, <b>Prohlédnout model</b> a u podkapitoly s vlastním modelem <b>Vrátit model kapitoly</b>. Podkapitole, která má ukázat jiný model, zvolte v nabídce <b>Vybrat vlastní model</b>; dokud kapitola výchozí model nemá, je to rovnou tlačítko <b>Vybrat model</b>. U kapitoly, která není publikovaná, se nabízejí vaše vlastní koncepty modelů (označené <i>Koncept</i>) a publikované modely, u publikované kapitoly jen publikované: s obrázkem, jménem vlastníka a datem, a s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
             "meta": {},
             "items": []
           }
@@ -167,12 +167,12 @@
         },
         "items": [
           {
-            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Vložit → Oblast modelu</b> (nebo Ctrl+Shift+A).",
+            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Vložit → Oblast modelu</b> (nebo Ctrl+Shift+A). Bez označeného textu je položka šedá a píše, že ho máte nejdřív označit.",
             "meta": {},
             "items": []
           },
           {
-            "content": "V dialogu vyberte model, texturu a oblast a potvrďte <b>Propojit</b>. V editoru je slovo tečkovaně orámované, studentům se ukáže s barevným čtverečkem oblasti; po kliknutí se oblast v modelu zvýrazní.",
+            "content": "V dialogu vyberte model, texturu a oblast (jediný model nebo jediná textura jsou už vybrané) a potvrďte <b>Propojit</b>. V editoru je slovo tečkovaně orámované, studentům se ukáže s barevným čtverečkem oblasti; po kliknutí se oblast v modelu zvýrazní.",
             "meta": {},
             "items": []
           }
@@ -204,7 +204,7 @@
         },
         "items": [
           {
-            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Je v liště u spodního okraje. V téže liště <b>Kontrola</b> u nové kapitoly říká, co před uložením zbývá (<i>Před uložením zbývá: název, model kapitoly, text</i>); každé slovo vede do svého pole. Co je špatně (například odkaz na oblast, která v modelu není), Kontrola spočítá hned a podkapitolu v osnově označí. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; stejné druhy jsou v něm ve skupinách. Když kapitolu uložit nejde, nic se neodešle: lišta nad tlačítky vypíše důvody s odkazy na jejich místa a označí se pole i podkapitola, kterých se týkají. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Je v liště u spodního okraje. Po uložení zůstanete v editoru na stejném místě a můžete psát dál; editor to potvrdí zprávou <i>Kapitola je uložená jako koncept</i>. Nová kapitola tím dostane vlastní adresu a každé další uložení mění tutéž kapitolu. Na její stránku vede tlačítko <b>Zobrazit kapitolu</b> (na telefonu v nabídce <b>Další akce</b>); jakmile něco změníte, jmenuje se zase <b>Zrušit úpravy</b>. V téže liště <b>Kontrola</b> u nové kapitoly říká, co před uložením zbývá (<i>Před uložením zbývá: název, model kapitoly, text</i>); každé slovo vede do svého pole. Co je špatně (například odkaz na oblast, která v modelu není), Kontrola spočítá hned a podkapitolu v osnově označí. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; stejné druhy jsou v něm ve skupinách. Když kapitolu uložit nejde, nic se neodešle: lišta nad tlačítky vypíše důvody s odkazy na jejich místa a označí se pole i podkapitola, kterých se týkají. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }

@@ -15,7 +15,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Na svém profilu (nabídka <b>Účet</b> → <b>Můj profil</b>) najdete přehled <b>Moje studium</b>, který vidíte jen vy, a část <b>Data o mém učení</b> o tom, co se o vás zaznamenává."
+        "text": "Na svém profilu (nabídka <b>Účet</b> → <b>Můj profil</b>) najdete přehled <b>Moje studium</b>, který vidíte jen vy, část <b>Moje skupiny</b> se skupinami, ve kterých jste, a jejich vyučujícími (ze skupiny vás může odebrat jen vyučující) a část <b>Data o mém učení</b> o tom, co se o vás zaznamenává."
       }
     },
     {
@@ -36,12 +36,12 @@
         },
         "items": [
           {
-            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou; model se otevře rovnou s tou oblastí vybranou. Berte je jako pomůcku, ne jako hodnocení.",
+            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou; model se otevře rovnou s tou oblastí vybranou; když ji model mezitím ztratil, stránka to napíše. Berte je jako pomůcku, ne jako hodnocení.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Kvízy, ke kterým se vyplatí vrátit</b> vypíše kvízy s posledním výsledkem pod 60 % a oblasti k procvičení. Počítá se vždy poslední výsledek, takže další pokus to může změnit.",
+            "content": "<b>Kvízy, ke kterým se vyplatí vrátit</b> vypíše kvízy s posledním výsledkem pod jejich hranicí splnění a oblasti k procvičení. Počítá se vždy poslední výsledek, takže další pokus to může změnit.",
             "meta": {},
             "items": []
           },
@@ -67,7 +67,7 @@
         },
         "width": 557,
         "height": 676,
-        "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
+        "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek splněný a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
         "caption": "Moje studium",
         "withBorder": true
       }
@@ -103,7 +103,7 @@
             "items": []
           },
           {
-            "content": "Tabulka <b>Co se o mně zaznamenalo</b> vypíše vaše záznamy podle druhu (například otevření kapitoly, doba čtení podkapitoly, prohlížení modelu), odkud pocházejí (server, nebo prohlížeč) a kolik jich je. Každý záznam se po 395 dnech od vzniku sám smaže. Podrobnosti jsou na stránce Informace.",
+            "content": "Tabulka <b>Co se o mně zaznamenalo</b> vypíše vaše záznamy podle druhu (například otevření kapitoly, doba čtení podkapitoly, prohlížení modelu), odkud pocházejí (server, nebo prohlížeč) a kolik jich je. Prohlížení modelu se počítá jen na stránce modelu: model zobrazený v kapitole se nezaznamenává, ani kliknutí na něj. Když provozovatel dobu čtení neměří a žádný její záznam o vás nemá, je u ní místo počtu <i>neměří se</i>. Každý záznam se po 395 dnech od vzniku sám smaže. Podrobnosti jsou na stránce Informace.",
             "meta": {},
             "items": []
           }

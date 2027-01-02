@@ -1,6 +1,7 @@
+import { CREDIT_MAX } from '@mish/content/credit';
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
-import { SUBJECT_MAX_LENGTH, subjectSchema, type Problem } from '@mish/service-kit';
+import { SUBJECT_MAX_LENGTH, subjectSchema, type Problem, type LastSave } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { AreaMapping, DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
 import { queryValues } from '../../shared/query-values';
@@ -60,6 +61,8 @@ export interface ModelDocument {
   created: Date;
   updated: Date;
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   /** The current file tree; null until the first model-processing succeeds. */
   files: ModelFileNode | null;
   /** Every stored file id of `files`, plus `viewerFileId` (FILE-019 checks a download against it). */
@@ -107,6 +110,8 @@ export interface ModelDocument {
    * front and which up; null = none (the cube shows axes only). Absent on documents written before PV-14 = null.
    */
   orientation?: ModelOrientation | null;
+  /** The origin of the work (MOD-052); a document without the field or with null has none. */
+  origin?: ModelOrigin | null;
   /** The picture of the model for lists (MOD-041): a record of `models_pictures`; null/absent = none. */
   picture?: ModelPicture | null;
   /** The view the author chose for the picture; null/absent = the automatic one (the default view). */
@@ -140,6 +145,13 @@ export interface FailedReplacement {
 }
 
 /** model.yaml `ModelAxis`: an axis of the model's coordinates with its direction. */
+/** model.yaml `ModelOrigin` (MOD-052): who made the work, where it is from and under what licence. */
+export interface ModelOrigin {
+  author: string | null;
+  source: string | null;
+  license: string | null;
+}
+
 export const MODEL_AXES = ['+x', '-x', '+y', '-y', '+z', '-z'] as const;
 export type ModelAxis = (typeof MODEL_AXES)[number];
 /** model.yaml `ModelOrientation` (MOD-034). */
@@ -268,6 +280,23 @@ const orientation = z
   .nullable()
   .optional();
 
+/** model.yaml `ModelOrigin`: trimmed, an empty text is null, an origin with nothing in it is null (MOD-052). */
+const originText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .nullish()
+    .transform((value) => value?.trim() || null);
+const origin = z
+  .strictObject({
+    author: originText(CREDIT_MAX.author),
+    source: originText(CREDIT_MAX.source),
+    license: originText(CREDIT_MAX.license),
+  })
+  .transform((o) => (o.author || o.source || o.license ? o : null))
+  .nullable()
+  .optional();
+
 const coordinate = z.number().min(-1e9).max(1e9);
 const point = z.tuple([coordinate, coordinate, coordinate]);
 /** model.yaml `ModelPictureInput`. */
@@ -287,6 +316,7 @@ export const modelInputSchema = z.strictObject({
   studentDescription,
   files: inputFileDesc(0),
   orientation,
+  origin,
 });
 export type ModelInput = z.infer<typeof modelInputSchema>;
 
@@ -302,6 +332,7 @@ export const modelUpdateSchema = z.strictObject({
   files: inputFileDesc(0).optional(),
   areaMapping: areaMapping.optional(),
   orientation,
+  origin,
   picture: picture.extend({ source: pictureSource.optional() }).optional(),
   version,
 });
@@ -332,7 +363,8 @@ export const listQuerySchema = z.object({
   updatedFrom: z.iso.datetime({ offset: true }).optional(),
   updatedTo: z.iso.datetime({ offset: true }).optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
+  /** The current owner; several = any of them (SRC-021). */
+  ownerId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   inUse: z.enum(['true', 'false']).optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
@@ -411,6 +443,7 @@ function baseView(doc: ModelDocument, reader: ViewReader) {
     conversionWarning: seesConversionWarning(reader) ? (doc.conversionWarning ?? null) : null,
     hasTextures: doc.hasTextures,
     orientation: doc.orientation ?? null,
+    origin: doc.origin ?? null,
     pictureId: doc.picture?.id ?? null,
     // The chosen view is the editor's working state: only for who may edit the model.
     ...(mayEdit(doc, reader) ? { pictureView: doc.pictureView ?? null } : {}),

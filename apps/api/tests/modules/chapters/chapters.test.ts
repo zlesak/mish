@@ -639,7 +639,7 @@ describe('update, versions and delete (CH-007, CH-009, CH-010, CH-016, CH-023, R
       .delete(`/api/chapters/${id}?version=1`)
       .set(await alice());
     expect(stale.status).toBe(409);
-    expect(stale.body.params).toEqual({ currentVersion: 2 });
+    expect(stale.body.params).toEqual({ currentVersion: 2, savedBySelf: true });
     expect(await chapters().countDocuments({ _id: id })).toBe(1);
     expect(
       (
@@ -1388,6 +1388,10 @@ const CHAPTER_OPS = [
   'listChapterCollaborators',
   'putChapterCollaborator',
   'deleteChapterCollaborator',
+  // CRS-049 (#1062): asked before a removal, by those who may remove.
+  'getChapterCollaboratorImpact',
+  // CH-070 (#1060): asked about linked chapters by teachers and the admin.
+  'getChapterLinkReach',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1589,6 +1593,10 @@ async function callCase(c: CellCase) {
         return http().put(`${base}/collaborators/dana`).set(headers).send({ right: 'share' });
       case 'deleteChapterCollaborator':
         return http().delete(`${base}/collaborators/dana`).set(headers);
+      case 'getChapterCollaboratorImpact':
+        return http().get(`${base}/collaborators/dana/impact`).set(headers);
+      case 'getChapterLinkReach':
+        return http().get('/api/chapters/link-reach?chapterId=ch-1&everybody=true').set(headers);
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1744,6 +1752,7 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
       http().delete('/api/chapters/ch-1?version=1'),
       http().post('/api/chapters/ch-1/publish').send({ version: 1 }),
       http().get('/api/chapters/ch-1/access-grants'),
+      http().get('/api/chapters/link-reach?chapterId=ch-1&everybody=true'),
       http().get('/api/chapters/ch-1/versions'),
       http().get('/api/chapters/ch-1/versions/1'),
       http().post('/api/chapters/ch-1/versions/1/restore?version=1'),
@@ -1905,7 +1914,7 @@ describe('DEVCR MINOR-1: publish checks exactly the version it publishes (#47)',
       release();
     }
     const res = await pub;
-    expect([res.status, res.body.params]).toEqual([409, { currentVersion: 2 }]);
+    expect([res.status, res.body.params]).toEqual([409, { currentVersion: 2, savedBySelf: true }]);
     expect((await chapters().findOne({ _id: id }))!.state).toBe('draft');
   });
 
@@ -2137,12 +2146,10 @@ describe('DEVCR MINOR-4 and NITs', () => {
       '?state=draft',
       '?modelId=m-pub',
       '?modelName=Leb',
-      '?sortBy=creatorName&sortDir=desc',
       '?sortBy=updated',
       '?page=1&size=1',
       '?page=99&size=100',
       '?ownerId=alice',
-      '?creatorId=alice',
       '?createdFrom=2000-01-01T00:00:00Z&createdTo=2100-01-01T00:00:00%2B02:00',
       '?name=D',
       '?searchText=draft',
@@ -2155,6 +2162,16 @@ describe('DEVCR MINOR-4 and NITs', () => {
       expect(res.body.total, q).toBe(['?state=draft', '?name=D', '?searchText=draft'].includes(q) ? 0 : 1);
       for (const e of res.body.elements as { id: string }[]) expect(e.id, q).toBe(pub);
     }
+    // A listing by creator is staff's only (CH-071).
+    for (const q of ['?sortBy=creatorName&sortDir=desc', '?creatorId=alice', '?creatorName=a'])
+      expect(
+        (
+          await http()
+            .get(`/api/chapters${q}`)
+            .set(await bart())
+        ).status,
+        q,
+      ).toBe(403);
     const bartP: Principal = { sub: 'bart', roles: new Set(['student']) };
     const api = app.get(ChaptersPublicApi);
     expect(await api.filterReadable(bartP, [draft, pub, onlyDana, expired, future, group, 'nope', pub])).toEqual([pub]);
@@ -2642,7 +2659,7 @@ describe('T-B7-15 (ADR 0010 R106, #394): a co-author’s save is decided again i
     expect([second.status, second.body.code, second.body.params]).toEqual([
       409,
       'VERSION_CONFLICT',
-      { currentVersion: 2 },
+      { currentVersion: 2, savedByName: 'alice' },
     ]);
     expect((await chapters().findOne({ _id: doc._id }))!.name).toBe('Alice');
   });

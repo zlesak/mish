@@ -83,6 +83,7 @@ describe('PublishDialog', () => {
     chapterId: 'c1',
     content: { blocks: [] },
     warnings: [],
+    notes: [],
     sentence: () => '',
     choice: DEFAULT_CHOICE,
     choiceProblem: null,
@@ -160,6 +161,7 @@ describe('DeleteChapterDialog', () => {
 describe('EditorActionBar', () => {
   const props: EditorActionBarProps = {
     editing: true,
+    stayed: false,
     published: false,
     manages: true,
     dirty: false,
@@ -173,6 +175,7 @@ describe('EditorActionBar', () => {
     onCancel: () => undefined,
     onTogglePreview: () => undefined,
     onSave: () => undefined,
+    onUnpublish: () => undefined,
   };
   const draft = () => document.querySelector<HTMLElement>('[data-opens="draft"]')!;
   const main = () => document.querySelector<HTMLElement>('[data-opens="main"]')!;

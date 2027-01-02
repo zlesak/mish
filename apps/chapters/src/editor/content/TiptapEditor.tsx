@@ -14,11 +14,11 @@ import { bottomInset } from '@mish/ui/save-bar';
 import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
 import { useProblemText } from '../../common/problem';
 import type { AreaLinkTarget, ContentEditorProps } from '../adapter';
-import { fromEditorHtml } from './convert';
+import { creditOf, fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
 import { EditorToolbar, type ToolbarMenuItem, type ToolbarTool } from './EditorToolbar';
 import { canLinkArea, currentArea } from './extensions';
-import type { StoredPicture } from './Dialogs';
+import type { ConfirmedPicture } from './Dialogs';
 import { storeImage, type ImageFailure } from './images';
 import {
   addIntro,
@@ -284,7 +284,9 @@ export function TiptapEditor({
         const link = areaLink && !atom ? findAreaLink(editor, pos, areaLink) : null;
         // To another subchapter if need be (CH-060).
         const chain = editor.chain().focus().setMeta(partsKey, { move: true });
-        (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(link ?? pos + 1)).scrollIntoView().run();
+        // A table or a list starts with no line of its own: the caret goes to its first one, so a command works there.
+        const start = () => Selection.near(editor.state.doc.resolve(pos + 1)).from;
+        (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(link ?? start())).scrollIntoView().run();
       },
       showBlock: (blockId) => {
         if (!editor) return;
@@ -585,7 +587,8 @@ export function TiptapEditor({
     },
     {
       id: 'areaLink',
-      label: t('editor.toolbar.areaLink'),
+      // Greyed out, it says why.
+      label: editor && canLinkArea(editor) ? t('editor.toolbar.areaLink') : t('editor.toolbar.areaLinkNeedsText'),
       // extensions.ts binds Mod-Shift-a; the menu shows it (DEVCR-M3-14 NIT 2: it was on the old button only).
       shortcut: 'Mod+Shift+A',
       pressed: areaActive,
@@ -651,7 +654,11 @@ export function TiptapEditor({
   };
   const imageCurrent =
     selectedImage && dialog?.kind === 'image' && dialog.editing
-      ? { alt: String(selectedImage.attrs['alt'] ?? ''), caption: String(selectedImage.attrs['caption'] ?? '') }
+      ? {
+          alt: String(selectedImage.attrs['alt'] ?? ''),
+          caption: String(selectedImage.attrs['caption'] ?? ''),
+          credit: creditOf(selectedImage.attrs['credit']),
+        }
       : null;
   // With nothing selected a link to a chosen target brings its name as the text (a link needs text to be a link).
   const setLink = (href: string, text?: string) =>
@@ -661,11 +668,12 @@ export function TiptapEditor({
         : c.extendMarkRange('link').setLink({ href }),
     );
   const removeLink = () => run((c) => c.extendMarkRange('link').unsetLink());
-  const putImage = ({ stored, alt, caption }: { stored: StoredPicture | null; alt: string; caption: string }) => {
+  const putImage = ({ stored, alt, caption, credit }: ConfirmedPicture) => {
+    const attrs = { alt, caption, credit: credit ? JSON.stringify(credit) : null };
     if (stored) objectUrlsRef.current.push(stored.url);
     return stored
-      ? run((c) => insertPicture(c, editor!.state, { src: stored.url, imageId: stored.image.imageId, alt, caption }))
-      : run((c) => c.updateAttributes('image', { alt, caption }));
+      ? run((c) => insertPicture(c, editor!.state, { src: stored.url, imageId: stored.image.imageId, ...attrs }))
+      : run((c) => c.updateAttributes('image', attrs));
   };
 
   return (

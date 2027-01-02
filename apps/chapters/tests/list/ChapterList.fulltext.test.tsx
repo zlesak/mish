@@ -20,6 +20,7 @@ const page = {
       ownerId: 'alice-sub',
       creatorId: 'alice-sub',
       creatorName: 'alice',
+      ownerName: 'alice',
       updated: '2026-11-26T10:00:00Z',
       modelIds: ['m1'],
     },
@@ -63,11 +64,11 @@ describe('#462 the listing search is the one full-text search', () => {
   });
 
   it('q goes to listChapters as searchText together with the filters (SRC-007); the content search is not asked', async () => {
-    render(remote(i18n, '/chapters?q=mozecek&author=alice-sub&state=published&sort=updated'));
+    render(remote(i18n, '/chapters?q=mozecek&owner=alice-sub&state=published&sort=updated'));
     await screen.findByRole('link', { name: 'Lebka' });
     const sent = requests('/api/chapters').at(-1)!.searchParams;
     expect(sent.get('searchText')).toBe('mozecek');
-    expect(sent.getAll('creatorId')).toEqual(['alice-sub']);
+    expect(sent.getAll('ownerId')).toEqual(['alice-sub']);
     expect(sent.get('state')).toBe('published');
     expect(sent.get('sortBy')).toBe('updated');
     expect(requests('/api/search/chapters')).toEqual([]);

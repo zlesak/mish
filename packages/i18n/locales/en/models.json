@@ -37,7 +37,7 @@
     "state": {
       "label": "State"
     },
-    "author": "Author",
+    "owner": "Owner",
     "usage": {
       "label": "Usage",
       "any": "All models",
@@ -56,7 +56,8 @@
       "search": "Searching “{text}”",
       "draft": "Drafts only",
       "published": "Published only",
-      "author": "Author: {name}",
+      "owner": "Owner: {name}",
+      "ownerUnnamed": "Owner: name not available",
       "used": "Used",
       "unused": "Unused",
       "from": "Updated from {date}",
@@ -72,7 +73,8 @@
     "error": "The models could not be loaded",
     "meta": {
       "textures": "Textures:",
-      "author": "Author:",
+      "owner": "Owner:",
+      "unknownOwner": "unknown user",
       "updated": "Updated:"
     },
     "empty": {
@@ -102,7 +104,8 @@
     "error": "The model could not be loaded",
     "breadcrumb": "Breadcrumbs",
     "summary": "{textures, plural, one {# texture} other {# textures}} · {areas, plural, one {# named area} other {# named areas}}",
-    "author": "by {name}",
+    "owner": "owner: {name}",
+    "creator": "created by {name}",
     "updated": "updated {date}",
     "processing": "The model is being processed",
     "processingText": "We are processing the model files (areas and textures). It can be published once processing ends.",
@@ -118,6 +121,8 @@
     "description": "Description for students",
     "chapters": "Chapters with this model",
     "allChapters": "All chapters with this model ({count})",
+    "quizzes": "Quizzes with this model",
+    "quizzesShown": "Showing the first {shown} of {count} quizzes.",
     "usage": {
       "title": "Where the model is used",
       "none": "No chapter or quiz uses the model yet.",
@@ -186,11 +191,12 @@
       "areas": "Problem areas",
       "selections": "Student selections"
     },
-    "backToList": "Back to models"
+    "backToList": "Back to models",
+    "areaGone": "This model has no area “{area}”. It is open with no area chosen."
   },
   "conflict": {
     "title": "The model has changed meanwhile",
-    "text": "Model {name} has changed since you opened this page. To keep those changes from being overwritten, load the current version.",
+    "text": "{who, select, self {You changed model {name} in another window since you opened this page. To keep those changes from being overwritten, load the current version.} named {Model {name} has changed since you opened this page; {author} saved it last. To keep those changes from being overwritten, load the current version.} other {Model {name} has changed since you opened this page. To keep those changes from being overwritten, load the current version.}}",
     "savedText": "Model {name} is saved, but it has changed again meanwhile. Load the current version and check it before publishing.",
     "reload": "Load the current version and continue",
     "back": "Back to editing",
@@ -219,7 +225,8 @@
     "title": "Edit model",
     "titleOf": "Edit model {name}",
     "notOwner": {
-      "title": "{author} uploaded this model",
+      "title": "{owner} owns this model",
+      "unnamed": "Somebody else owns this model",
       "text": "Only its owner or an administrator can edit it."
     },
     "backToDetail": "Back to the model"
@@ -285,7 +292,7 @@
     },
     "warningsDialog": {
       "title": "Publish the model with warnings?",
-      "text": "{count, plural, one {The model can be published, but students will run into # warning.} other {The model can be published, but students will run into # warnings.}}",
+      "text": "{count, plural, one {The model can be published, but there is # warning.} other {The model can be published, but there are # warnings.}}",
       "later": "You can fix the warnings later by editing the model.",
       "back": "Back to editing",
       "publish": "Publish anyway"
@@ -424,7 +431,11 @@
     "look": {
       "title": "How the model looks"
     },
-    "discard": "Discard changes"
+    "discard": "Discard changes",
+    "origin": {
+      "title": "Origin of the work",
+      "authorHint": "Who made the model. It need not be who uploaded it."
+    }
   },
   "file": {
     "status": {
@@ -519,7 +530,8 @@
       "file": "model file"
     },
     "list": "Whole list",
-    "goTo": "Go to"
+    "goTo": "Go to",
+    "ORIGIN_MISSING": "The author of the work or the licence is not given."
   },
   "owner": {
     "loading": "Loading teachers…",

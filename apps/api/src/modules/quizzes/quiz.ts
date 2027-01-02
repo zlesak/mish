@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { SUBJECT_MAX_LENGTH, subjectSchema } from '@mish/service-kit';
-import type { Finding, Item, Question, Quiz } from '@mish/quiz-core';
+import { SUBJECT_MAX_LENGTH, subjectSchema, type LastSave } from '@mish/service-kit';
+import { passPercentOf, type Finding, type Item, type Question, type Quiz } from '@mish/quiz-core';
 import { queryText } from '../../shared/query-text';
 import { queryValues } from '../../shared/query-values';
 
@@ -34,6 +34,8 @@ export interface QuizDocument {
   timeLimit: number;
   maxAttempts: number | null;
   showCorrectAnswers: boolean;
+  /** #1021: missing on a quiz stored without it = 60 (`passPercentOf`). */
+  passPercent?: number;
   questions: Question[];
   /** Derived (quizModelIds): models of the texture questions, distinct, in question order. */
   modelIds: string[];
@@ -51,6 +53,8 @@ export interface QuizDocument {
   updated: Date;
   /** QZ-033: optimistic locking, 1 for a new quiz, +1 on every write. */
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   /**
    * QZ-049 (PV-8): the number of findings of `issues` (the detail's check, QZ-043), stored. Written by the quiz's own
    * writes and by the model-event consumer (issue-projection.ts); `hasIssues=true` lists `issueCount > 0`. Missing on a
@@ -90,6 +94,7 @@ export function toCoreQuiz(doc: QuizDocument): Quiz {
     timeLimit: doc.timeLimit,
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
+    passPercent: passPercentOf(doc.passPercent),
     questions: doc.questions,
   };
 }
@@ -112,6 +117,7 @@ export interface QuickQuizView {
   readonly timeLimit: number;
   readonly maxAttempts: number | null;
   readonly showCorrectAnswers: boolean;
+  readonly passPercent: number;
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
@@ -137,6 +143,7 @@ export function toQuickView(doc: Omit<QuizDocument, 'questions'>): QuickQuizView
     timeLimit: doc.timeLimit,
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
+    passPercent: passPercentOf(doc.passPercent),
     questionCount: doc.questionCount,
     maxScore: doc.maxScore,
     hasTextureQuestion: doc.hasTextureQuestion,
@@ -301,6 +308,7 @@ export const quizInputSchema = z.object({
   timeLimit: z.number(),
   maxAttempts: z.number().nullable(),
   showCorrectAnswers: z.boolean(),
+  passPercent: z.number().optional(),
   questions: z.array(questionInput),
 });
 export type QuizInputShape = z.infer<typeof quizInputSchema>;
@@ -330,9 +338,12 @@ export const listQuerySchema = z.object({
   updatedFrom: dateTime.optional(),
   updatedTo: dateTime.optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
+  /** The current owner; several = any of them (SRC-021). */
+  ownerId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   /** SRC-021: quizzes of any of the chapters. */
   chapterId: queryValues(idSchema),
+  /** #1020: quizzes with a texture question on any of the models. */
+  modelId: queryValues(idSchema),
   /** QZ-047: only `true` filters; `false` is the plain list. Anything else is a 400 naming the parameter. */
   hasIssues: z
     .enum(['true', 'false'])

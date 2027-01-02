@@ -641,6 +641,51 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
     expect((await get('/api/quizzes?state=draft', bart)).body).toMatchObject({ total: 0, elements: [] });
   });
 
+  it('#1020: modelId lists the quizzes with a question on the model, by the same rules of who sees which', async () => {
+    models.set('m-other', { name: 'Pánev', published: true, areas: modelAreas({ t1: [AREA] }) });
+    const quizWith = async (name: string, over: Record<string, unknown> = {}, published = true) => {
+      const q = await createQuiz({ name, questions: [texture()], ...over });
+      if (published) expect((await publish(q.id, 1)).status).toBe(200);
+      return q.id;
+    };
+    await quizWith('A bez kapitoly');
+    await quizWith('B v kapitole', { chapterId: 'ch-1' });
+    await quizWith('C skrytá kapitola', { chapterId: 'ch-hidden' });
+    await quizWith('D koncept', {}, false);
+    await quizWith('E jiný model', { questions: [texture('m-other')] });
+    await quizWith('F bez modelu', { questions: [single()] });
+    const names = (res: request.Response) => (res.body.elements as { name: string }[]).map((e) => e.name);
+
+    const seen = await get('/api/quizzes?modelId=m-pub', bart);
+    expect(seen.status).toBe(200);
+    expectShape(S('QuickQuizPage'), seen.body);
+    expect(names(seen)).toEqual(['A bez kapitoly', 'B v kapitole']);
+    expect(seen.body.total).toBe(2);
+    const second = await get('/api/quizzes?modelId=m-pub&size=1&page=1', bart);
+    expect(second.body).toMatchObject({ total: 2, page: 1 });
+    expect(names(second)).toEqual(['B v kapitole']);
+    expect((await get('/api/quizzes?modelId=m-pub&size=1&page=2', bart)).body).toMatchObject({
+      total: 2,
+      elements: [],
+    });
+    for (const query of ['modelId=m-pub&state=draft', 'modelId=m-pub&chapterId=ch-hidden', 'modelId=m-none'])
+      expect((await get(`/api/quizzes?${query}`, bart)).body, query).toMatchObject({ total: 0, elements: [] });
+    expect((await get('/api/quizzes?modelId=m-pub&hasIssues=true', bart)).body).toMatchObject({ total: 0 });
+
+    expect((await get('/api/quizzes?modelId=m-pub&modelId=m-other', bart)).body.total).toBe(3);
+    expect(names(await get('/api/quizzes?modelId=m-pub', dana))).toEqual([
+      'A bez kapitoly',
+      'B v kapitole',
+      'C skrytá kapitola',
+      'D koncept',
+    ]);
+    const tooMany = Array.from({ length: 21 }, (_, i) => `modelId=m${i}`).join('&');
+    const refused = await get(`/api/quizzes?${tooMany}`, bart);
+    expect(refused.status).toBe(400);
+    expectShape(PROBLEM, refused.body);
+    models.delete('m-other');
+  });
+
   it('QZ-039: every teacher sees all quizzes incl. foreign drafts; only the owner (and admin) edits', async () => {
     const q = await createQuiz({ name: 'Alicin koncept' });
     const list = await get('/api/quizzes', dana);
@@ -655,6 +700,49 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
       .set(await carol())
       .send({ ...input({ name: 'Upraveno správcem' }), version: 1 });
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
+  });
+
+  it('QZ-054: a student is told the owner’s name only, without the creator’s', async () => {
+    await get('/api/quizzes', alice);
+    const q = await createQuiz();
+    await publish(q.id, 1);
+    await quizzes().updateOne({ _id: q.id }, { $set: { creatorName: 'Kdo Založil' } });
+    const res = await get(`/api/quizzes/${q.id}/summary`, bart);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ creatorName: null, ownerId: 'alice' });
+    expect(res.body).toHaveProperty('ownerName');
+    expect(JSON.stringify(res.body)).not.toContain('Kdo Založil');
+  });
+
+  it('#1062, #1003: every reader of a quiz is told whose it is, its owner and the admin too', async () => {
+    await get('/api/quizzes', alice);
+    const q = await createQuiz();
+    const ownerName = async (who: Who) => (await get(`/api/quizzes/${q.id}`, who)).body.ownerName as unknown;
+    const theirs = await get(`/api/quizzes/${q.id}`, dana);
+    expectShape(S('Quiz'), theirs.body);
+    expect([await ownerName(dana), await ownerName(alice), await ownerName(carol)]).toEqual([
+      'alice',
+      'alice',
+      'alice',
+    ]);
+    expect((await get(`/api/quizzes/${q.id}`, bart)).status).toBe(403);
+    await quizzes().updateOne({ _id: q.id }, { $set: { ownerId: 'nikdo' } });
+    expect(await ownerName(dana)).toBeNull();
+
+    // The save conflict: only who may edit reaches it.
+    await quizzes().updateOne({ _id: q.id }, { $set: { ownerId: 'alice' } });
+    const put = (who: Who, version: number) =>
+      who().then((headers) =>
+        http()
+          .put(`/api/quizzes/${q.id}`)
+          .set(headers)
+          .send({ ...input(), version }),
+      );
+    expect((await put(alice, 1)).status).toBe(200);
+    expect((await put(alice, 1)).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+    await get('/api/quizzes', carol);
+    expect((await put(carol, 1)).body.params).toEqual({ currentVersion: 2, savedByName: 'alice' });
+    expect((await put(dana, 1)).status).toBe(403);
   });
 
   it('#733: name, searchText and creatorName without diacritics, any case and spacing, literally', async () => {
@@ -868,7 +956,7 @@ describe('versions, delete and owner (QZ-033, QZ-041, QZ-030, QZ-044)', () => {
       .set(await carol())
       .send({ ownerId: 'dana', version: 1 });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2 });
+    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2, updated: q.updated });
     expect((await eventsOf(q.id)).at(-1)).toMatchObject({ type: 'QuizChanged', data: { ownerId: 'dana', version: 2 } });
     expect(
       log
@@ -1652,7 +1740,9 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
     expect([...ids].sort()).toEqual([...QUIZ_OPS].sort());
   });
 
-  it('covers every cell of quiz.* except quiz.take (startQuizAttempt is assessment’s route, M3-5)', () => {
+  // quiz.take, quiz.try-own and quiz.try-others are routes of assessment; their cells, every role, are generated in
+  // assessment/results.test.ts.
+  it('covers every cell of quiz.* except those served by assessment (M3-5)', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     // Actions not served yet (ADR 0007 „Kontrakty dopředu“): no operations (contractGap) or only operations marked
     // x-mish-status: planned in the contract; the implementing item adds their routes and cases here. Every contract
@@ -1674,9 +1764,10 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
           );
         }),
     );
+    const assessment = new Set(['quiz.take', 'quiz.try-own', 'quiz.try-others']);
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
-      (a) => a.startsWith('quiz.') && a !== 'quiz.take' && a !== 'quiz.read-study-impact' && served(a),
+      (a) => a.startsWith('quiz.') && !assessment.has(a) && a !== 'quiz.read-study-impact' && served(a),
     );
     // quiz.read-study-impact is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
     expect(actions.length).toBeGreaterThan(10);
@@ -1928,5 +2019,122 @@ describe('the plain list is what getQuizSummary answers (#955)', () => {
     expect(await list(ROLE_SETS.teacher)).toEqual(sorted(all.filter((q) => q.ownerId === ME)));
     expect(await list(ROLE_SETS['admin without teacher'])).toEqual(sorted(all));
     expect(await list(ROLE_SETS['admin and teacher'])).toEqual(sorted(all));
+  });
+});
+
+describe('the pass limit of a quiz (#1021, ASM-075)', () => {
+  const put = async (id: string, over: Record<string, unknown>) =>
+    http()
+      .put(`/api/quizzes/${id}`)
+      .set(await alice())
+      .send(input(over));
+
+  it('is 60 for a new quiz without it, is kept by an update without it, and is 60 for a stored quiz without it', async () => {
+    const created = await create();
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body.passPercent).toBe(60);
+    const set = await put(created.body.id, { passPercent: 80, version: 1 });
+    expect(set.body.passPercent, JSON.stringify(set.body)).toBe(80);
+    const kept = await put(created.body.id, { version: 2 });
+    expect(kept.body.passPercent).toBe(80);
+    await quizzes().updateOne({ _id: created.body.id }, { $unset: { passPercent: '' } });
+    const read = await http()
+      .get(`/api/quizzes/${created.body.id}/with-answers`)
+      .set(await alice());
+    expect(read.body.passPercent).toBe(60);
+  });
+
+  it('refuses anything but a whole number from 1 to 100, pointing at the field', async () => {
+    for (const passPercent of [0, 101, 59.5]) {
+      const res = await create({ passPercent });
+      expect(res.status).toBe(422);
+      expect(res.body.errors).toEqual([
+        expect.objectContaining({ pointer: '/passPercent', code: 'QUIZ_PASS_PERCENT_INVALID' }),
+      ]);
+    }
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- unfinished drafts
+
+describe('an unfinished draft (QZ-070, zlesak/mish#1059)', () => {
+  const put = async (id: string, over: Record<string, unknown>) =>
+    http()
+      .put(`/api/quizzes/${id}`)
+      .set(await alice())
+      .send(input(over));
+  const withAnswers = (id: string) => get(`/api/quizzes/${id}/with-answers`, alice);
+  const unfinished = () => ({
+    description: '',
+    questions: [
+      {
+        ...single(),
+        questionText: '',
+        options: [item('a', ''), item('b', '')],
+        key: { type: 'SINGLE_CHOICE', correctItemId: '' },
+      },
+      { ...multiple(), options: [], key: { type: 'MULTIPLE_CHOICE', correctItemIds: [] } },
+      open([]),
+      { ...texture(), modelId: '', textureId: '', key: { type: 'TEXTURE_CLICK', areaId: '' } },
+      { ...texture('m-draft'), key: { type: 'TEXTURE_CLICK', areaId: '' } },
+    ],
+  });
+
+  it('is stored, read back in the contract shapes, listed, and is nothing to repair', async () => {
+    const res = await create(unfinished());
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(res.body.questions[0]).toMatchObject({ questionText: '', key: { correctItemId: '' } });
+    expect(res.body.questions[3]).toMatchObject({ modelId: '', textureId: '' });
+    expectShape(S('QuizWithAnswers'), res.body);
+    const detail = await get(`/api/quizzes/${res.body.id}`, alice);
+    expectShape(S('Quiz'), detail.body);
+    // Only the chosen, unpublished model is a finding of the detail; what is not chosen yet is not.
+    expect(detail.body.issues.map((i: { code: string }) => i.code)).toEqual(['MODEL_NOT_PUBLISHED']);
+    const list = await get('/api/quizzes', alice);
+    expect(list.body.elements).toMatchObject([{ questionCount: 5 }]);
+    expect((await quizzes().findOne({ _id: res.body.id }))!.modelIds).toEqual(['m-draft']);
+    expect((await put(res.body.id, { ...unfinished(), questions: [], version: 1 })).status).toBe(200);
+  });
+
+  it('is not published: 422 names every missing place, and it stays a draft no student sees', async () => {
+    const q = await createQuiz(unfinished());
+    const res = await publish(q.id, 1);
+    expect(res.status).toBe(422);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors.map((e: { pointer: string }) => e.pointer)).toEqual(
+      expect.arrayContaining(['/description', '/questions/0/questionText', '/questions/3/modelId']),
+    );
+    expect((await quizzes().findOne({ _id: q.id }))!.state).toBe('draft');
+    expect((await get(`/api/quizzes/${q.id}/summary`, bart)).status).toBe(404);
+    expect((await get('/api/quizzes', bart)).body.total).toBe(0);
+  });
+
+  it('keeps the shape, the limits and the name', async () => {
+    for (const over of [{ name: '' }, { questions: [{ ...single(), questionText: 'x'.repeat(2001) }] }])
+      expect((await create({ ...unfinished(), ...over })).status).toBe(422);
+    const { key: _key, ...noKey } = single();
+    expect((await create({ questions: [noKey] })).status).toBe(400);
+    expect(await quizzes().countDocuments()).toBe(0);
+  });
+
+  it('a published quiz is not saved into an unfinished state', async () => {
+    const q = await createQuiz();
+    expect((await publish(q.id, 1)).status).toBe(200);
+    const res = await put(q.id, { questions: [{ ...single(), questionText: '' }], version: 2 });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toEqual([
+      { pointer: '/questions/0/questionText', code: 'QUESTION_TEXT_EMPTY', params: { question: 1 } },
+    ]);
+    expect((await quizzes().findOne({ _id: q.id }))!.version).toBe(2);
+  });
+
+  it('a publish decided on the finished version does not publish what a save has since made unfinished', async () => {
+    const q = await createQuiz();
+    const finished = (await quizzes().findOne({ _id: q.id }))!;
+    expect((await put(q.id, { ...unfinished(), version: 1 })).status).toBe(200);
+    const result = await app.get(QuizzesService).publish(finished, 1);
+    expect(result).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
+    expect((await quizzes().findOne({ _id: q.id }))!.state).toBe('draft');
+    expect((await withAnswers(q.id)).body.state).toBe('draft');
   });
 });

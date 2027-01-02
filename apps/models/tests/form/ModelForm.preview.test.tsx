@@ -447,6 +447,8 @@ describe('#805 the preview after a save that stays in the form', () => {
     const before = urls();
     vi.stubGlobal('fetch', api);
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    // MOD-052: no origin said for this new model, so publishing asks first.
+    await user.click(await screen.findByRole('button', { name: t('form.warningsDialog.publish') }));
     await screen.findByText(t('form.publishFailed.title'));
     await screen.findByTestId('viewer');
     expect(shown().activeTextureId).toBe(chosen);

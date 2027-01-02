@@ -68,6 +68,13 @@
       }
     },
     {
+      "id": "p5a",
+      "type": "paragraph",
+      "data": {
+        "text": "Odkazy v textu na jiné kapitoly zpřístupnění nepřenášejí. Dialog publikování i panel <b>Zpřístupnění</b> upozorní na odkazy, které vedou na koncept, nebo na kapitolu, kterou nemusí moct otevřít všichni vaši čtenáři. Porovnává se jen to, zda je cílová kapitola zpřístupněna všem přihlášeným, nebo týmž skupinám, i když teprve od pozdějšího dne (data se neporovnávají); u jednotlivých studentů proto upozornění přijde vždy, když cíl není otevřený všem. Nic se tím neblokuje."
+      }
+    },
+    {
       "id": "h6",
       "type": "header",
       "data": {
@@ -181,7 +188,7 @@
       "id": "p14",
       "type": "paragraph",
       "data": {
-        "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí jen stránku <i>Tento obsah nemůžete otevřít</i>; stejně tak obrázky a kvízy kapitoly. Skupina jiného učitele se v panelu ukáže jen jako <i>Skupina jiného učitele</i>. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů, s právem <b>Upravovat</b> ji navíc upravuje. Odebráním spolupracovníka přestanou platit i jeho zpřístupnění kurzů pro tuto kapitolu: studenti, kteří ji četli jen díky nim, ji přestanou vidět."
+        "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí jen stránku <i>Tento obsah nemůžete otevřít</i>; stejně tak obrázky a kvízy kapitoly. Skupinu, kterou ke kapitole dal přístup někdo jiný, panel jmenuje i s jejím vlastníkem (například <i>Skupina Anatomie 1. ročník (vlastní Dana Nováková)</i>); její členy ani kód nevidíte a skupinu otevřít nemůžete. Než takový přístup odeberete, okno řekne, čí skupina je: znovu ji přidat nemůžete. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů, s právem <b>Upravovat</b> ji navíc upravuje. Odebráním spolupracovníka přestanou platit i jeho zpřístupnění kurzů pro tuto kapitolu: studenti, kteří ji četli jen díky nim, ji přestanou vidět. Otázka před odebráním řekne, kterých kurzů se to týká a kolik studentů o kapitolu přijde, i o přístup, který teprve začne; kdo ji jinak otevře po celou tu dobu, se nepočítá."
       }
     }
   ]

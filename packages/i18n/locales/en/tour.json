@@ -18,7 +18,8 @@
   "steps": {
     "welcome": {
       "title": "Welcome to MISH",
-      "body": "In a few steps we show you where to find things. Nothing changes; end the tour with the End button or the Esc key."
+      "body": "In a few steps we show you where to find things. Nothing changes; end the tour with the End button or the Esc key.",
+      "bodyTouch": "In a few steps we show you where to find things. Nothing changes; end the tour with the End the tour button."
     },
     "nav": {
       "title": "Main navigation",
@@ -66,7 +67,8 @@
     },
     "model3d": {
       "title": "3D model",
-      "body": "In a chapter or on a model, rotate it by dragging or with the arrow keys. Labels show the areas; a click selects an area."
+      "body": "In a chapter or on a model, rotate it by dragging or with the arrow keys. Labels show the areas; a click selects an area.",
+      "bodyTouch": "In a chapter or on a model, rotate it by dragging with one finger; two fingers move and zoom it. Labels show the areas; a tap selects an area."
     },
     "quizStart": {
       "title": "Quiz",
@@ -82,7 +84,7 @@
     },
     "adminGroups": {
       "title": "All groups",
-      "body": "You see the groups of every teacher and the courses granted to them."
+      "body": "You see the groups of all teachers, each with its owner, and you can change the owner on the group’s page."
     }
   }
 }

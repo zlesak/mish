@@ -28,9 +28,12 @@ function SubmittedRow({
   // The hook is called for every row (a fixed number of rows); a row past the limit has it disabled and asks nothing.
   const overview = useQuizOverview(quizId, withOverview);
   const data = overview.data;
-  const worst = data?.questions.reduce<{ index: number; share: number } | null>(
-    (acc, question, index) =>
-      acc === null || question.correctShare < acc.share ? { index, share: question.correctShare } : acc,
+  // The overview has a row per wording (ASM-080): only those the quiz asks now are judged, by their number in it.
+  const worst = data?.questions.reduce<{ number: number; share: number } | null>(
+    (acc, question) =>
+      !question.earlierWording && (acc === null || question.correctShare < acc.share)
+        ? { number: question.number, share: question.correctShare }
+        : acc,
     null,
   );
   // The numbers have their place while they are on the way, so the row keeps its height when they arrive.
@@ -48,13 +51,13 @@ function SubmittedRow({
         { label: labels.count, value: String(data.attemptCount) },
         data.averagePercentage === null
           ? null
-          : { label: labels.average, value: format.percentage(data.averagePercentage, { wholeDown: true }) },
+          : { label: labels.average, value: format.percentage(data.averagePercentage, { score: {} }) },
         worst
           ? {
               label: labels.worst,
               value: t('submitted.stats.worstValue', {
-                number: worst.index + 1,
-                percentage: format.percentage(worst.share * 100, { wholeDown: true }),
+                number: worst.number,
+                percentage: format.percentage(worst.share * 100, { maximumFractionDigits: 0 }),
               }),
             }
           : null,

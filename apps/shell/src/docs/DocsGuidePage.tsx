@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
 import { ContentView } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
@@ -10,7 +11,7 @@ import { LoadingStatus } from '../layout/PageLoading';
 import actions from '../layout/actions.module.css';
 import { NotFoundPage } from '../errors/NotFoundPage';
 import { areaLabel, audience } from './DocsOverviewPage';
-import { DOCS_BASE, guideProblems, isDocsImage, isRoleDocsImage, mayRead, neighbours, type DocsGuide } from './guide';
+import { DOCS_BASE, guideProblems, headingBlocks, isDocsImage, isRoleDocsImage, mayRead, neighbours, type DocsGuide } from './guide';
 import { useAuth } from '@mish/auth';
 import { useDocsJson } from './useDocsJson';
 import { useFontsReady } from './useFontsReady';
@@ -26,7 +27,7 @@ import styles from './Docs.module.css';
  * the role list: its previous/next and related links, which depend on that list, are added below when it answers.
  */
 export function DocsGuidePage({ guideId }: { guideId: string }) {
-  const { t } = useTranslation('docs');
+  const { t, i18n } = useTranslation('docs');
   const { user } = useAuth();
   const entries = useVisibleEntries();
   const unsafeId = !/^[a-z][a-z0-9-]*$/.test(guideId);
@@ -70,6 +71,18 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
       fallbackToTarget: true,
     },
   );
+
+  // A link to a section (a hit of the search): the heading is there only once the guide is, after the navigation had
+  // already put the keyboard on the page.
+  const { hash } = useLocation();
+  const shown = !loading && !notFound && !failed;
+  useEffect(() => {
+    const heading = shown && hash ? document.getElementById(hash.slice(1)) : null;
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }, [shown, hash]);
 
   if (loading)
     return (
@@ -117,17 +130,28 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
           <span>{areaLabel(t, guide.data.area)}</span>
           <span className={styles.role}>{audience(guide.data.roles, t)}</span>
         </p>
-        {isPublic ? (
-          <ContentView content={{ blocks: guide.data.blocks }} isImageAllowed={isDocsImage} className={styles.guide} />
-        ) : images.status === 'ready' ? (
-          <ContentView
-            content={{ blocks: images.data.blocks }}
-            isImageAllowed={(url) => images.data.allowed.has(url)}
-            // Only an image that did not load is left as one "by id" (useGuideImages).
-            renderImage={({ alt }) => <span>{t('imageFailed', { alt })}</span>}
-            className={styles.guide}
-          />
-        ) : null}
+        {/* #1056: the guides are written in Czech whatever the language of the application. */}
+        {i18n.language === 'en' ? <p className={styles.intro}>{t('czechOnly')}</p> : null}
+        {/* The guides are Czech also in the English application (#882): said on their text, for a screen reader. */}
+        <div lang="cs">
+          {isPublic ? (
+            <ContentView
+              content={{ blocks: headingBlocks(guide.data.blocks) }}
+              isImageAllowed={isDocsImage}
+              className={styles.guide}
+            />
+          ) : images.status === 'ready' ? (
+            <ContentView
+              content={{ blocks: headingBlocks(images.data.blocks) }}
+              isImageAllowed={(url) => images.data.allowed.has(url)}
+              // Only an image that did not load is left as one "by id" (useGuideImages).
+              renderImage={({ alt }) => (
+                <span lang={i18n.language === 'en' ? 'en' : undefined}>{t('imageFailed', { alt })}</span>
+              )}
+              className={styles.guide}
+            />
+          ) : null}
+        </div>
         {links && links.related.length > 0 ? (
           <section aria-labelledby="docs-related" className={styles.related}>
             <h2 id="docs-related">{t('related')}</h2>

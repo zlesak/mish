@@ -1,5 +1,6 @@
 // The state of the editor's save (#552): what is on its way, what the last write ended with, and what the dialogs and
 // notices say about it. Pure, so it is tested without React; useChapterSave holds the workflow.
+import { type SavedBy } from '@mish/api-client';
 import type { PublishFailure } from '../access/publish-choice';
 import type { SaveIntent } from './EditorActionBar';
 
@@ -26,9 +27,9 @@ export type Conflict =
    * A save or a delete. `moved`: nothing was sent, the chapter turned out to be published or changed after an unknown
    * publish. `kept`: the unsaved text is stored in the browser.
    */
-  | { about: 'write'; moved: boolean; kept: boolean }
+  | { about: 'write'; moved: boolean; kept: boolean; by?: SavedBy }
   /** A publish of the saved chapter: someone else changed it since, or its result is unknown. */
-  | { about: 'publish'; unknown: boolean };
+  | { about: 'publish'; unknown: boolean; by?: SavedBy };
 
 export interface SaveState {
   status: SaveStatus;
@@ -57,7 +58,7 @@ export type SaveAction =
   | { type: 'ended' }
   /** `blocked`: the server refused it with findings, which block the chapter as the editor's own check does. */
   | { type: 'failed'; failure: SaveFailure; blocked?: boolean }
-  | { type: 'publishFailed'; problem: string }
+  | { type: 'publishFailed'; problem: string; models?: PublishFailure['models'] }
   | { type: 'readersChanged' }
   | { type: 'conflictMet'; conflict: Conflict }
   | { type: 'differencesToggled'; shown: boolean };
@@ -111,7 +112,11 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
       return { ...state, status, picturesLost: action.count, refusals: state.refusals + 1 };
     }
     case 'publishFailed':
-      return { ...state, publishFailure: { problem: action.problem }, refusal: action.problem };
+      return {
+        ...state,
+        publishFailure: { problem: action.problem, ...(action.models ? { models: action.models } : {}) },
+        refusal: action.problem,
+      };
     case 'readersChanged':
       return state.refusal === null ? state : { ...state, refusal: null };
     case 'conflictMet':

@@ -9,8 +9,12 @@ import {
   MIN_DETAIL_STUDENTS,
   MIN_TEXT_STUDENTS,
   analyseQuestions,
+  analysisKey,
+  countQuestions,
+  shapeAnalysis,
   type AnalysisInput,
   type AnalysisItem,
+  type QuestionCounts,
 } from '../../../src/modules/assessment/item-analysis';
 
 type Items = readonly AnalysisItem[];
@@ -462,31 +466,140 @@ describe('area names from the results (AN-065, MOD-033)', () => {
   });
 });
 
-describe('edited questions: detail only from the newest version (R75, DEVCR MINOR-1/2)', () => {
+describe('edited questions: each wording is analysed on its own (ASM-080)', () => {
   const at = (n: number) => ({ created: n });
-  it('a question changed from single choice to open text keeps no option ids from the old version', () => {
+  const of = (wording: string, item: AnalysisItem): AnalysisItem => ({ ...item, wording });
+  it('a question changed from single choice to open text keeps its option ids apart from the texts', () => {
     const rs = [
-      result('u1', 10, [single('incorrect', 'w1')], at(100)),
-      result('u2', 20, [single('incorrect', 'w1')], at(110)),
-      result('u3', 30, [open('incorrect', 'lebka')], at(200)),
-      result('u4', 40, [open('incorrect', 'lebka')], at(210)),
-      result('u5', 50, [open('incorrect', 'lebka')], at(220)),
+      result('u1', 10, [of('a', single('incorrect', 'w1'))], at(100)),
+      result('u2', 20, [of('a', single('incorrect', 'w1'))], at(110)),
+      result('u3', 30, [of('b', open('incorrect', 'lebka'))], at(200)),
+      result('u4', 40, [of('b', open('incorrect', 'lebka'))], at(210)),
+      result('u5', 50, [of('b', open('incorrect', 'lebka'))], at(220)),
     ];
-    expect(analyseRaw(rs).get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 3 }]);
+    const out = analyseRaw(rs);
+    expect(out.get(analysisKey('q1', 'b'))).toMatchObject({ analysedStudents: 3, wrongAnswers: [] });
+    expect(out.get(analysisKey('q1', 'a'))).toMatchObject({ analysedStudents: 2, wrongAnswers: [] });
   });
   it('a texture question re-pointed to another texture does not pool picks of the old texture’s areas', () => {
-    const on = (letter: string, textureId: string): AnalysisItem => ({
-      ...texture(letter),
-      question: { type: 'TEXTURE_CLICK', model: { modelId: 'm1', textureId } },
-    });
     const rs = [
-      result('u1', 10, [on('B', 't-old')], at(100)),
-      result('u2', 20, [on('B', 't-old')], at(110)),
-      result('u3', 30, [on('B', 't-new')], at(200)),
-      result('u4', 40, [on('C', 't-new')], at(210)),
-      result('u5', 50, [on('B', 't-new')], at(220)),
+      ...[1, 2, 3, 4, 5].map((i) => result(`old${i}`, i, [of('old', texture('B'))], at(100 + i))),
+      ...[1, 2, 3, 4, 5].map((i) => result(`new${i}`, i, [of('new', texture(i === 1 ? 'C' : 'B'))], at(200 + i))),
     ];
-    const a = analyseRaw(rs).get('q1')!;
-    expect(a.areaConfusion).toEqual([cell('#0f0', 2), cell('#00f', 1)]);
+    const out = analyseRaw(rs);
+    expect(out.get(analysisKey('q1', 'old'))!.areaConfusion).toEqual([cell('#0f0', 5)]);
+    expect(out.get(analysisKey('q1', 'new'))!.areaConfusion).toEqual([cell('#0f0', 4), cell('#00f', 1)]);
+  });
+});
+
+describe('thresholds of a split question count only the first attempts with that very wording (ASM-080)', () => {
+  it('10 attempts without the question, 1 with wording a and 1 with wording b: both are below every threshold', () => {
+    const rs = [
+      ...Array.from({ length: 10 }, (_, i) => result(`without${i}`, 100 - i, [])),
+      result('a', 50, [{ ...single('incorrect', 'w1'), wording: 'a' }]),
+      result('b', 40, [{ ...single('incorrect', 'w1'), wording: 'b' }]),
+    ];
+    const out = analyseRaw(rs);
+    for (const wording of ['a', 'b'])
+      expect(out.get(analysisKey('q1', wording))).toMatchObject({
+        analysedStudents: 1,
+        discrimination: null,
+        wrongAnswers: [],
+      });
+  });
+});
+
+describe('a question is split by any result, also a repeated one (ASM-080)', () => {
+  it('10 without the question, 1 first attempt with it who repeats with the new wording: the old row has 1', () => {
+    const old = { ...single('incorrect', 'w1'), wording: 'a' };
+    const rs = [
+      ...Array.from({ length: 10 }, (_, i) => result(`without${i}`, 100 - i, [])),
+      result('u', 50, [old], { created: 10 }),
+      result('u', 60, [{ ...single('incorrect', 'w1'), wording: 'b' }], { created: 20, attemptNumber: 2 }),
+    ];
+    for (const order of [rs, [...rs].reverse()])
+      expect(analyseRaw(order).get(analysisKey('q1', 'a'))).toMatchObject({
+        analysedStudents: 1,
+        discrimination: null,
+        wrongAnswers: [],
+      });
+  });
+});
+
+describe('the phases of the analysis', () => {
+  const first = (rs: readonly AnalysisInput[]) => {
+    const c = new FirstAttemptCollector();
+    for (const r of rs) c.add(r);
+    return c.sorted();
+  };
+  const class_ = (size: number, item: (i: number) => AnalysisItem) =>
+    Array.from({ length: size }, (_, i) => result(`u${i}`, 100 - i, [item(i)]));
+
+  it.each([
+    ['nobody', 0, false, undefined],
+    ['too few for detail', MIN_DETAIL_STUDENTS - 1, false, 0],
+    ['detail, no discrimination yet', MIN_DETAIL_STUDENTS, false, MIN_DETAIL_STUDENTS],
+    ['enough to discriminate', DISCRIMINATION_MIN_STUDENTS, true, DISCRIMINATION_MIN_STUDENTS],
+  ])('counts: %s', (_name, size, enough, wrong) => {
+    const counts = countQuestions(first(class_(size, () => single('incorrect', 'x'))));
+    const q = counts.questions.get('q1');
+    expect(counts.enough).toBe(enough);
+    expect(q?.results).toBe(size === 0 ? undefined : size);
+    expect(q && (q.wrong.get('x') ?? 0)).toBe(wrong);
+    expect(q && q.up.n + q.low.n > 0).toBe(q && enough);
+  });
+
+  const counted: QuestionCounts = {
+    type: 'SINGLE_CHOICE',
+    results: 4,
+    correct: 1,
+    unanswered: 2,
+    timedOut: 1,
+    up: { n: 2, ok: 2 },
+    low: { n: 2, ok: 1 },
+    wrong: new Map([
+      ['b', 1],
+      ['a', 1],
+    ]),
+    areas: new Map(),
+  };
+  const shaped = {
+    correctShare: 0.25,
+    unansweredShare: 0.5,
+    discrimination: 0.5,
+    timedOutShare: 0.25,
+    wrongAnswers: [
+      { kind: 'item', itemId: 'a', count: 1 },
+      { kind: 'item', itemId: 'b', count: 1 },
+    ],
+    areaConfusion: null,
+  };
+  it.each([
+    ['shares and wrong options', counted, true, shaped],
+    ['no discrimination for a small class', counted, false, { ...shaped, discrimination: null }],
+    ['a text one student wrote is dropped', { ...counted, type: 'OPEN_TEXT' }, true, { ...shaped, wrongAnswers: [] }],
+    [
+      'areas by count',
+      {
+        ...counted,
+        type: 'TEXTURE_CLICK',
+        wrong: new Map(),
+        areas: new Map([
+          ['a1', { count: 1, name: 'A', at: 1, user: 'u' }],
+          ['a2', { count: 3, name: 'B', at: 1, user: 'u' }],
+        ]),
+      },
+      true,
+      {
+        ...shaped,
+        wrongAnswers: [],
+        areaConfusion: [
+          { chosenAreaId: 'a2', areaName: 'B', count: 3 },
+          { chosenAreaId: 'a1', areaName: 'A', count: 1 },
+        ],
+      },
+    ],
+  ])('shapes: %s', (_name, counts, enough, expected) => {
+    expect(shapeAnalysis({ enough, questions: new Map([['q1', counts]]) }).get('q1')).toEqual(expected);
   });
 });

@@ -75,6 +75,8 @@
     },
     "chapters": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
     "own": "⟦Vláášťňíťěě⟧",
+    "owner": "⟦Vláášťňík:⟧",
+    "unknownOwner": "⟦ňěěžňámýý ůžííváťěěl⟧",
     "edit": "⟦ŮŮpřávííť⟧",
     "editLabel": "⟦ŮŮpřávííť kůřž {name}⟧",
     "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
@@ -92,6 +94,8 @@
     "backToList": "⟦Žpěěť ňá kůůřžý⟧",
     "edit": "⟦ŮŮpřávííť kůřž⟧",
     "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
+    "owner": "⟦Vláášťňík: {name}⟧",
+    "creator": "⟦Žáálóžííl(á): {name}⟧",
     "progress": "⟦Přěěčťěňóó {read} ž {total}⟧",
     "empty": {
       "title": "⟦Kůůřž žáťíím ňěmáá kápííťólýý⟧",
@@ -112,8 +116,8 @@
     "created": "⟦Kůůřž jě žáálóžěěňý jáákó kóóňčěpť⟧",
     "saved": "⟦Kůůřž jě ůůlóžěěňý⟧",
     "conflict": {
-      "title": "⟦Kůůřž měžííťím ňěěkďó žměěňíl⟧",
-      "text": "⟦Ňěěkďó jííňý kůůřž ůlóóžíl ďříív ňěž výý. Vášěě ůlóóžěňíí šě ňěěpřóvěěďló, áábý šěě jěhóó žměňýý ňěpřěěpšálýý.⟧",
+      "title": "⟦Kůůřž šě měěžíťíím žměňííl⟧",
+      "text": "⟦{who,select,named{Měěžíťíím kůřž ůůlóžííl jíňýý ůžííváťěěl: {name}. Váášě ůůlóžěěňí šěě ňěpřóóvěďlóó, ábýý šě ťýýťó žměěňý ňěěpřěpšáálý.} other{Ňěěkďó jííňý kůůřž ůlóóžíl ďříív ňěž výý. Vášěě ůlóóžěňíí šě ňěěpřóvěěďló, áábý šěě jěhóó žměňýý ňěpřěěpšálýý.} self{Kůůřž jšťě měěžíťíím ůlóóžílíí vý v jííňém óókňě. Ťóóťó ůůlóžěěňí šěě ňěpřóóvěďlóó, ábýý šě ťýý žměňýý ňěpřěěpšálýý.}}⟧",
       "reloadNote": "⟦Ňááčťěňíím ákťůůálňíí věřžěě ó švéé ňěůůlóžěěňé žměěňý přííjďěťěě.⟧",
       "back": "⟦Žpěěť k úpřáávám⟧",
       "reload": "⟦Ňááčíšť áákťůáálňí věěřží⟧",
@@ -144,7 +148,8 @@
         "draft": "⟦Šťůůďěňťíí jí ňěěůvííďí: jěě ťó kóóňčěpť⟧",
         "yes": "⟦Šťůůďěňťíí ž kůřžůů jí ůůvíďíí⟧",
         "courseDraft": "⟦V kůůřžů jíí ůvííďí póó jěhóó půblííkóvááňí⟧",
-        "no": "⟦Kůůřž jí ťěěď ňíkóómů ňěěžpříšťůůpňůjěě⟧"
+        "no": "⟦Kůůřž jí ťěěď ňíkóómů ňěěžpříšťůůpňůjěě⟧",
+        "other": "⟦Máá jíňéé žpříšťůůpňěňíí ňěž ž ťóóhóťóó kůřžůů⟧"
       },
       "removeDialog": {
         "title": "⟦ÓÓďěbřááť „{name}“ ž kůůřžů?⟧",
@@ -207,7 +212,17 @@
     },
     "saveDraft": "⟦ŮŮlóžííť kóňčěěpť⟧",
     "publish": "⟦Půůblíkóóváť⟧",
-    "dirty": "⟦Žměěňý ňěějšóůů ůlóóžěňéé⟧"
+    "dirty": "⟦Žměěňý ňěějšóůů ůlóóžěňéé⟧",
+    "impact": {
+      "loading": "⟦Žjííšťůjíí, kólíík šťůďěěňťů óó příšťůůp příjďěě…⟧",
+      "unknown": "⟦Kóólík šťůůďěňťůů ó přííšťůp přííjďě, šěě ňěpóóďářííló žjííšťíť.⟧",
+      "none": "⟦Ťíím ó přííšťůp ňěěpříjďěě žáďňýý šťůďěěňť.⟧",
+      "students": "⟦{count,plural,one{Ťíím ó přííšťůp přííjďě # šťůůďěňť.} few{Ťíím ó přííšťůp přííjďóůů # šťůůďěňťíí.} other{Ťíím ó přííšťůp přííjďě # šťůůďěňťůů.}}⟧",
+      "everyone": "⟦Kůůřž ďáváá příšťůůp všěm přííhlášěěňým, póóčěť šťůůďěňťůů přóťóó ňějďěě říčť.⟧",
+      "chapter": "⟦„{name}“: {count,plural,one{# šťůůďěňť} few{# šťůůďěňťíí} other{# šťůůďěňťůů}}⟧",
+      "chapterEveryone": "⟦„{name}“: všííčhňí, kďóó jí čťóóů jěěň ďíkýý kůřžůů⟧",
+      "from": "⟦Přííšťůp, óó kťěřýý příjďóóů, žááčíňáá ňějďříív {date}.⟧"
+    }
   },
   "errors": {
     "LAST_OWNER": "⟦Kůůřž můšíí míť áášpóň jěěďňóhóó vlášťňííká.⟧",
@@ -321,14 +336,13 @@
     "target": {
       "all": "⟦Všííčhňí přííhlášěěňí⟧",
       "group": "⟦Škůůpíňáá {name}⟧",
-      "groupHidden": "⟦Škůůpíňáá jíňééhó ůůčíťěělě⟧",
       "user": "⟦Šťůůďěňť {name}⟧",
       "userUnknown": "⟦Šťůůďěňť …{tail}⟧",
-      "groupUnnamed": "⟦Škůůpíňáá (ňážěěv ňěňíí k ďíšpóóžíčíí)⟧",
       "groupOwned": "⟦Škůůpíňáá {name} (vláášťňí {owner})⟧",
       "members": "⟦{target} ({count,plural,one{# šťůůďěňť} few{# šťůůďěňťíí} other{# šťůůďěňťůů}})⟧",
-      "groupsHidden": "⟦{count,plural,one{# škůůpíňáá jíňééhó ůůčíťěělě} few{# škůůpíňýý jíňýýčh ůčííťělůů} other{# škůůpíň jííňýčh ůůčíťěělů}}⟧",
-      "groupsUnnamed": "⟦{count,plural,one{# škůůpíňáá běž ďóóšťůpňééhó ňáážvů} few{# škůůpíňýý běž ďóóšťůpňééhó ňáážvů} other{# škůůpíň běěž ďóšťůůpňéhóó ňážvůů}}⟧"
+      "groupOwnerUnknown": "⟦Škůůpíňáá {name} (vláášťňík ňěěňí žňáámý)⟧",
+      "groupGone": "⟦Šmáážáňáá škůpííňá⟧",
+      "groupsGone": "⟦{count,plural,one{# šmáážáňáá škůpííňá} few{# šmáážáňéé škůpííňý} other{# šmáážáňýýčh škůpííň}}⟧"
     },
     "interval": {
       "always": "⟦Běěž óměěžěňíí⟧",
@@ -350,9 +364,10 @@
       "unknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýló žpřííšťůpňěěňí óóďěbřááňó⟧",
       "gone": "⟦Žpřííšťůpňěěňí ůůž ňěěěxíšťůůjě, šěěžňám jěě žňóvůů ňáčťěěňý.⟧",
       "chapters": "⟦Kďóó jě ňěěmá žpřííšťůpňěěňé jííňák, přííjďě óó kápííťólýý {names}.⟧",
-      "foreignGroup": "⟦Škůůpíňáá ňěňíí vášěě, žňóvůů jí žpřííšťůpňííť ňěmůůžěťěě.⟧",
+      "foreignGroup": "⟦Škůůpíňůů vlášťňíí {owner}. Ňěěňí váášě, žňóóvů jíí žpříšťůůpňíť ňěěmůžěěťě.⟧",
       "later": "⟦Káápíťóólý {names} šěě májíí óťěěvříť ááž óď {date}. Kďóó jě ňěěmá žpřííšťůpňěěňé jííňák, ťěěň jě ňěěďóšťááňě.⟧",
-      "over": "⟦Žpřííšťůpňěěňí ůůž škóňčííló, óó žáďňóóů káápíťóólů ťíím ňíkďóó ňěpřííjďě.⟧"
+      "over": "⟦Žpřííšťůpňěěňí ůůž škóňčííló, óó žáďňóóů káápíťóólů ťíím ňíkďóó ňěpřííjďě.⟧",
+      "foreignGroupUnknown": "⟦Škůůpíňáá ňěňíí vášěě á jěějí vláášťňík ňěěňí žňáámý. Žňóóvů jíí žpříšťůůpňíť ňěěmůžěěťě.⟧"
     },
     "reach": {
       "count": "⟦Plááťí přóó {reached} ž {total,plural,one{# káápíťóólý} few{# káápíťóól} other{# káápíťóól}}⟧",

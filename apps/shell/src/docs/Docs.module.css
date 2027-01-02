@@ -81,6 +81,10 @@
   margin: 0;
 }
 
+.section {
+  display: block;
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -105,6 +109,14 @@
 .guide.guide {
   /* The reading column: text keeps the measure, pictures may be wider (up to the column of the page). */
   max-inline-size: none;
+}
+
+/* The sections of a guide are `h2` (no level skipped under the title, #882) in the size of a smaller heading. */
+.guide.guide > h2 {
+  font-family: var(--mish-text-h3-family);
+  font-size: min(var(--mish-text-h3-size), 11vw);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
 }
 
 .guide > :is(p, ol, ul, h2, h3) {

@@ -265,7 +265,7 @@ describe('student overview: blocks (NAV-005)', () => {
     answers.results = () =>
       json(
         page([
-          result('r1', 'q1', 'Kosti pánve', { percentage: 80, created: '2026-11-12T10:00:00Z' }),
+          result('r1', 'q1', 'Kosti pánve', { percentage: 79.6, passPercent: 80, created: '2026-11-12T10:00:00Z' }),
           result('r2', 'q2', 'Lebka', { percentage: 60, created: '2026-11-03T10:00:00Z' }),
           ...[3, 4, 5, 6, 7].map((i) => result(`r${i}`, `q${i}`, `Starší ${i}`, { created: '2026-10-01T10:00:00Z' })),
         ]),
@@ -275,7 +275,7 @@ describe('student overview: blocks (NAV-005)', () => {
     const first = await within(results).findByRole('link', { name: /Kosti pánve/ });
     expect(first.getAttribute('href')).toBe('/quizzes/results/r1');
     expect(within(results).getAllByRole('listitem')).toHaveLength(5);
-    expect(first.closest('li')!.textContent).toMatch(/80\s?%/);
+    expect(first.closest('li')!.textContent).toMatch(/79\s?%/);
     expect(within(results).getAllByText(/Starší/)).toHaveLength(3);
     expect(
       within(results)
@@ -580,6 +580,17 @@ describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
     const asked = api.requests('/api/courses')[0]!;
     expect(asked.searchParams.get('visible')).toBe('true');
     expect(asked.searchParams.get('size')).toBe('5');
+  });
+
+  it('#1057: a student with no course yet is told about joining with a code', async () => {
+    renderDashboard();
+    const courses = block('courses.title');
+    expect(await within(courses).findByText(t('courses.emptyJoin'))).toBeTruthy();
+    expect(
+      within(courses)
+        .getByRole('link', { name: t('courses.join') })
+        .getAttribute('href'),
+    ).toBe('/courses/join');
   });
 
   it('no course yet: an empty state; a failure is its own error with a retry', async () => {

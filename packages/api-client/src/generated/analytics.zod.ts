@@ -50,7 +50,8 @@ import * as zod from 'zod';
  * nebo přihlášený s rolí `teacher` či `admin` (AN-012: záznamy jen studentů) → `202` a nic se nezapíše;
  * objekt, který volající nesmí číst (kapitola, podkapitola mimo osnovu, nepublikovaný cizí model, kvíz bez
  * běžícího pokusu volajícího), se zahodí a jen započte (AN-044). Hodnoty server ořízne (AN-045): doba na
- * 30 min, počty gest na 10 000, UV na násobky 1/256. Čas záznamu je čas přijetí serverem, ne čas klienta.
+ * 30 min, počty gest na 10 000, UV na násobky 1/256. Při vypnutém
+ * `analytics.reading-time` server události `subchapter-dwell` zahodí (AN-047); ostatní z dávky zapíše. Čas záznamu je čas přijetí serverem, ne čas klienta.
  * Log příjmu nese jen počty, nikdy pseudonym ani obsah události (S9).
  * @summary Přijmout dávku učebních událostí z prohlížeče (T2)
  */
@@ -243,6 +244,8 @@ export const getMyLearningSummaryResponseWeakSpotsItemQuizIdRegExp = new RegExp(
 export const getMyLearningSummaryResponseWeakSpotsItemPercentageMin = 0;
 export const getMyLearningSummaryResponseWeakSpotsItemPercentageMax = 100;
 
+export const getMyLearningSummaryResponseWeakSpotsItemPassPercentMax = 100;
+
 export const getMyLearningSummaryResponseWeakSpotsItemChapterIdMax = 64;
 
 export const getMyLearningSummaryResponseWeakSpotsItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -272,6 +275,8 @@ export const getMyLearningSummaryResponseQuizAveragesItemQuizIdMax = 64;
 export const getMyLearningSummaryResponseQuizAveragesItemQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getMyLearningSummaryResponseQuizAveragesItemOwnMin = 0;
 export const getMyLearningSummaryResponseQuizAveragesItemOwnMax = 100;
+
+export const getMyLearningSummaryResponseQuizAveragesItemPassPercentMax = 100;
 
 export const getMyLearningSummaryResponseQuizAveragesItemCohortOneMin = 0;
 export const getMyLearningSummaryResponseQuizAveragesItemCohortOneMax = 95;
@@ -310,6 +315,12 @@ export const GetMyLearningSummaryResponse = zod
               .number()
               .min(getMyLearningSummaryResponseWeakSpotsItemPercentageMin)
               .max(getMyLearningSummaryResponseWeakSpotsItemPercentageMax),
+            passPercent: zod
+              .int()
+              .min(1)
+              .max(getMyLearningSummaryResponseWeakSpotsItemPassPercentMax)
+              .optional()
+              .describe('Hranice splnění pokusu, podle které je výsledek posouzen (ASM-075); bez hodnoty platí 60.'),
             chapterId: zod
               .string()
               .min(1)
@@ -350,7 +361,7 @@ export const GetMyLearningSummaryResponse = zod
           ),
       )
       .max(getMyLearningSummaryResponseWeakSpotsMax)
-      .describe('Kvízy, jejichž poslední výsledek je pod 60 % (AN-031), od nejnižšího.'),
+      .describe('Kvízy, jejichž poslední výsledek nesplnil hranici svého pokusu (AN-031, ASM-075), od nejnižšího.'),
     recommendations: zod
       .array(
         zod
@@ -431,6 +442,12 @@ export const GetMyLearningSummaryResponse = zod
             .number()
             .min(getMyLearningSummaryResponseQuizAveragesItemOwnMin)
             .max(getMyLearningSummaryResponseQuizAveragesItemOwnMax),
+          passPercent: zod
+            .int()
+            .min(1)
+            .max(getMyLearningSummaryResponseQuizAveragesItemPassPercentMax)
+            .optional()
+            .describe('Hranice splnění posledního výsledku (ASM-075), pro jeho zaokrouhlení; bez hodnoty platí 60.'),
           cohort: zod
             .union([
               zod
@@ -473,8 +490,11 @@ export const GetMyLearningDataResponse = zod
       .object({
         collect: zod.boolean(),
         client: zod.boolean(),
+        readingTime: zod.boolean().describe('`false` = provozovatel dobu čtení podkapitoly neměří (AN-047).'),
       })
-      .describe('Stav příznaků `analytics.collect` (T1 a příjem) a `analytics.client` (sběrač T2).'),
+      .describe(
+        'Stav příznaků `analytics.collect` (T1 a příjem), `analytics.client` (sběrač T2) a `analytics.reading-time` (doba čtení).',
+      ),
     objection: zod.object({
       objection: zod.boolean(),
       since: zod.iso.datetime({ offset: true }).nullable().describe('Od kdy námitka platí; `null` bez námitky.'),
@@ -567,6 +587,11 @@ export const getChapterReachResponseSubchaptersItemMedianDwellMsMin = 0;
 export const getChapterReachResponseSubchaptersMax = 500;
 
 export const GetChapterReachResponse = zod.object({
+  readingTimeMeasured: zod
+    .boolean()
+    .describe(
+      '`false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` i\n`opened` jsou `null` u všech podkapitol a UI místo nich řekne proč.\n',
+    ),
   chapterId: zod
     .string()
     .min(1)
@@ -596,7 +621,7 @@ export const GetChapterReachResponse = zod.object({
           .min(getChapterReachResponseSubchaptersItemOpenedMin)
           .nullable()
           .describe(
-            'Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je\notevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026).\n',
+            'Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je\notevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026), a vždy, když se doba čtení\n  neměří (AN-047): bez ní by šlo otevření poznat jen z dočtení.\n',
           ),
         completed: zod
           .int()

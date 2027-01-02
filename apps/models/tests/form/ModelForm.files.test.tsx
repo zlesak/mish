@@ -62,6 +62,8 @@ const json = (body: unknown, status = 200) =>
     headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
   });
 const stored = {
+  // MOD-052: with the origin said, publishing asks only about the warnings a test is about.
+  origin: { author: 'Jan Novák', source: null, license: 'CC0 1.0' },
   id: 'm9',
   name: 'Femur',
   state: 'draft',

@@ -172,17 +172,24 @@ describe('main areas and a save', () => {
     const saving = reduce(fresh(), sub('s2', 'tibia'));
     const forgotten = new Set([saving.mainAreas['s2']!.dropped]);
     const later = reduce(saving, main('ulna'));
-    const stayed = reduce(later, { type: 'savedAndStayed', editedSince: false, forgotten });
+    const stayed = reduce(later, { type: 'savedAndStayed', editedSince: false, forgotten, sent: saving });
     expect(stayed.mainAreas).not.toHaveProperty('s2');
     expect(lost(stayed)).toEqual(['', 's1']);
     expect(stayed.contentChanged).toBe(false);
   });
 
+  it('after a save that left an area out, the fields are as stored', () => {
+    const saving = reduce(fresh(), sub('s2', 'tibia'));
+    const forgotten = new Set([saving.mainAreas['s2']!.dropped]);
+    const stayed = reduce(saving, { type: 'savedAndStayed', editedSince: false, forgotten, sent: saving });
+    expect(draftChanged(stayed, start)).toBe(false);
+  });
+
   it('after a save the content is unsaved exactly when it was edited meanwhile', () => {
     const typed = reduce(fresh(), { type: 'typingStarted' });
     for (const editedSince of [true, false])
-      expect(reduce(typed, { type: 'savedAndStayed', editedSince, forgotten: new Set() }).contentChanged).toBe(
-        editedSince,
-      );
+      expect(
+        reduce(typed, { type: 'savedAndStayed', editedSince, forgotten: new Set(), sent: typed }).contentChanged,
+      ).toBe(editedSince);
   });
 });

@@ -1,24 +1,35 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { passPercentOf } from '@mish/quiz-core';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
-import { PASS_PERCENT } from '../common/grade';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
+import { playerClock } from '../player/countdown';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
 import styles from './Detail.module.css';
+
+// A chunk that does not load leaves the page without the time; "Pokračovat" says it in the player.
+const RunningTime = lazy<ComponentType<{ remainingSeconds: number; answeredAt: number }>>(() =>
+  import('./RunningTime').catch(() => ({ default: () => null })),
+);
+
+// A chunk that does not load leaves the problem's own sentence.
+const MissingParts = lazy<ComponentType<{ errors: readonly ProblemFieldError[]; basePath: string; quizId: string }>>(
+  () => import('./MissingParts').catch(() => ({ default: () => null })),
+);
 
 /** A quiz that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
@@ -130,14 +141,16 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
       }
     >
       <div className={styles.detail}>
-        {actionError ? <ActionError {...actionError} problemText={problemText} /> : null}
+        {actionError ? (
+          <ActionError {...actionError} problemText={problemText} basePath={basePath} quizId={id} />
+        ) : null}
         {staff && issues.length > 0 ? <Repair quiz={quiz} issues={issues} /> : null}
-        {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them. The owner's name
-            is the author's while she still owns the quiz; the quiz carries no owner's name. */}
+        {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them, with whose it is
+            (`ownerName`, which only a colleague is told). */}
         {viewer.isTeacher && !viewer.canManage(quiz) ? (
           <p className={styles.muted}>
-            {quiz.creatorName && quiz.creatorId === quiz.ownerId
-              ? t('detail.teacher.resultsOwner.named', { name: quiz.creatorName })
+            {quiz.ownerName
+              ? t('detail.teacher.resultsOwner.named', { name: quiz.ownerName })
               : t('detail.teacher.resultsOwner.unnamed')}
           </p>
         ) : null}
@@ -186,9 +199,15 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   <dt>{t('detail.params.showCorrect')}</dt>
                   <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
                 </div>
-                {staff && quiz.creatorName ? (
+                {staff && quiz.ownerId && quiz.ownerName !== undefined ? (
                   <div>
-                    <dt>{t('detail.params.author')}</dt>
+                    <dt>{t('detail.params.owner')}</dt>
+                    <dd>{quiz.ownerName ?? t('detail.params.unknownOwner')}</dd>
+                  </div>
+                ) : null}
+                {staff && quiz.creatorName && quiz.creatorId !== quiz.ownerId ? (
+                  <div>
+                    <dt>{t('detail.params.creator')}</dt>
                     <dd>{quiz.creatorName}</dd>
                   </div>
                 ) : null}
@@ -222,10 +241,14 @@ function ActionError({
   error,
   unknown,
   problemText,
+  basePath,
+  quizId,
 }: {
   error: unknown;
   unknown?: string | undefined;
   problemText: (error: unknown) => string;
+  basePath: string;
+  quizId: string;
 }) {
   const { t } = useTranslation('quizzes');
   if (unknown)
@@ -247,9 +270,16 @@ function ActionError({
     );
   }
   const conflict = isApiError(error) && error.status === 409;
+  const missing = isApiError(error) && error.code === 'VALIDATION_FAILED' ? error.errors : undefined;
   return (
     <Notification tone="danger" title={t('detail.teacher.actionFailed')}>
-      <p>{problemText(error)}</p>
+      {/* The catalogue's text of a refused check speaks of marked fields: this page has none. */}
+      <p>{missing?.length ? t('detail.teacher.unfinished') : problemText(error)}</p>
+      {missing?.length ? (
+        <Suspense fallback={null}>
+          <MissingParts errors={missing} basePath={basePath} quizId={quizId} />
+        </Suspense>
+      ) : null}
       {conflict ? <p>{t('detail.teacher.reloaded')}</p> : null}
     </Notification>
   );
@@ -300,6 +330,9 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
   const data = attempts.isFetchedAfterMount ? attempts.data : undefined;
   const used = data && (max !== null || (!data.running && data.attemptsUsed > 0)) ? data.attemptsUsed : null;
   const limit = max === null ? t('detail.facts.attemptsUnlimited') : t('detail.params.attemptsMax', { max });
+  // A running attempt keeps the pass limit it started with (ASM-075).
+  const quizPass = passPercentOf(quiz.passPercent);
+  const pass = data?.running ? passPercentOf(data.running.passPercent) : quizPass;
   return (
     <ul className={styles.facts}>
       <li>{t('detail.facts.questions', { count: quiz.questionCount })}</li>
@@ -307,7 +340,8 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
       <li>{quiz.timeLimit > 0 ? t('detail.facts.time', { minutes: quiz.timeLimit }) : t('detail.facts.noTime')}</li>
       <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
       <li>
-        {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}
+        {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(pass) })}
+        {pass === quizPass ? null : ` ${t('detail.params.passNext', { percent: format.percentage(quizPass) })}`}
       </li>
     </ul>
   );
@@ -369,6 +403,8 @@ function Start({
 }) {
   const { t } = useTranslation('quizzes');
   const id = quiz.id ?? '';
+  // #1058: when the answer shown here arrived, which the time left counts from.
+  const answeredAt = useMemo(() => (attempts.dataUpdatedAt ? playerClock.now() : 0), [attempts.dataUpdatedAt]);
   // No answer of this visit yet (slow, offline, being tried again, or just published).
   if (!attempts.isFetchedAfterMount) return <Skeleton label={t('common.loading')} rows={1} variant="text" />;
   // Also while a failed read of this visit is tried again: there is nothing to say but that it has failed.
@@ -384,6 +420,12 @@ function Start({
         <span className={styles.hint}>
           {t('detail.start.resumeInfo', { answered: running.answeredCount, total: running.questionCount })}
         </span>
+        {typeof running.remainingSeconds === 'number' ? (
+          // Its line is kept while it loads, so nothing below moves (#670).
+          <Suspense fallback={<span className={styles.hint}>{'\u00a0'}</span>}>
+            <RunningTime key={running.attemptId} remainingSeconds={running.remainingSeconds} answeredAt={answeredAt} />
+          </Suspense>
+        ) : null}
       </div>
     );
   const max = quiz.maxAttempts ?? null;
@@ -426,7 +468,7 @@ function LastResult({ quizId, basePath }: { quizId: string; basePath: string }) 
             {t('detail.last.score', {
               score: last.totalScore,
               max: last.maxScore,
-              percent: format.percentage(last.percentage, { wholeDown: true }),
+              percent: format.percentage(last.percentage, { score: { passPercent: passPercentOf(last.passPercent) } }),
             })}
           </p>
           <p className={styles.muted}>

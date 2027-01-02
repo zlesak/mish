@@ -45,7 +45,8 @@
       "noChapter": "Not linked to a chapter",
       "questions": "Questions:",
       "points": "Points:",
-      "author": "Author:",
+      "owner": "Owner:",
+      "unknownOwner": "unknown user",
       "updated": "Updated:"
     },
     "pagination": {
@@ -71,7 +72,7 @@
       "state": {
         "label": "State"
       },
-      "author": "Author",
+      "owner": "Owner",
       "chapter": "Chapter",
       "updatedFrom": "Updated from",
       "updatedTo": "Updated to",
@@ -85,7 +86,8 @@
         "search": "Searching “{text}”",
         "draft": "Drafts only",
         "published": "Published only",
-        "author": "Author: {name}",
+        "owner": "Owner: {name}",
+        "ownerUnnamed": "Owner: name not available",
         "chapter": "Chapter: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",
@@ -118,11 +120,14 @@
       "showCorrect": "Correct answers after submitting",
       "yes": "yes",
       "no": "no",
-      "author": "Author",
+      "owner": "Owner",
+      "creator": "Created by",
+      "unknownOwner": "unknown user",
       "created": "Created",
       "updated": "Updated",
       "pass": "To pass",
-      "passValue": "at least {percent}"
+      "passValue": "at least {percent}",
+      "passNext": "(new attempts at least {percent})"
     },
     "start": {
       "button": "Start the quiz",
@@ -160,6 +165,7 @@
       "deleting": "Deleting…",
       "deleted": "The quiz “{name}” was deleted. Student results were kept.",
       "close": "Close",
+      "unfinished": "The draft is not finished yet. What is missing is listed below.",
       "actionFailed": "The action failed",
       "reloaded": "We reloaded the quiz; check it and repeat the action.",
       "unpublishDialog": {
@@ -216,7 +222,8 @@
       "resultsOwner": {
         "named": "Only the quiz’s owner ({name}) and administrators see students’ results.",
         "unnamed": "Only the quiz’s owner and administrators see students’ results."
-      }
+      },
+      "try": "Try it without saving"
     },
     "owner": {
       "loading": "Loading teachers…",
@@ -265,5 +272,8 @@
   },
   "result": {
     "title": "Quiz result"
+  },
+  "trial": {
+    "title": "Quiz trial"
   }
 }

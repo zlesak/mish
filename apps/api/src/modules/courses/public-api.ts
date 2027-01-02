@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Principal } from '@mish/service-kit';
+import type { LossCount, LossTarget } from '../../shared/access-loss';
+import type { GrantedGroup } from '../../shared/grant-group';
 import { visibleTo } from './access';
 import { CoursesService, type CourseStudentScope } from './courses.service';
 import { GroupsService } from './groups.service';
@@ -20,11 +22,15 @@ export abstract class CoursesPublicApi {
    */
   abstract grantableGroup(principal: Principal, groupId: string): Promise<{ id: string; name: string } | null>;
   /**
-   * id → name of the groups among `ids` that exist and `principal` may see (own groups; an admin all), for
-   * listChapterAccessGrants `groupName` (CRS-019, DEVCR-V11-1 N6): another teacher's group is left out like a missing
-   * one, so its name never reaches a teacher through a chapter's grant list.
+   * id → name and owner of the groups among `ids` that exist, of any owner: for the grants of a chapter the caller may
+   * manage (listChapterAccessGrants, CRS-019), which the caller authorized. Never the members or the code.
    */
-  abstract groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  abstract grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>>;
+  /**
+   * Those of `ids` that exist and `principal` owns (an admin: every one that exists), the rule of `grantableGroup` for
+   * many groups in one read: a foreign group is left out like a missing one (CRS-019).
+   */
+  abstract visibleGroupIds(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>>;
   /**
    * The current members of a group `viewer` may see (own group; an admin any), for the result filter by group (PV-5,
    * R87, CRS-016); null = no such group or another teacher's (Q14 B: the caller answers 404).
@@ -41,6 +47,13 @@ export abstract class CoursesPublicApi {
    * the matrix decides the filter, not this module. null = no such group. No authorization (the caller decides).
    */
   abstract groupOwnerOf(groupId: string): Promise<string | null>;
+  /**
+   * How many students the targets of a change are (CRS-048, CRS-049): group members and users, each once. Counts only,
+   * of any group, so no authorization of its own (the caller authorized its operation).
+   */
+  abstract countLosing(targets: readonly LossTarget[]): Promise<LossCount>;
+  /** id → name of the courses among `ids`, for a teacher or an admin, who see every course (CRS-025). */
+  abstract courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
   /**
    * The owners of a course: the fact `course-owner` of `result.filter-course` (PV-5, R87 narrowed 13. 12.). null = no
    * such course. No authorization (the caller decides).
@@ -75,6 +88,16 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
     return doc === null ? null : [...doc.ownerIds];
   }
 
+  countLosing(targets: readonly LossTarget[]): Promise<LossCount> {
+    return this.groups.countLosing(targets);
+  }
+
+  async courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (ids.length === 0) return new Map();
+    const docs = await this.courses.collection.find({ _id: { $in: [...ids] } }, { projection: { name: 1 } }).toArray();
+    return new Map(docs.map((d) => [d._id, d.name]));
+  }
+
   groupIdsOf(sub: string): Promise<readonly string[]> {
     return this.groups.groupIdsOf(sub);
   }
@@ -84,7 +107,12 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
     return doc === null || !visibleTo(doc, principal) ? null : { id: doc._id, name: doc.name };
   }
 
-  groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    return this.groups.names(ids, principal.roles.has('admin') ? undefined : principal.sub);
+  grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>> {
+    return this.groups.granted(ids);
+  }
+
+  async visibleGroupIds(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    const found = await this.groups.granted(ids);
+    return new Set([...found].filter(([, group]) => visibleTo(group, principal)).map(([id]) => id));
   }
 }

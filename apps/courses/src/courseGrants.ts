@@ -15,38 +15,36 @@ const GROUP_PAGES = 10;
 
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
-/** `names`: of the students added on this page (a course grant carries no name of its user). */
+/** `names`: of the students added on this page, for a grant the server has not named yet (`userName`). */
 export function useCourseGrants(courseId: string | undefined, names: ReadonlyMap<string, string> = NO_NAMES) {
   const { t } = useTranslation('courses');
   const { isAdmin } = useViewer();
   const grants = useListCourseAccessGrants(courseId ?? '', { query: { enabled: courseId !== undefined } });
-  // Group names (a course grant carries only the group's id): the groups the caller may see.
+  // How many members her groups have; a grant itself names its group and, for another's, the owner (CRS-019).
   const needsGroups = !!grants.data?.some((g) => g.target.type === 'group');
   const groups = useListGroups({ size: 100 }, { query: { enabled: needsGroups } });
-  const { elements: knownGroups, read: groupsRead } = useFurtherPages(
+  const { elements: knownGroups } = useFurtherPages(
     groups.data,
     (page) => getListGroupsQueryOptions({ page, size: 100 }),
     { maxPages: GROUP_PAGES, enabled: needsGroups },
   );
   const groupOf = (grant: CourseAccessGrant) => knownGroups.find((g) => g.id === grant.target.groupId);
-  const allRead = !!groups.data && knownGroups.length >= groups.data.total;
 
-  /** Another teacher's group: a teacher is listed her own ones only (CRS-019). Never claimed of a partly read list. */
+  /** Another teacher's group: the server names its owner only then (`groupOwnerName`, null when not known). */
   const isForeignGroup = (grant: CourseAccessGrant) =>
-    grant.target.type === 'group' && !isAdmin && allRead && !groupOf(grant);
+    grant.target.type === 'group' && !isAdmin && grant.groupOwnerName !== undefined;
 
   const targetLabel = (grant: CourseAccessGrant) => {
-    const { target } = grant;
+    const { target, groupName, groupOwnerName } = grant;
     if (target.type === 'all-authenticated') return t('access.target.all');
     if (target.type === 'group') {
-      const group = groupOf(grant);
-      if (!group?.name) return isForeignGroup(grant) ? t('access.target.groupHidden') : t('access.target.groupUnnamed');
-      // The owner's name comes to an admin only (CRS-043).
-      return group.ownerName
-        ? t('access.target.groupOwned', { name: group.name, owner: group.ownerName })
-        : t('access.target.group', { name: group.name });
+      if (!groupName) return t('access.target.groupGone');
+      if (groupOwnerName === undefined) return t('access.target.group', { name: groupName });
+      return groupOwnerName
+        ? t('access.target.groupOwned', { name: groupName, owner: groupOwnerName })
+        : t('access.target.groupOwnerUnknown', { name: groupName });
     }
-    const name = names.get(target.userId ?? '');
+    const name = grant.userName || names.get(target.userId ?? '');
     return name
       ? t('access.target.user', { name })
       : t('access.target.userUnknown', { tail: (target.userId ?? '').slice(-6) });
@@ -58,22 +56,16 @@ export function useCourseGrants(courseId: string | undefined, names: ReadonlyMap
     return count === undefined ? targetLabel(grant) : t('access.target.members', { target: targetLabel(grant), count });
   };
 
-  /** The targets of `of` for a question. Groups without a name are counted: they would read as one. */
+  /** The targets of `of` for a question. Deleted groups are counted: they would read as one. */
   const targetList = (of: readonly CourseAccessGrant[]) => {
-    const unnamed = new Map<string, Set<string | undefined>>();
+    const gone = new Set<string | undefined>();
     const labels = new Set<string>();
     for (const grant of of) {
-      if (grant.target.type === 'group' && !groupOf(grant)?.name) {
-        const label = targetLabel(grant);
-        unnamed.set(label, (unnamed.get(label) ?? new Set()).add(grant.target.groupId));
-      } else labels.add(targetWithCount(grant));
+      if (grant.target.type === 'group' && !grant.groupName) gone.add(grant.target.groupId);
+      else labels.add(targetWithCount(grant));
     }
-    for (const [label, ids] of unnamed) {
-      if (ids.size === 1) labels.add(label);
-      else if (label === t('access.target.groupHidden'))
-        labels.add(t('access.target.groupsHidden', { count: ids.size }));
-      else labels.add(t('access.target.groupsUnnamed', { count: ids.size }));
-    }
+    if (gone.size === 1) labels.add(t('access.target.groupGone'));
+    else if (gone.size > 1) labels.add(t('access.target.groupsGone', { count: gone.size }));
     return [...labels].join(', ');
   };
 
@@ -83,5 +75,5 @@ export function useCourseGrants(courseId: string | undefined, names: ReadonlyMap
    */
   const fresh = grants.fetchStatus !== 'idle' || grants.isError ? undefined : grants.data;
 
-  return { grants, fresh, targetList, knownGroups, groupsRead, targetLabel, isForeignGroup };
+  return { grants, fresh, targetList, targetLabel, isForeignGroup };
 }

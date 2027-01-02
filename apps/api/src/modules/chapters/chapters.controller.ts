@@ -1,4 +1,17 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
@@ -42,7 +55,9 @@ import {
 import { permissionCheck, readableChapterFilter, type AccessCheck } from './access';
 import { ChapterLoader } from './chapter.loader';
 import { ChapterListing, type Shareable } from './chapter-listing';
-import { ChaptersService, type ChapterPublication } from './chapters.service';
+import type { ChapterPublication } from './chapter-publishing';
+import { ChaptersService } from './chapters.service';
+import { OwnerNamesInterceptor } from '../users';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (shape after authorization, like the body). */
 function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
@@ -57,6 +72,7 @@ function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
 const chapterOf = (resource: ResourceFacts) => resource.entity as ChapterDocument;
 
 /** docs/api/chapter.yaml. Every route is a matrix operation; the loader feeds the conditions (owner, published, …). */
+@UseInterceptors(OwnerNamesInterceptor)
 @Controller('chapters')
 export class ChaptersController {
   constructor(

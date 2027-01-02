@@ -4,6 +4,8 @@ import { ChapterListing } from './chapter-listing';
 import { ChapterLoader } from './chapter.loader';
 import { ChapterCollaboratorsController } from './collaborators.controller';
 import { IMAGE_PROVIDERS, ImagesController } from './images';
+import { ChapterLinkReach } from './link-reach';
+import { LinkReachController } from './link-reach.controller';
 import { ChaptersController } from './chapters.controller';
 import { ChaptersService } from './chapters.service';
 import { ModelsModule } from '../models';
@@ -41,12 +43,13 @@ import { ChapterVersionsController } from './versions/versions.controller';
   // CourseChaptersModule (global, PV-3): provides the `courses` port CourseChapterDirectory wherever `chapters` is.
   imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule, CourseChaptersModule],
   // ImagesController and ReadingController first: their static paths (/chapters/images, R58, V11-5;
-  // /chapters/reading-progress, R56, V11-4) must not be taken for /chapters/:chapterId.
+  // /chapters/reading-progress, R56, V11-4; /chapters/link-reach, CH-070) must not be taken for /chapters/:chapterId.
   // ChapterVersionsController (PV-13): the version history under /chapters/:chapterId/versions.
   // ChapterCollaboratorsController (ADR 0010, #393): /chapters/:chapterId/collaborators.
   controllers: [
     ImagesController,
     ReadingController,
+    LinkReachController,
     ChaptersController,
     ChapterVersionsController,
     ChapterCollaboratorsController,
@@ -55,6 +58,7 @@ import { ChapterVersionsController } from './versions/versions.controller';
   providers: [
     ChaptersService,
     ChapterListing,
+    ChapterLinkReach,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
     { provide: IMPORT_OPTIONS, useFactory: (): ImportOptions => importOptionsSchema.parse(process.env) },
     {
@@ -89,7 +93,10 @@ import { ChapterVersionsController } from './versions/versions.controller';
       useFactory: (courses: CoursesPublicApi): GroupDirectory => ({
         groupIdsOf: (sub) => courses.groupIdsOf(sub),
         grantableGroup: (principal, groupId) => courses.grantableGroup(principal, groupId),
-        groupNames: (principal, ids) => courses.groupNames(principal, ids),
+        grantedGroups: (ids) => courses.grantedGroups(ids),
+        visibleGroupIds: (principal, ids) => courses.visibleGroupIds(principal, ids),
+        countLosing: (targets) => courses.countLosing(targets),
+        courseNames: (ids) => courses.courseNames(ids),
       }),
     },
     GroupDeletedConsumer,

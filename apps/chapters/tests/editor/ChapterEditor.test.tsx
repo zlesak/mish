@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getListChaptersQueryKey } from '@mish/api-client/chapters';
 import { getAuthClient } from '@mish/auth';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,7 +16,7 @@ import { SEVERITY, type ChapterContent } from '@mish/content';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import {
   browserRemote,
@@ -27,6 +28,7 @@ import {
   shellQueryClient,
   testQueryClient,
   browserStep,
+  events,
 } from '../render';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 
@@ -60,6 +62,7 @@ const editor: {
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  closeToast: vi.fn(),
   showToast: vi.fn(),
 }));
 
@@ -184,6 +187,10 @@ let createStatus: number;
 let lostCreates: number;
 let deleteStatus: number;
 let publishStatus: number;
+let unpublishStatus: number;
+// 0 above: the answer is lost; whether the server had done it.
+let unpublishDone: boolean;
+let unpublishGate: Promise<void> | null;
 // #582: the status a read of c1 answers with instead of the chapter.
 let readStatus: number;
 // #574: a save (PUT) or publish of c1 answers only when the test opens this gate.
@@ -206,6 +213,9 @@ let batchGate: Promise<void> | null;
 let batchStatus: number;
 // #867: the lookups of internal link targets answer only when the test opens this gate.
 let summaryGate: Promise<void> | null;
+/** Any address the renderer allows. */
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const savedVersion2 = {
   version: 2,
   name: 'Stehenní kost (dřív)',
@@ -244,6 +254,17 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ ...(body as object), id: 'new1', version: 1, state: 'draft', ownerId: 'alice-sub' }, 201);
   if (writeGate && url.pathname.startsWith('/api/chapters/c1') && (method === 'PUT' || method === 'POST'))
     await writeGate;
+  if (url.pathname === '/api/chapters/c1/unpublish') {
+    if (unpublishGate) await unpublishGate;
+    if (unpublishStatus === 0) {
+      if (unpublishDone) stored = { ...stored, version: 4, state: 'draft' };
+      throw new TypeError('Failed to fetch');
+    }
+    if (unpublishStatus !== 200)
+      return problem(unpublishStatus, unpublishStatus === 409 ? 'VERSION_CONFLICT' : 'NOT_PERMITTED');
+    stored = { ...stored, version: 4, state: 'draft' };
+    return json(stored);
+  }
   if (url.pathname === '/api/chapters/c1/publish' && publishStatus === 0) throw new TypeError('Failed to fetch');
   if (url.pathname === '/api/chapters/c1/publish')
     return publishStatus === 200
@@ -267,13 +288,19 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       content: { blocks: [p('p1', 'Text.')] },
     });
   if (url.pathname === '/api/chapters/new1' && method === 'PUT')
-    return json({ ...(body as object), id: 'new1', version: 2, state: 'draft', ownerId: 'alice-sub' });
+    return json({
+      ...(body as object),
+      id: 'new1',
+      version: (body as { version: number }).version + 1,
+      state: 'draft',
+      ownerId: 'alice-sub',
+    });
   if (url.pathname === '/api/chapters/new1/access-grants') return json([]);
   if (url.pathname === '/api/chapters/c1' && method === 'PUT' && updateStatus === 429)
     return new Response(null, { status: 429 });
   if (url.pathname === '/api/chapters/c1' && method === 'PUT')
     return updateStatus === 200
-      ? json({ ...stored, version: 4 })
+      ? json({ ...stored, ...(body as object), version: (body as { version: number }).version + 1 })
       : problem(
           updateStatus,
           updateStatus === 413
@@ -312,6 +339,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
 const user = () => userEvent.setup();
+/** The one warning about the three subchapters of `threeSubchapters` without a model of their own. */
+const withoutModel = () =>
+  t('editor.publishDialog.withoutModel', { titles: '„Hlavice“, „Tělo kosti“, „Distální konec“' });
 const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.url.pathname === path);
 
 beforeAll(async () => {
@@ -335,6 +365,9 @@ beforeEach(() => {
   lostCreates = 0;
   deleteStatus = 204;
   publishStatus = 200;
+  unpublishStatus = 200;
+  unpublishDone = false;
+  unpublishGate = null;
   readStatus = 0;
   writeGate = null;
   editor.lost = 0;
@@ -521,10 +554,10 @@ describe('creating a chapter (#25, #50)', () => {
     await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Stehenní kost');
     await type(threeSubchapters());
     await pickModel(t('editor.models.main'), 'Stehenní kost');
-    // The picker asked the server for published models only (a draft cannot go into a chapter).
-    const listed = sent('GET', '/api/models');
+    // A chapter not published is offered published models and the teacher's own drafts (CH-075), no one else's.
+    const listed = sent('GET', '/api/models').map((c) => c.url.searchParams);
     expect(listed.length).toBeGreaterThan(0);
-    expect(listed.every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
+    expect(listed.every((q) => q.get('state') === 'published' || q.get('ownerId') === 'alice-sub')).toBe(true);
     await pickModel(t('editor.models.row', { number: 2, title: 'Tělo kosti' }), 'Holenní kost');
     expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy();
 
@@ -540,7 +573,7 @@ describe('creating a chapter (#25, #50)', () => {
     });
     expect((post.body as { content: ChapterContent }).content.blocks).toHaveLength(6);
     expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(0);
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
   });
 
   it('one Idempotency-Key until the create is answered: a changed chapter is stored as its edit (#524, #646)', async () => {
@@ -569,7 +602,7 @@ describe('creating a chapter (#25, #50)', () => {
     await save(3);
     expect(keys()[2]).toBe(keys()[0]);
     expect(sent('POST', '/api/chapters')[2]!.body).toEqual(sent('POST', '/api/chapters')[0]!.body);
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
       expect.objectContaining({ name: 'Femur 2', version: 1 }),
     ]);
@@ -597,7 +630,7 @@ describe('creating a chapter (#25, #50)', () => {
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     await waitFor(() => expect(name().value).toBe('Femur dál'));
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     const posts = sent('POST', '/api/chapters');
     expect(posts).toHaveLength(2);
     expect(posts[1]!.headers.get('Idempotency-Key')).toBe(posts[0]!.headers.get('Idempotency-Key'));
@@ -632,7 +665,7 @@ describe('creating a chapter (#25, #50)', () => {
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     await waitFor(() => expect(name().value).toBe('Femur dál'));
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     expect(sent('POST', '/api/chapters')).toHaveLength(2);
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
       expect.objectContaining({ name: 'Femur dál', version: 1 }),
@@ -650,7 +683,8 @@ describe('creating a chapter (#25, #50)', () => {
       // Dana's version 2: a write over version 1 is refused. Late enough for the editor to be the chapter's by then.
       if (init?.method === 'PUT') {
         await new Promise((resolve) => setTimeout(resolve, 200));
-        return problem(409, 'VERSION_CONFLICT');
+        const params = { savedByName: 'Dana' };
+        return json({ type: 'about:blank', title: 'x', status: 409, code: 'VERSION_CONFLICT', params }, 409);
       }
       return json({ ...((await response.json()) as object), name: 'Od Dany', version: 2 });
     });
@@ -665,6 +699,7 @@ describe('creating a chapter (#25, #50)', () => {
     await user().type(name(), ' dál');
     await save();
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(within(dialog).getByText(t('editor.conflict.text', { who: 'named', name: 'Dana' }))).toBeTruthy();
     // The text is kept, and the dialog says so.
     expect(within(dialog).getByText(t('editor.conflict.reloadNote'))).toBeTruthy();
     expect(written('alice-sub:chapter:new1')).toMatchObject({ kept: true });
@@ -771,9 +806,9 @@ describe('creating a chapter (#25, #50)', () => {
     await screen.findByRole('alert');
     await user().type(name(), ' dál');
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(items()).toEqual([]);
+    await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await waitFor(() => expect(items()).toEqual([]));
   }, 30_000);
 
   it.each([
@@ -878,6 +913,77 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('GET', '/api/chapters/does-not-exist/summary').length).toBe(1);
   });
 
+  it('CH-070: a link to a draft and one the readers may not all open are warnings, also in the publish dialog', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    const asked: string[] = [];
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/(draft|closed|other)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'draft' ? 'draft' : 'published' });
+      if (url.pathname === '/api/chapters/link-reach') {
+        asked.push(url.search);
+        // Open to the group it has now, not to everybody.
+        const closed = url.searchParams.get('everybody') === 'true' ? ['closed', 'other'] : [];
+        return json({ restrictedChapterIds: closed });
+      }
+      return usual(input, init);
+    });
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type({
+      blocks: [
+        h1('s1', 'Hlavice'),
+        p('p1', '<a href="/chapters/draft">rozepsaná</a>, <a href="/chapters/closed">uzavřená</a>'),
+        p('p2', '<a href="/chapters/other">jiná</a>'),
+      ],
+    });
+    await openList();
+    const draft = t('editor.findings.INTERNAL_LINK_DRAFT', { text: 'rozepsaná', kind: 'chapter' });
+    expect((await screen.findAllByText(draft)).length).toBeGreaterThan(0);
+    // No readers yet: nothing to compare the published ones with.
+    expect(asked).toEqual([]);
+    await pickModel(t('editor.models.main'), 'Stehenní kost');
+    // React Aria's lists need frames that come later.
+    await withRealFrames(async () => {
+      await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+      expect(within(dialog).getByText(draft)).toBeTruthy();
+      await u.click(await within(dialog).findByRole('button', { name: new RegExp(i18n.t('access:publish.audience')) }));
+      await u.click(await screen.findByRole('option', { name: i18n.t('access:publish.audiences.all') }));
+      const closed = t('editor.publishDialog.restrictedLinks', { links: '„uzavřená“, „jiná“' });
+      expect(await within(dialog).findByText(closed)).toBeTruthy();
+      // Nothing is blocked.
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>('button', { name: t('editor.publishDialog.confirm') }).disabled,
+      ).toBe(false);
+      await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.back') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+  });
+
+  it('CH-070: while the links are being compared, and past the cap, Kontrola and the dialog say so', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/link-reach') return new Promise<Response>(() => undefined);
+      return usual(input, init);
+    });
+    grants = [{ id: 'a', target: { type: 'group', groupId: 'g1' }, active: true, origin: { type: 'direct' } }];
+    const links = Array.from({ length: 26 }, (_, i) => `<a href="/chapters/t${i}">cíl ${i}</a>`).join(' ');
+    await openStored({ content: { blocks: [h1('s1', 'Hlavice'), p('p1', links)] }, subchapterModels: [] });
+    expect(await screen.findByText(t('editor.check.checkingLinks'))).toBeTruthy();
+    expect(screen.getByText(t('editor.check.linksUnjudged'))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(t('editor.check.checkingLinks'))).toBeTruthy();
+    expect(within(dialog).getByText(t('editor.check.linksUnjudged'))).toBeTruthy();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.back') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('without a main model the chapter cannot be saved (CH-004)', async () => {
     await openNew();
     const u = user();
@@ -896,9 +1002,7 @@ describe('creating a chapter (#25, #50)', () => {
     await pickModel(t('editor.models.main'), 'Stehenní kost');
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
-    expect(
-      within(dialog).getByText(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' })),
-    ).toBeTruthy();
+    expect(within(dialog).getByText(withoutModel())).toBeTruthy();
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(1));
@@ -919,20 +1023,41 @@ describe('creating a chapter (#25, #50)', () => {
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
     await within(dialog).findByText(i18n.t('access:publish.title'));
-    const count = within(dialog).getAllByRole('listitem').length;
+    // No model for each of the three subchapters: three warnings, one sentence.
+    const count = 3;
     const read = () =>
       (dialog.getAttribute('aria-describedby') ?? '')
         .split(' ')
         .map((id) => document.getElementById(id)?.textContent)
         .join(' ');
     await waitFor(() => expect(read()).toContain(t('editor.publishDialog.warnings', { count })));
-    expect(read()).toContain(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' }));
+    expect(read()).toContain(withoutModel());
     expect(read()).not.toContain(i18n.t('access:publish.title'));
     expect(read()).not.toContain(i18n.t('access:publish.quizzes'));
   });
 });
 
 describe('editing a chapter', () => {
+  it.each([
+    ['a draft', 'draft', ['alice-sub']],
+    ['a published chapter', 'published', []],
+  ])('CH-075: the picker of %s asks for the own drafts only when not published', async (_, state, owners) => {
+    await openStored({ state });
+    await pickModel(t('editor.models.main'), 'Holenní kost');
+    const drafts = sent('GET', '/api/models').filter((c) => c.url.searchParams.get('state') === 'draft');
+    expect(drafts.map((c) => c.url.searchParams.get('ownerId'))).toEqual(owners);
+  });
+
+  it('says the default-model warning once, with all its subchapters, before publishing', async () => {
+    await openStored({ state: 'published', subchapterModels: [] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    const said = within(dialog).getByText(withoutModel());
+    expect(said.closest('ul')!.children).toHaveLength(1);
+    // As many as the check panel counts.
+    expect(within(dialog).getByText(t('editor.publishDialog.warnings', { count: 3 }))).toBeTruthy();
+  });
+
   it('renaming a heading keeps its model; deleting it warns before saving drops the model (#50)', async () => {
     await openStored();
     await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
@@ -966,7 +1091,8 @@ describe('editing a chapter', () => {
     await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
     await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
-    const count = within(dialog).getAllByRole('listitem').length;
+    // The deleted subchapter's model, and two subchapters without one.
+    const count = 3;
     const read = () =>
       (dialog.getAttribute('aria-describedby') ?? '')
         .split(' ')
@@ -1296,7 +1422,7 @@ describe('editing a chapter', () => {
     await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
     expect(reloadAsks()).toBe(true);
     await act(async () => release());
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull());
     expect(reloadAsks()).toBe(false);
   });
 
@@ -1406,6 +1532,11 @@ describe('editing a chapter', () => {
     act(() => editor.props!.onAreaLinkRequest(null));
     const dialog = await screen.findByRole('dialog', { name: t('editor.area.title') });
     const u = user();
+    // The only model with areas and its only texture are chosen already: the area is what is left.
+    const model = within(dialog).getByLabelText<HTMLSelectElement>(t('editor.area.model'));
+    await waitFor(() => expect(model.value).toBe('femur'));
+    expect(within(dialog).getByLabelText<HTMLSelectElement>(t('editor.area.texture')).value).toBe('mask');
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(t('editor.area.area')));
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.model')), 'femur');
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.texture')), 'mask');
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.area')), 'a-choch');
@@ -2172,11 +2303,47 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
   });
 
+  it('CH-069: the preview of a version shows the origin of its pictures', async () => {
+    const before = savedVersion2.content;
+    savedVersion2.content = {
+      blocks: [
+        {
+          id: 'i1',
+          type: 'image',
+          data: { file: { url: PICTURE }, alt: 'Lebka', caption: '', credit: { author: 'Jan Novák' } },
+        } as never,
+      ],
+    };
+    try {
+      await openStored();
+      await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+      await user().click(
+        await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }),
+      );
+      const preview = await within(dialog).findByRole('region', { name: /Stehenní kost \(dřív\)/ });
+      expect(preview.textContent).toContain(i18n.t('common:origin.authorOf', { name: 'Jan Novák' }));
+    } finally {
+      savedVersion2.content = before;
+    }
+  });
+
   it('Zobrazit rozdíly: my unsaved text against the version saved meanwhile, per subchapter, without a library', async () => {
     await openStored();
     updateStatus = 409;
     const mine = threeSubchapters();
     mine.blocks[3] = p('p2', 'Tělo je rovné.');
+    // CH-069: a picture only mine has, with its origin.
+    mine.blocks.splice(4, 0, {
+      id: 'i9',
+      type: 'image',
+      data: {
+        file: { imageId: 'a'.repeat(24) },
+        alt: 'Řez',
+        caption: '',
+        credit: { author: 'Jan', source: 'Atlas', license: 'own-work' },
+      },
+    });
     await type(mine);
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
@@ -2190,6 +2357,16 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(within(diff).queryByRole('heading', { name: 'Hlavice' })).toBeNull();
     expect(diff.querySelector('del')?.textContent).toContain('Tělo je rovné.');
     expect(diff.querySelector('ins')?.textContent).toContain('Tělo je prohnuté.');
+    const lines = [...diff.querySelectorAll('del')].map((line) => line.textContent ?? '');
+    for (const line of [
+      i18n.t('common:origin.authorOf', { name: 'Jan' }),
+      `${i18n.t('common:origin.source')}: Atlas`,
+      i18n.t('common:origin.licenceOf', { name: i18n.t('common:origin.ownWork') }),
+    ])
+      expect(
+        lines.some((text) => text.endsWith(line)),
+        line,
+      ).toBe(true);
     // the saved version was read once more, but the editor kept the unsaved text (it was not restarted with it)
     expect(sent('GET', '/api/chapters/c1').length).toBe(reads + 1);
     expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
@@ -2600,7 +2777,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     await openStored();
     vi.mocked(showToast).mockClear();
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('editor.toast.saved') }]]);
   });
 
@@ -2967,7 +3144,7 @@ describe('what the editor says after a publish that did not end well', () => {
     await user().type(nameField(), ' moje');
     await publish();
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
-    expect(dialog.textContent).toContain(t('editor.publishConflict.text'));
+    expect(dialog.textContent).toContain(t('editor.publishConflict.text', { who: 'other' }));
     expect(failedTitle()).toBeNull();
     await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     await waitFor(() => expect(nameField().value).toBe('Cizí'));
@@ -2992,7 +3169,7 @@ describe('what the editor says after a publish that did not end well', () => {
     updateStatus = 409;
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     expect((await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).textContent).toContain(
-      t('editor.conflict.text'),
+      t('editor.conflict.text', { who: 'other' }),
     );
   });
 
@@ -3149,8 +3326,8 @@ describe('what the editor says after a publish that did not end well', () => {
       const writes = await stayAfterUnknown({ version: 4 });
       if (action === 'save') await saveDraft();
       else await deleteIt();
-      await waitFor(() => expect(currentLocation()).toBe(action === 'save' ? '/chapters/c1' : '/chapters'));
-      expect(writes).toEqual([{ method: action === 'save' ? 'PUT' : 'DELETE', version: 4 }]);
+      if (action === 'delete') await waitFor(() => expect(currentLocation()).toBe('/chapters'));
+      await waitFor(() => expect(writes).toEqual([{ method: action === 'save' ? 'PUT' : 'DELETE', version: 4 }]));
     },
   );
 
@@ -3589,7 +3766,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     const other = { baseVersion: what === 'a new chapter' ? null : 3, savedAt: Date.now(), body: { name: 'Druhé' } };
     await drafts.store!.put(at, other);
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toMatch(/\/chapters\/(c1|new1)$/));
+    await waitFor(() => expect(toasts()).toHaveLength(1));
     // Where it is: under its own address, or already set aside to be offered by an editor opened on the saved item.
     await waitFor(() =>
       expect([...drafts.store!.data.values()]).toEqual([expect.objectContaining({ body: other.body, kept: true })]),
@@ -3628,8 +3805,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     // The rich-text editor was not started again.
     expect(editor.props!.initial).toBe(editorProps);
     expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
+    const earlier = vi.mocked(showToast).mock.calls.at(-1)![0].id;
+    expect(earlier).toBeTruthy();
+    vi.mocked(closeToast).mockClear();
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(closeToast).toHaveBeenCalledWith(earlier);
+    await waitFor(() => expect(toasts().at(-1)).toBe(t('editor.toast.saved')));
     expect(puts()[1]).toMatchObject(
       what === 'name'
         ? { name: 'Stehenní kost jedna dvě', version: 4 }
@@ -3707,7 +3888,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     async ({ reply, notice }) => {
       publish = reply;
       await createAndType(confirmPublish);
-      expect(await screen.findByText(t(notice))).toBeTruthy();
+      expect(await screen.findByText(t(notice, { who: 'other' }))).toBeTruthy();
       if (notice === 'editor.publishConflict.text') await press('editor.conflict.back');
       expect(nameField().value).toBe('Nová dál');
       await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'), { timeout: 8_000 });
@@ -3726,15 +3907,14 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
 
   it('a save without an answer that was stored is done', async () => {
     await loseSave('stored');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
-    expect(toasts()).toEqual([t('editor.toast.saved')]);
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.saved')]));
   });
 
   it('a save without an answer that was not stored says so', async () => {
     await loseSave('not stored');
     expect(await screen.findByText(t('editor.notSaved.text'))).toBeTruthy();
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.saved')]));
     expect(puts().map((body) => body['version'])).toEqual([3, 3]);
   });
 
@@ -3759,7 +3939,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     expect(screen.getByText(t('editor.left.saveUnknown'))).toBeTruthy();
     readStatus = 0;
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.saved')]));
     expect(puts()[1]).toMatchObject({ version: 4 });
   });
 
@@ -4267,7 +4447,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await openStored();
     await chooseArea(rowName(1, 'Hlavice'));
     await saveDraft();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull());
   }, 30_000);
 
   it('a copy of a draft from the browser brings it back; one without the field keeps the stored ones', async () => {
@@ -4857,7 +5037,7 @@ describe('CH-033: a pasted picture that fails while a save waits for it stops th
     await user().type(nameField(), ' II');
     await press('editor.actions.saveDraft');
     await savedWithoutIt();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
   });
 
   it('failed behind the open question about leaving: saving from it stops too', async () => {
@@ -5076,5 +5256,251 @@ describe('the chapter editor with the outline (CH-060)', () => {
     editor.outlineShown = 0;
     await user().click((await screen.findAllByRole('button', { name: t('editor.check.assign') }))[0]!);
     expect(editor.outlineShown).toBe(1);
+  });
+});
+
+describe('"Zrušit publikování" of a chapter', () => {
+  const button = () => screen.queryByRole('button', { name: t('editor.unpublish.open') });
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  async function confirm() {
+    await user().click(button()!);
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.unpublish.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.unpublish.confirm') }));
+    return dialog;
+  }
+
+  it('stands in the bar of a published chapter only, for whoever may publish it', async () => {
+    await openStored();
+    expect(button()).toBeNull();
+    cleanup();
+    await openStored({ state: 'published', ownerId: 'dana-sub', myRight: 'edit' });
+    expect(button()).toBeNull();
+  });
+
+  it('asks, makes the chapter a draft and keeps what is not saved yet', async () => {
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    const dialog = await confirm();
+    expect(dialog.textContent).toContain(t('editor.unpublish.unsaved'));
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/unpublish')).toHaveLength(1));
+    expect(sent('POST', '/api/chapters/c1/unpublish')[0]!.body).toEqual({ version: 3 });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(button()).toBeNull();
+    expect(nameField().value).toBe('Stehenní kost II');
+    const draft = await screen.findByRole('button', { name: t('editor.actions.saveDraft') });
+    await waitFor(() => expect(document.activeElement).toBe(draft));
+    // The next save is over the version the unpublishing made.
+    await user().click(draft);
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('a refusal stays in the dialog, and the chapter stays published', async () => {
+    unpublishStatus = 403;
+    await openStored({ state: 'published' });
+    const dialog = await confirm();
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(button()).not.toBeNull();
+  });
+
+  it('with nothing unsaved says nothing about it, and the other pages read the chapter again', async () => {
+    const queryClient = testQueryClient();
+    const emit = vi.spyOn(events, 'emit');
+    await openStored({ state: 'published' }, queryClient);
+    queryClient.setQueryData(getListChaptersQueryKey(), { elements: [] });
+    const dialog = await confirm();
+    expect(dialog.textContent).not.toContain(t('editor.unpublish.unsaved'));
+    await waitFor(() => expect(button()).toBeNull());
+    expect(queryClient.getQueryData(getListChaptersQueryKey())).toBeUndefined();
+    expect(emit).toHaveBeenCalledWith('content:changed', { kind: 'chapter', id: 'c1' });
+    emit.mockRestore();
+  });
+
+  it('cannot be closed while the request is on its way', async () => {
+    let open!: () => void;
+    unpublishGate = new Promise<void>((resolve) => (open = resolve));
+    await openStored({ state: 'published' });
+    const dialog = await confirm();
+    const back = within(dialog).getAllByRole('button', { name: t('editor.unpublish.back') });
+    for (const control of back) expect(control.hasAttribute('disabled')).toBe(true);
+    await user().keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog', { name: t('editor.unpublish.title') })).toBeTruthy();
+    await act(async () => open());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('a lost answer of a done request: the chapter is read and shown as a draft, the unsaved text stays', async () => {
+    unpublishStatus = 0;
+    unpublishDone = true;
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    await confirm();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(button()).toBeNull();
+    expect(nameField().value).toBe('Stehenní kost II');
+    await user().click(await screen.findByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('a lost answer with the chapter unchanged is said; done later, the next save goes over it', async () => {
+    unpublishStatus = 0;
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    const dialog = await confirm();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('editor.unpublish.unknown'));
+    // The request arrives after all.
+    stored = { ...stored, version: 4, state: 'draft' };
+    await user().click(
+      within(dialog)
+        .getAllByRole('button', { name: t('editor.unpublish.back') })
+        .at(-1)!,
+    );
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const warnings = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    await user().click(within(warnings).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('a save over a lost unpublishing does not say that the chapter is published', async () => {
+    vi.mocked(showToast).mockClear();
+    unpublishStatus = 0;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    // The answer to unpublishing and the read that follows it are lost; the chapter is a draft all the same.
+    let lost = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/c1/unpublish') lost = true;
+      else if (lost && url.pathname === '/api/chapters/c1' && !init?.method?.startsWith('P')) {
+        lost = false;
+        stored = { ...stored, version: 4, state: 'draft' };
+        throw new TypeError('Failed to fetch');
+      }
+      if (url.pathname === '/api/chapters/c1' && init?.method === 'PUT') {
+        await usual(input, init);
+        return json({ ...stored, version: 5 });
+      }
+      return usual(input, init);
+    });
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    const dialog = await confirm();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('editor.unpublish.unknown'));
+    await user().click(
+      within(dialog)
+        .getAllByRole('button', { name: t('editor.unpublish.back') })
+        .at(-1)!,
+    );
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const warnings = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    await user().click(within(warnings).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.toast.saved') })),
+    );
+    expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.toast.published') }));
+  });
+
+  it('after the conflict is closed, a narrow bar gives the keyboard to its menu', async () => {
+    unpublishStatus = 409;
+    await openStored({ state: 'published' });
+    await confirm();
+    const conflict = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    // A narrow bar hides the button (CSS, which jsdom does not apply): it takes no focus.
+    const hidden = document.querySelector<HTMLElement>('[data-opens="unpublish"]')!;
+    hidden.focus = () => undefined;
+    await user().click(within(conflict).getByRole('button', { name: t('editor.conflict.back') }));
+    const menu = screen.getByRole('button', { name: i18n.t('common:saveBar.more') });
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+  });
+
+  it('a chapter changed meanwhile opens the conflict', async () => {
+    unpublishStatus = 409;
+    await openStored({ state: 'published' });
+    await confirm();
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+  });
+});
+
+describe('storing a draft keeps the author in the editor (CH-077)', () => {
+  const saveDraft = () => screen.getByRole('button', { name: t('editor.actions.saveDraft') });
+  const nameField = () => screen.getByRole('textbox', { name: new RegExp(`^${t('editor.basics.name')}`) });
+  const dirtyMark = () => screen.queryByText(`· ${t('editor.status.dirty')}`);
+  const toast = (title: string) => ({ tone: 'success', title: t(title) });
+
+  beforeEach(() => void vi.mocked(showToast).mockClear());
+
+  it('a new chapter takes its own address; the editor stays and the next save changes the same chapter', async () => {
+    await openNew();
+    await user().type(nameField(), 'Femur ');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.main'), 'Stehenní kost');
+    const box = screen.getByRole('textbox', { name: t('editor.content.label') });
+    const entries = window.history.length;
+
+    // A second press while the create is on its way sends nothing.
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await slow;
+      return usual(input, init);
+    });
+    await user().dblClick(saveDraft());
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(sent('POST', '/api/chapters')).toHaveLength(1);
+    expect(sent('PUT', '/api/chapters/new1')).toHaveLength(0);
+    expect(window.history.length).toBe(entries);
+    // The same editor, not one read again.
+    expect(screen.getByRole('textbox', { name: t('editor.content.label') })).toBe(box);
+    expect(sent('GET', '/api/chapters/new1')).toHaveLength(0);
+    expect(document.activeElement).toBe(saveDraft());
+    expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.created'));
+    // The space the save leaves out is no unsaved change.
+    expect(dirtyMark()).toBeNull();
+
+    await user().type(nameField(), '2');
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/new1')[0]!.body).toMatchObject({ name: 'Femur 2', version: 1 });
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.saved')));
+    expect(sent('POST', '/api/chapters')).toHaveLength(1);
+    await waitFor(() => expect(items()).toEqual([]));
+  });
+
+  it('a stored draft is saved again and again; nothing is asked on the way to its page', async () => {
+    await openStored();
+    await areasRead();
+    await user().type(nameField(), ' a');
+    await user().click(saveDraft());
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.saved')));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    expect(dirtyMark()).toBeNull();
+    await waitFor(() => expect(items()).toEqual([]));
+
+    await user().type(nameField(), 'b');
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(2));
+    expect(sent('PUT', '/api/chapters/c1')[1]!.body).toMatchObject({ name: 'Stehenní kost ab', version: 4 });
+    await waitFor(() => expect(dirtyMark()).toBeNull());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.show') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('the model of a deleted heading, which the save leaves out, is no unsaved change', async () => {
+    await openStored();
+    await areasRead();
+    const blocks = threeSubchapters().blocks.filter((b) => b.id !== 's2');
+    await type({ blocks });
+    await user().click(saveDraft());
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.saved')));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ subchapterModels: [] });
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    expect(dirtyMark()).toBeNull();
   });
 });

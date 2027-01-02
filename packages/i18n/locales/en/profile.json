@@ -18,18 +18,19 @@
       "text": "The rest of the profile works. Please try again.",
       "retry": "Try again"
     },
-    "collection": "{state, select, off {Collection is off: nothing new about your learning is recorded.} objection {Your objection stands: your browser sends nothing and you are not counted in usage summaries. Quiz results are not affected, but you are left out of the quiz average and of Study and result.} server {Only what the server sees when you act is recorded (opening chapters, quiz attempts). Your browser sends nothing.} other {What the server sees when you act is recorded, and what your browser sends (reading time, model viewing).}}",
+    "collection": "{state, select, off {Collection is off: nothing new about your learning is recorded.} objection {Your objection stands: your browser sends nothing and you are not counted in usage summaries. Quiz results are not affected, but you are left out of the quiz average and of Study and result.} server {Only what the server sees when you act is recorded (opening chapters, quiz attempts). Your browser sends nothing.} other {What the server sees when you act is recorded, and what your browser sends (reading time, viewing models on their own pages, and clicks on their textures there and in a quiz).} noReadingTime {What the server sees of your actions is recorded, and from your browser how you look at models on their own pages and clicks on their textures there and in a quiz. This installation does not measure reading time.}}",
     "records": {
       "title": "What has been recorded about me",
       "caption": "My records by kind",
       "kind": "Kind of record",
       "source": "Source",
       "count": "Count",
+      "notMeasured": "not measured",
       "none": "There is no record about you yet.",
       "oldest": "The oldest record is from {date}.",
       "retention": "Every record deletes itself {days, plural, one {# day} other {# days}} after it was made."
     },
-    "category": "{category, select, chapterOpened {Chapter opened} subchapterCompleted {Subchapter read to the end} quizAttempted {Quiz attempt started} quizCompleted {Quiz attempt finished (result and answers, no free text)} subchapterDwell {Subchapter reading time} modelView {Model viewed (time, number of turns and zooms)} areaSelect {Area picked on a model} other {Other record}}",
+    "category": "{category, select, chapterOpened {Chapter opened} subchapterCompleted {Subchapter read to the end} quizAttempted {Quiz attempt started} quizCompleted {Quiz attempt finished (result and answers, no free text)} subchapterDwell {Subchapter reading time} modelView {Model viewed on its own page (time, number of turns, zooms and texture switches); a model in a chapter is not counted} areaSelect {Click on a model texture (on the model page and in a quiz; not counted in a chapter)} other {Other record}}",
     "tier": "{tier, select, T1 {server} other {browser}}",
     "objection": {
       "title": "Objection to collection",
@@ -43,5 +44,20 @@
       "unknown": "We could not tell whether the change was saved. Please try again.",
       "offline": "You are offline, so nothing was sent. Try again once you are connected."
     }
+  },
+  "groups": {
+    "title": "My groups",
+    "loading": "Loading my groups",
+    "error": {
+      "title": "The groups could not be loaded",
+      "text": "The rest of the profile works. Please try again.",
+      "retry": "Try again"
+    },
+    "list": "Groups you are in",
+    "teacher": "Teacher: {name}",
+    "unknownTeacher": "Teacher not named",
+    "empty": "You are not in any group yet. Do you have a code from your teacher? Join with it.",
+    "leave": "You cannot leave a group yourself. To leave one, ask its teacher.",
+    "join": "Join with a code"
   }
 }

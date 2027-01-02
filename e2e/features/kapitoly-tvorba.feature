@@ -11,7 +11,7 @@ Požadavek: Tvorba kapitoly
     A propojí slovo "úpon" s první oblastí výchozího modelu
     A vybere výchozí model "hlavni" a pro podkapitolu 2 model "podkapitola"
     A uloží kapitolu jako koncept
-    Pak je na stránce nové kapitoly
+    Pak zůstane v editoru uložené kapitoly a přejde na její stránku
     Když ji v editoru publikuje přes dialog s upozorněními
     Pak student "bart" kapitolu otevře a odkaz "úpon" zvýrazní oblast
 
@@ -35,10 +35,12 @@ Požadavek: Tvorba kapitoly
     Když smaže nadpis podkapitoly 3
     Pak vidí upozornění, že podkapitola "Kolenní konec" měla model "podkapitola"
 
-  Scénář: Dialog výběru modelu nenabízí koncept modelu
+  # CH-075: koncept modelu v seedu patří alici (seed ho nahrává a stahuje z publikování jako ona).
+  Scénář: Dialog výběru modelu nabízí vlastní koncept modelu, cizí ne
     Pokud učitelka "alice" otevře editor nové kapitoly
     Když ve výběru výchozího modelu hledá "Ukázková koule"
-    Pak nabídka obsahuje model "hlavni" i "podkapitola", ale ne koncept modelu
+    Pak nabídka obsahuje model "hlavni" i "podkapitola" a svůj koncept modelu označený jako koncept
+    A učitelce "dana" výběr modelu tento cizí koncept nenabídne
 
   Scénář: Druhé uložení téže kapitoly ve dvou oknech dostane dialog o změně
     Pokud učitelka "alice" otevře svůj koncept kapitoly v editoru ve dvou oknech

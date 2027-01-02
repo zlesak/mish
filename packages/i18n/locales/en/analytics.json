@@ -2,6 +2,7 @@
   "reach": {
     "title": "Chapter reach",
     "intro": "How many students opened and finished each subchapter. It shows a trend of the group, not an assessment of a student; reading time does not say how much a student learned.",
+    "introWithoutTime": "How many students finished each subchapter. It shows a trend of the group, not an assessment of a student.",
     "loading": "Loading the chapter reach",
     "error": "The chapter reach could not be loaded",
     "learners": "{count, plural, =0 {Nobody has opened the chapter yet.} one {# student opened the chapter.} other {# students opened the chapter.}}",
@@ -10,10 +11,12 @@
       "text": "The reach appears once at least 5 students have opened the chapter, so that no individual can be recognised."
     },
     "caption": "Reach of the subchapters: how many students opened and finished them and the median reading time",
+    "captionWithoutTime": "Subchapter reach: how many students finished each",
     "subchapter": "Subchapter",
     "opened": "Opened",
     "completed": "Finished",
     "median": "Median reading time",
+    "timeNotMeasured": "This installation does not measure reading time. Without it, who opened a subchapter is not known, so the panel shows only who finished it.",
     "chart": "Finished chart",
     "hidden": "–",
     "hiddenText": "Hidden, too few students in one of the groups",

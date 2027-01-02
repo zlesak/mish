@@ -87,6 +87,24 @@ describe('search and neighbours', () => {
     expect(matchesQuery(e, '')).toBe(true);
   });
 
+  it('#1057: another form of a Czech word finds the guide („skupinu“ finds „skupiny“)', () => {
+    const e = { title: 'Zapsat se do skupiny kódem', summary: 'Kód od vyučujícího, kapitoly a kvízy.' };
+    for (const query of [
+      'skupinu',
+      'skupina',
+      'skupinách',
+      'skupinou',
+      'kapitolu',
+      'kvíz',
+      'kódu skupinu',
+      'vyučujícím',
+    ])
+      expect(matchesQuery(e, query), query).toBe(true);
+    // Another word with a similar start stays unfound.
+    for (const query of ['skupování', 'kapitán', 'kódovací', 'model'])
+      expect(matchesQuery(e, query), query).toBe(false);
+  });
+
   it('previous / next follow the order the user sees; related defaults to the same area', () => {
     const list = [entry('a', []), entry('b', [], { area: 'model' }), entry('c', []), entry('d', [], { area: 'model' })];
     expect(neighbours(list, 'b').previous?.id).toBe('a');
@@ -158,7 +176,7 @@ describe('the shipped documentation', () => {
     // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store, next to
     // the admin guide `owner-change` (M2-14c), the teacher guide `quiz-results` (M3-13, new in M3) and the four
     // guides of v1.1 (V11-11) and of #488.
-    const added = ['owner-change', 'quiz-results', ...V11_GUIDES, ...DOCS_488_GUIDES];
+    const added = ['owner-change', 'teacher-leaving', 'quiz-results', ...V11_GUIDES, ...DOCS_488_GUIDES];
     expect(store.filter((e) => !added.includes(e.id))).toHaveLength(12);
     expect(manifest.filter((e) => e.status === 'ready').length).toBeGreaterThan(0);
   });
@@ -166,7 +184,7 @@ describe('the shipped documentation', () => {
   it('M2-14c, M3-13: every topic of the system (chapters, models, quizzes, account) is a written guide', () => {
     const status = Object.fromEntries([...manifest, ...store].map((e) => [e.id, e.status]));
     const written = ['chapter-find', 'chapter-view', 'chapter-create', 'chapter-edit', 'chapter-delete'];
-    written.push('model-view', 'model-create', 'model-edit', 'model-delete', 'profile-roles', 'owner-change');
+    written.push('model-view', 'model-create', 'model-edit', 'model-delete', 'profile-roles', 'owner-change', 'teacher-leaving');
     written.push('quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results', ...V11_GUIDES);
     written.push(...DOCS_488_GUIDES);
     for (const id of written) expect(status[id], id).toBe('ready');
@@ -256,6 +274,19 @@ describe('the shipped documentation', () => {
     const teacher = visibleEntries(store, ['teacher']).map((e) => e.id);
     expect(teacher).toEqual(expect.arrayContaining(['course-manage', 'learning-analytics']));
     expect(teacher).not.toContain('course-view');
+  });
+
+  it('#1061: the guide for a teacher who leaves is for teachers and administrators, without pictures', () => {
+    expect(store.find((e) => e.id === 'teacher-leaving')).toMatchObject({ area: 'account', roles: ['teacher', 'admin'] });
+    const guide = readStore<DocsGuide>('teacher-leaving.json');
+    expect(guideProblems(guide, isRoleDocsImage)).toEqual([]);
+    expect(guide.blocks.filter((b) => b.type === 'image')).toEqual([]);
+  });
+
+  it('#1061: the guides promise no search by a student’s name among the results and no view of the audit record', () => {
+    const text = (id: string) => JSON.stringify(readStore<DocsGuide>(`${id}.json`));
+    expect(text('quiz-results')).not.toContain('podle názvu kvízu nebo jména studenta');
+    expect(text('owner-change')).toContain('v aplikaci ho zobrazit nejde');
   });
 
   it('M2-14c: account guides: the profile is public, the owner change only for administrators', () => {

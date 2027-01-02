@@ -133,6 +133,33 @@ export type Texture = QuickTexture & {
 };
 
 /**
+ * Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo
+ * soubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez
+ * jediného údaje jako `origin: null`.
+ */
+export interface ModelOrigin {
+  /**
+   * Autor díla.
+   * @maxLength 200
+   * @nullable
+   */
+  author?: string | null;
+  /**
+   * Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.
+   * @maxLength 2048
+   * @nullable
+   */
+  source?: string | null;
+  /**
+   * Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`
+   * (použito se svolením) nebo vlastní text.
+   * @maxLength 200
+   * @nullable
+   */
+  license?: string | null;
+}
+
+/**
  * Osa souřadnic modelu se směrem.
  */
 export type ModelAxis = (typeof ModelAxis)[keyof typeof ModelAxis];
@@ -185,7 +212,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -290,6 +318,12 @@ export interface ModelPictureView {
  */
 export type ModelBase = EntityBase & {
   /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
+  /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
    * `ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez
    * vlastníka, mění jen správce (AUTH-009).
@@ -334,6 +368,8 @@ export type ModelBase = EntityBase & {
    * `isAdvanced` („pokročilé nahrání“) zanikla.
    */
   readonly hasTextures?: boolean;
+  /** Původ díla (MOD-052); `null` = neuvedený. */
+  origin?: ModelOrigin | null;
   /**
    * Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená
    * (kostka ukáže jen osy).
@@ -639,6 +675,8 @@ export interface ModelInput {
   studentDescription?: string | null;
   files: InputFileDesc;
   picture?: ModelPictureInput;
+  /** Nepovinný původ díla (MOD-052); chybí = `null`. */
+  origin?: ModelOrigin | null;
   /**
    * Po v1 (R94, MOD-034). Nepovinná orientace nového modelu; chybí = `null`. Osy, které nejsou kolmé, →
    * `422 VALIDATION_FAILED` (`ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`).
@@ -662,7 +700,9 @@ export interface AreaMapping {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -692,6 +732,8 @@ export interface ModelUpdate {
   studentDescription?: string | null;
   files?: InputFileDesc;
   picture?: ModelPictureUpdate;
+  /** Původ díla (MOD-052). Chybí = beze změny, `null` = smazat. Uloží se hned, i s `files`. */
+  origin?: ModelOrigin | null;
   /**
    * Po v1 (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. Uloží se hned, i s `files` (jako
    * název), ne až po zpracování nových souborů. Změna orientace zvýší verzi modelu jako každá úprava, takže
@@ -1209,7 +1251,8 @@ export type ListModelsParams = {
   size?: number;
   /**
    * Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,
-   * bez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.
+   * bez ohledu na velikost písmen a diakritiku; podle něj řadí jen učitel a správce, student dostane
+   * `403 ROLE_REQUIRED`); ostatní pole společného parametru model nemá.
    */
   sortBy?: ListModelsSortBy;
   /** Směr řazení. */
@@ -1226,10 +1269,10 @@ export type ListModelsParams = {
   searchText?: QueryText;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
-   * SRC-021, zlesak/mish#253).
+   * SRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   creatorId?: SubFilter;
-  /** Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414). */
+  /** Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`. */
   creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
@@ -1251,10 +1294,10 @@ export type ListModelsParams = {
    */
   state?: PublicationState;
   /**
-   * Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,
-   * @maxLength 255
+   * Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+   * opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
    */
-  ownerId?: string;
+  ownerId?: SubFilter;
   /**
    * Filtr Použití (#91): `true` = jen modely, které používá aspoň jedna kapitola (od M3 i kvíz), `false` =
    * jen nepoužívané. Čte projekci použití (ADR 0005 R27), proto platí AS-05: model, který kapitola začala
@@ -1342,7 +1385,7 @@ export const getListModelsUrl = (params?: ListModelsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ['creatorId'];
+    const explodeParameters = ['creatorId', 'ownerId'];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

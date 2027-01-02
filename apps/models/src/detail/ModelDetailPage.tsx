@@ -10,11 +10,13 @@ import {
   type Model,
   type ModelUsage,
 } from '@mish/api-client/models';
+import { useListQuizzes } from '@mish/api-client/quizzes';
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { OriginLine } from '@mish/remote-kit/origin-line';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -69,6 +71,12 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
   // #1001: a reader without the usage is shown the chapters with this model; the list holds only those they may open.
   const chapters = useListChapters(
     { modelId: [modelId], size: 20, sortBy: 'name', sortDir: 'asc' },
+    { query: { enabled: !!model && !seesUsage } },
+  );
+  // #1020: and the quizzes with a question on it, likewise only those they may open. The list of quizzes has no
+  // filter by a model to link to, so the most one read holds is asked for at once.
+  const quizzes = useListQuizzes(
+    { modelId: [modelId], size: 100, sortBy: 'name', sortDir: 'asc' },
     { query: { enabled: !!model && !seesUsage } },
   );
   // A model deleted meanwhile stays in `data` beside the error.
@@ -136,6 +144,13 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
     0,
   );
   const processingFailed = processing?.state === 'failed';
+  // #1058: a link may name an area the model has no more (a newer version, a removed texture).
+  const areaGone =
+    !!areaName &&
+    !(model.otherTextures ?? []).some(
+      (texture) =>
+        texture.textureFileId && parseAreasCsv(texture.csvContent ?? '').areas.some((area) => area.name === areaName),
+    );
 
   const actions =
     manage || viewer.isAdmin ? (
@@ -176,13 +191,21 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                   />
                 ) : null}
                 <span>{t('detail.summary', { textures, areas })}</span>
-                {model.creatorName ? (
-                  <span className={styles.person}>{t('detail.author', { name: model.creatorName })}</span>
+                {model.ownerName || (seesUsage && model.ownerId && model.ownerName === null) ? (
+                  <span className={styles.person}>
+                    {t('detail.owner', { name: model.ownerName ?? t('list.meta.unknownOwner') })}
+                  </span>
+                ) : null}
+                {model.creatorName && model.creatorId !== model.ownerId ? (
+                  <span className={styles.person}>{t('detail.creator', { name: model.creatorName })}</span>
                 ) : null}
                 {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
               </p>
+              <OriginLine origin={model.origin} />
 
               {actions}
+
+              {areaGone ? <Notification tone="info" title={t('detail.areaGone', { area: areaName })} /> : null}
 
               {processingId ? (
                 processingFailed ? (
@@ -274,6 +297,25 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                 <a href={`/chapters?model=${encodeURIComponent(modelId)}`}>
                   {t('detail.allChapters', { count: chapters.data.total })}
                 </a>
+              ) : null}
+            </section>
+          ) : null}
+          {!seesUsage && quizzes.data?.elements.length ? (
+            <section aria-labelledby="model-quizzes" className={styles.section}>
+              <h2 id="model-quizzes" className={styles.h2}>
+                {t('detail.quizzes')}
+              </h2>
+              <ul className={styles.usage}>
+                {quizzes.data.elements.map((quiz) => (
+                  <li key={quiz.id}>
+                    <a href={`/quizzes/${encodeURIComponent(quiz.id ?? '')}`}>{quiz.name}</a>
+                  </li>
+                ))}
+              </ul>
+              {quizzes.data.total > quizzes.data.elements.length ? (
+                <p className={styles.hint}>
+                  {t('detail.quizzesShown', { shown: quizzes.data.elements.length, count: quizzes.data.total })}
+                </p>
               ) : null}
             </section>
           ) : null}

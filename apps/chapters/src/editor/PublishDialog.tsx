@@ -1,6 +1,6 @@
 import { unfinishedDates } from '@mish/access';
-import type { PublishAccess as PublishAccessBody } from '@mish/api-client/chapters';
-import type { ChapterContent } from '@mish/content';
+import { type PublishAccess as PublishAccessBody } from '@mish/api-client/chapters';
+import { type ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -28,6 +28,8 @@ export interface PublishDialogProps {
   /** The last document the check accepted; null while it accepts none. */
   content: ChapterContent | null;
   warnings: readonly EditorFinding[];
+  /** What the check has not judged (CH-070); not counted. */
+  notes: readonly string[];
   sentence: (finding: EditorFinding) => string;
   /** Who a draft is published for, what is wrong with it and why the last publish was refused. */
   choice: PublishChoice;
@@ -46,6 +48,38 @@ export interface PublishDialogProps {
 export function PublishDialog(props: PublishDialogProps) {
   const { published, warnings, sentence, choice, refusal, readers } = props;
   const { t } = useTranslation('chapters');
+  // Subchapters that show the chapter's model are named together in one warning, not each in its own.
+  const withoutModel = warnings.filter((f) => f.code === 'SUBCHAPTER_WITHOUT_MODEL');
+  const said = (withoutModel.length > 1 ? warnings.filter((f) => !withoutModel.includes(f)) : warnings).map((f) => ({
+    key: `${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`,
+    text: sentence(f),
+  }));
+  // CH-070: links of one kind of trouble are said together too, as a list of their texts.
+  for (const code of ['INTERNAL_LINK_DRAFT', 'INTERNAL_LINK_RESTRICTED'] as const) {
+    const same = warnings.filter((f) => f.code === code);
+    if (same.length < 2) continue;
+    const links = [
+      ...new Set(same.map((f) => t('editor.publishDialog.quoted', { title: String(f.params?.['text']) }))),
+    ];
+    const first = said.findIndex((s) => s.key.startsWith(`${code}-`));
+    const others = said.filter((s) => !s.key.startsWith(`${code}-`));
+    others.splice(first, 0, {
+      key: code,
+      text:
+        code === 'INTERNAL_LINK_DRAFT'
+          ? t('editor.publishDialog.draftLinks', { links: links.join(', ') })
+          : t('editor.publishDialog.restrictedLinks', { links: links.join(', ') }),
+    });
+    said.splice(0, said.length, ...others);
+  }
+  if (withoutModel.length > 1) {
+    const titles = withoutModel
+      .map((f) =>
+        t('editor.publishDialog.quoted', { title: String(f.params?.['title'] || t('editor.models.untitled')) }),
+      )
+      .join(', ');
+    said.unshift({ key: 'SUBCHAPTER_WITHOUT_MODEL', text: t('editor.publishDialog.withoutModel', { titles }) });
+  }
   return (
     <LazyDialog
       isOpen={props.isOpen}
@@ -99,14 +133,18 @@ export function PublishDialog(props: PublishDialogProps) {
       )}
     >
       {/* The count is said even where the list is too long to be read with it (#681). */}
+      {/* As many as the check panel counts: each subchapter, though the sentence about them is said once. */}
       {warnings.length > 0 ? <p>{t('editor.publishDialog.warnings', { count: warnings.length })}</p> : null}
       {warnings.length > 0 ? (
         <ul className={styles.dialogList}>
-          {warnings.map((f) => (
-            <li key={`${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`}>{sentence(f)}</li>
+          {said.map(({ key, text }) => (
+            <li key={key}>{text}</li>
           ))}
         </ul>
       ) : null}
+      {props.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       <p>{t('editor.publishDialog.published')}</p>
       {published ? null : (
         <LazySection fallback={<Skeleton label={t('editor.publishDialog.titlePlain')} rows={3} />}>

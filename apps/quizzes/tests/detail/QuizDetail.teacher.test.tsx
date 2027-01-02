@@ -572,6 +572,42 @@ describe('one request per press, and a refusal is said', () => {
     await screen.findByRole('alertdialog');
     await pressedTwice(inDialog(t('detail.teacher.delete')));
   });
+
+  it('QZ-071: a refused publish of an unfinished draft lists what is missing, each leading to its field', async () => {
+    quiz = { ...base };
+    reply = (key) =>
+      key === 'POST /api/quizzes/q1/publish'
+        ? json(
+            {
+              type: 'x',
+              title: 'x',
+              status: 422,
+              code: 'VALIDATION_FAILED',
+              errors: [
+                { pointer: '/description', code: 'QUIZ_DESCRIPTION_EMPTY' },
+                { pointer: '/questions/1/questionText', code: 'QUESTION_TEXT_EMPTY', params: { question: 2 } },
+              ],
+            },
+            422,
+          )
+        : undefined;
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    const description = await screen.findByRole('link', {
+      name: i18n.t('quiz-editor:findings.QUIZ_DESCRIPTION_EMPTY'),
+    });
+    expect(description.getAttribute('href')).toBe('/quizzes/q1/edit');
+    // This page has no fields to correct: it says that the draft is not finished.
+    expect(screen.getByText(t('detail.teacher.unfinished'))).toBeTruthy();
+    expect(screen.queryByText(i18n.t('errors:VALIDATION_FAILED'))).toBeNull();
+    const question = screen.getByRole('link', {
+      name: i18n.t('quiz-editor:findings.QUESTION_TEXT_EMPTY', { question: 2 }),
+    });
+    await user.click(question);
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
+    expect(currentState()).toEqual({ field: '/questions/1/questionText' });
+  });
 });
 
 describe('the results of a colleague’s quiz stay with its owner', () => {
@@ -583,13 +619,13 @@ describe('the results of a colleague’s quiz stay with its owner', () => {
   };
   const anyNote = () => screen.queryByText(/Výsledky studentů vidí jen|Only the quiz’s owner/);
 
-  it('says so with the owner’s name where the quiz carries it (the author who still owns it)', async () => {
-    await show({ ownerId: 'dana-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
-    expect(screen.getByText(t('detail.teacher.resultsOwner.named', { name: 'Dana' }))).toBeTruthy();
+  it('says so with the owner’s name, also after a change of the owner', async () => {
+    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana', ownerName: 'Eva' });
+    expect(screen.getByText(t('detail.teacher.resultsOwner.named', { name: 'Eva' }))).toBeTruthy();
   });
 
-  it('says it without a name after a change of the owner', async () => {
-    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
+  it('says it without a name where the owner is not known', async () => {
+    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana', ownerName: null });
     const note = screen.getByText(t('detail.teacher.resultsOwner.unnamed'));
     // A line of the page's body, not among the header's actions, which would narrow it to a word a line.
     const panel = screen.getByRole('heading', { name: t('detail.about') }).closest('section')!;
@@ -599,5 +635,31 @@ describe('the results of a colleague’s quiz stay with its owner', () => {
   it('says nothing to the owner', async () => {
     await show({});
     expect(anyNote()).toBeNull();
+  });
+});
+
+describe('QZ-080: the way to try a quiz', () => {
+  const tryLink = () => screen.queryByRole('link', { name: t('detail.teacher.try') });
+  const open = async (over: Record<string, unknown>) => {
+    quiz = { ...base, ...over };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+  };
+
+  it('the owner has it on a draft and on a published quiz', async () => {
+    for (const state of ['draft', 'published']) {
+      await open({ state });
+      expect(tryLink()!.getAttribute('href')).toBe('/quizzes/q1/trial');
+      cleanup();
+    }
+  });
+
+  it('another teacher has it on a published quiz only', async () => {
+    await open({ state: 'published', ownerId: 'dana-sub' });
+    expect(tryLink()).toBeTruthy();
+    cleanup();
+    await open({ state: 'draft', ownerId: 'dana-sub' });
+    expect(tryLink()).toBeNull();
   });
 });

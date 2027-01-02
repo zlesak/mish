@@ -31,6 +31,14 @@ export abstract class StudentAnalyticsSources {
     principal: Principal,
     picks: readonly { readonly quizId: string; readonly attempt: number }[],
   ): Promise<ReadonlyMap<string, readonly ResultTextureQuestion[]>>;
+  /**
+   * Quiz id → whether the caller's own result of that attempt passed, and the limit the attempt started with (ASM-075); an
+   * attempt without a stored result has no entry.
+   */
+  abstract passedResults(
+    principal: Principal,
+    picks: readonly { readonly quizId: string; readonly attempt: number }[],
+  ): Promise<ReadonlyMap<string, { readonly passed: boolean; readonly passPercent: number }>>;
   /** Colour → area name of one texture in the model's current version; null = the model or the texture has no names. */
   abstract areaNames(modelId: string, textureId: string): Promise<ReadonlyMap<string, string> | null>;
   /** id → name of the models among `modelIds` (any state, no authorization: the caller already met them in a quiz). */

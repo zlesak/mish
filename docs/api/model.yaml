@@ -46,7 +46,8 @@ paths:
           required: false
           description: |
             Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,
-            bez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.
+            bez ohledu na velikost písmen a diakritiku; podle něj řadí jen učitel a správce, student dostane
+            `403 ROLE_REQUIRED`); ostatní pole společného parametru model nemá.
           schema:
             type: string
             enum: [name, created, updated, creatorName]
@@ -60,7 +61,7 @@ paths:
           required: false
           description: >-
             Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200
-            znaků (#414).
+            znaků (#414). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
           schema:
             $ref: './common.yaml#/components/schemas/QueryText'
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
@@ -91,6 +92,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
     post:
       tags: [models]
       operationId: createModel
@@ -948,6 +951,29 @@ components:
           type: string
           description: Název oblasti z CSV.
 
+    ModelOrigin:
+      type: object
+      additionalProperties: false
+      description: |
+        Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo
+        soubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez
+        jediného údaje jako `origin: null`.
+      properties:
+        author:
+          type: [string, 'null']
+          maxLength: 200
+          description: Autor díla.
+        source:
+          type: [string, 'null']
+          maxLength: 2048
+          description: Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.
+        license:
+          type: [string, 'null']
+          maxLength: 200
+          description: |
+            Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`
+            (použito se svolením) nebo vlastní text.
+
     ModelOrientation:
       type: object
       additionalProperties: false
@@ -983,6 +1009,12 @@ components:
         - type: object
           required: [state, processingState]
           properties:
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+                uživateli.
             ownerId:
               type: [string, 'null']
               readOnly: true
@@ -1040,6 +1072,11 @@ components:
               description: |
                 Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba
                 `isAdvanced` („pokročilé nahrání“) zanikla.
+            origin:
+              oneOf:
+                - $ref: '#/components/schemas/ModelOrigin'
+                - type: 'null'
+              description: Původ díla (MOD-052); `null` = neuvedený.
             orientation:
               oneOf:
                 - $ref: '#/components/schemas/ModelOrientation'
@@ -1277,6 +1314,11 @@ components:
           $ref: '#/components/schemas/InputFileDesc'
         picture:
           $ref: '#/components/schemas/ModelPictureInput'
+        origin:
+          oneOf:
+            - $ref: '#/components/schemas/ModelOrigin'
+            - type: 'null'
+          description: Nepovinný původ díla (MOD-052); chybí = `null`.
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'
@@ -1309,6 +1351,11 @@ components:
           $ref: '#/components/schemas/InputFileDesc'
         picture:
           $ref: '#/components/schemas/ModelPictureUpdate'
+        origin:
+          oneOf:
+            - $ref: '#/components/schemas/ModelOrigin'
+            - type: 'null'
+          description: Původ díla (MOD-052). Chybí = beze změny, `null` = smazat. Uloží se hned, i s `files`.
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'

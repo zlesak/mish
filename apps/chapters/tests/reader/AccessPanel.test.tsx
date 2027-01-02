@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import type { Chapter } from '@mish/api-client/chapters';
 import AccessPanel from '../../src/reader/AccessPanel';
@@ -26,6 +26,7 @@ interface Grant {
   origin: { type: string; courseId?: string };
   active: boolean;
   groupName?: string | null;
+  groupOwnerName?: string | null;
   userName?: string | null;
   validFrom?: string | null;
   validTo?: string | null;
@@ -141,11 +142,12 @@ function panel(c: Chapter = chapter) {
 const calls = (method: string) => fetchSpy.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
 
 describe('the list', () => {
-  it('names who may read: everyone, a group by name, a group the caller does not see neutrally, a student by id tail', async () => {
+  it('names who may read: everyone, own and another’s group, a deleted one, a student by id tail', async () => {
     grants = [
       grant('a'),
       grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Anatomie 1. ročník' }),
       grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: null }),
+      grant('e', { target: { type: 'group', groupId: 'gy' }, groupName: 'Kruh 7', groupOwnerName: 'Dana Nováková' }),
       grant('d', { target: { type: 'user', userId: 'user-abcdef123456' }, active: false }),
     ];
     panel();
@@ -153,9 +155,10 @@ describe('the list', () => {
     const text = list.textContent ?? '';
     expect(text).toContain(t('target.all'));
     expect(text).toContain(t('target.group', { name: 'Anatomie 1. ročník' }));
-    expect(text).toContain(t('target.groupHidden'));
+    expect(text).toContain(t('target.groupGone'));
+    expect(text).toContain(t('target.groupOwned', { name: 'Kruh 7', owner: 'Dana Nováková' }));
     expect(text).toContain(t('target.userUnknown', { tail: '123456' }));
-    expect(within(list).getAllByText(t('status.active'))).toHaveLength(3);
+    expect(within(list).getAllByText(t('status.active'))).toHaveLength(4);
     expect(within(list).getAllByText(t('status.inactive'))).toHaveLength(1);
     expect(screen.queryByText(t('warning.title'))).toBeNull();
   });
@@ -202,6 +205,55 @@ describe('the list', () => {
     await screen.findByRole('list', { name: t('list') });
     expect(screen.getAllByRole('button', { name: new RegExp(`^${t('remove.button')}`) })).toHaveLength(1);
     expect(screen.getByText(t('origin.course'))).toBeTruthy();
+  });
+});
+
+describe('CH-070: links of the text the readers may not open', () => {
+  it('says them beside the access, by their texts and without naming who reads the target', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    const asked: URLSearchParams[] = [];
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/(draft|closed)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'draft' ? 'draft' : 'published' });
+      if (url.pathname === '/api/chapters/link-reach') {
+        asked.push(url.searchParams);
+        return json({ restrictedChapterIds: ['closed'] });
+      }
+      return usual(input, init);
+    });
+    grants = [grant('a', { target: { type: 'group', groupId: 'g1' }, groupName: 'Anatomie' })];
+    const text = '<a href="/chapters/draft">rozepsaná</a> <a href="/chapters/closed">uzavřená</a>';
+    panel({ ...chapter, content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text } }] } });
+    expect(await screen.findByText(t('links.restricted', { links: '„uzavřená“' }))).toBeTruthy();
+    expect(await screen.findByText(t('links.draft', { links: '„rozepsaná“' }))).toBeTruthy();
+    expect(asked.at(-1)!.getAll('groupId')).toEqual(['g1']);
+    expect(asked.at(-1)!.getAll('chapterId')).toEqual(['closed', 'draft']);
+  });
+});
+
+describe('CH-070: links past the cap, and a link of the chapter to itself', () => {
+  it('only says under a neutral title that not every link is checked; the own chapter is no draft link', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/([^/]+)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'c1' ? 'draft' : 'published' });
+      return usual(input, init);
+    });
+    const text = ['c1', ...Array.from({ length: 25 }, (_, i) => `t${i}`)]
+      .map((id) => `<a href="/chapters/${id}">${id}</a>`)
+      .join(' ');
+    panel({ ...chapter, content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text } }] } });
+    expect(await screen.findByText(t('links.uncheckedTitle'))).toBeTruthy();
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.filter(([input]) => String(input).includes('/summary'))).not.toHaveLength(0),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(t('links.title'))).toBeNull();
+    expect(screen.queryByText(t('links.draft', { links: '„c1“' }))).toBeNull();
   });
 });
 
@@ -264,10 +316,10 @@ describe('removing', () => {
 });
 
 describe('removing another teacher’s group', () => {
-  it('says before it that the group cannot be granted again; not for one’s own', async () => {
+  it('says before it whose the group is and that it cannot be granted again; not for one’s own', async () => {
     const user = userEvent.setup();
     grants = [
-      grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: null }),
+      grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: 'Kruh 7', groupOwnerName: 'Dana Nováková' }),
       grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Kruh' }),
     ];
     panel();
@@ -275,12 +327,12 @@ describe('removing another teacher’s group', () => {
       await user.click(await screen.findByRole('button', { name: t('remove.label', { target }) }));
       return screen.findByRole('alertdialog', { name: t('remove.title') });
     };
-    const foreign = await press(t('target.groupHidden'));
-    expect(within(foreign).getByText(t('remove.foreignGroup'))).toBeTruthy();
+    const foreign = await press(t('target.groupOwned', { name: 'Kruh 7', owner: 'Dana Nováková' }));
+    expect(within(foreign).getByText(t('remove.foreignGroup', { owner: 'Dana Nováková' }))).toBeTruthy();
     await user.click(within(foreign).getByRole('button', { name: t('remove.cancel') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     const own = await press(t('target.group', { name: 'Kruh' }));
-    expect(within(own).queryByText(t('remove.foreignGroup'))).toBeNull();
+    expect(within(own).queryByText(/Dana Nováková/)).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@
   "loading": "Načítám návody…",
   "failed": "Návody se nepodařilo načíst.",
   "guideFailed": "Návod se nepodařilo načíst.",
+  "czechOnly": "Tento návod je jen v češtině.",
   "imageFailed": "Obrázek se nepodařilo načíst: {alt}",
   "roleFailed": "Návody pro vaši roli se nepodařilo načíst, ukazujeme jen návody pro všechny.",
   "roleRetryFailed": "Ani teď se je nepodařilo načíst.",
@@ -26,13 +27,17 @@
     "admin": "Pro správce"
   },
   "count": "{count, plural, =0 {Žádný návod} one {# návod} few {# návody} other {# návodů}}",
+  "partial": "Všechna slova nemá žádný návod, nejblíž {count, plural, one {je # návod} few {jsou # návody} other {je # návodů}}:",
+  "results": "Nalezené návody",
+  "searchingTexts": "Hledám i v textu návodů…",
+  "textsFailed": "{count, plural, one {Text # návodu se nenačetl, hledá se v něm jen v názvu a popisu.} few {Text # návodů se nenačetl, hledá se v nich jen v názvu a popisu.} other {Text # návodů se nenačetl, hledá se v nich jen v názvu a popisu.}} Smažte hledání a napište ho znovu.",
   "empty": {
     "title": "Návody se připravují",
     "text": "Pro vaši roli zatím žádný návod není. Zkuste to později."
   },
   "noMatch": {
     "title": "Nic jsme nenašli",
-    "text": "Zkuste jiné slovo nebo zrušte výběr oblasti."
+    "text": "Zkuste jiné nebo kratší slovo, uberte slovo nebo zrušte výběr oblasti."
   },
   "breadcrumb": "Cesta k návodu",
   "related": "Související návody",

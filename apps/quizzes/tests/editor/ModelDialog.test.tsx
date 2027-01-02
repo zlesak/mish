@@ -155,7 +155,7 @@ describe('#994 the models offered', () => {
           JSON.stringify({
             total: 1,
             page: 0,
-            elements: [{ id: 'm1', name: 'Femur', creatorName: 'Alice', created: '2026-12-12T10:00:00Z' }],
+            elements: [{ id: 'm1', name: 'Femur', ownerName: 'Alice', created: '2026-12-12T10:00:00Z' }],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         ),

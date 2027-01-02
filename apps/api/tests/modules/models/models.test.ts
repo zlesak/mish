@@ -59,7 +59,7 @@ import {
   type UploadDocument,
   type UsageDocument,
 } from '../../../src/modules/models/model';
-import { contentDisposition } from '../../../src/modules/models/models.controller';
+import { contentDisposition } from '../../../src/modules/models/model-file-access';
 import { ModelProcessor } from '../../../src/modules/models/model-processor';
 import { ModelsService } from '../../../src/modules/models/models.service';
 import { ModelConversion } from '../../../src/modules/models/processing/convert/conversion';
@@ -71,7 +71,6 @@ import {
 } from '../../../src/modules/models/options';
 import {
   AttemptSnapshotFiles,
-  MODEL_NAME_SEARCH_LIMIT,
   ModelChapterAreaLinks,
   ModelQuizQuestions,
   ModelsModule,
@@ -978,6 +977,21 @@ describe('createModel + model-processing (R30, MOD-001..007, FILE-001..005, FILE
     expect((await send(u.m)).body.errors[0].code).toBe('UPLOAD_UNKNOWN');
   });
 
+  it('a createModel refused in its transaction is not audited as created', async () => {
+    const before = log.lines().length;
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files: { uploadId: new ObjectId().toHexString(), fileSenseType: 'MODEL' } });
+    expect([res.status, res.body.errors?.[0]?.code]).toEqual([422, 'UPLOAD_UNKNOWN']);
+    const audited = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.dataset'] === 'mish.audit');
+    expect(audited.filter((l) => l['event.action'] === 'create')).toEqual([]);
+  });
+
   it('FILE-002 / FILE-004 / FILE-005 / FILE-013 over HTTP', async () => {
     const m = await cleanUpload('alice-sub', 'organ.glb');
     const tex = await cleanUpload('alice-sub', 'detail.jpg');
@@ -1300,6 +1314,20 @@ describe('MOD-013 / MOD-014 / D7 reading', () => {
 // ---------------------------------------------------------------------------------------- publication and versions
 
 describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
+  it('MOD-054: a student is told the owner’s name only, without the creator’s', async () => {
+    await http()
+      .get('/api/models')
+      .set(await auth('alice-sub'));
+    const m = await seedModel({ state: 'published', ownerId: 'alice-sub', creatorName: 'Kdo Založil' });
+    const res = await http()
+      .get(`/api/models/${m._id.toHexString()}`)
+      .set(await auth('bart', ['student']));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ownerId: 'alice-sub', creatorName: null });
+    expect(res.body).toHaveProperty('ownerName');
+    expect(JSON.stringify(res.body)).not.toContain('Kdo Založil');
+  });
+
   it('a model still processing cannot be published (409 MODEL_PROCESSING); ready → published, ModelPublished, idempotent', async () => {
     const processing = await seedModel({ processingState: 'processing', files: null, fileIds: [] });
     const res = await http()
@@ -1330,6 +1358,45 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
       .send({ version: 2 });
     expect(un.body).toMatchObject({ state: 'draft', version: 3 });
     expect(await outbox().countDocuments({ type: 'ModelUnpublished' })).toBe(1);
+  });
+
+  it('#1062: the conflict says who published or saved the model last', async () => {
+    const id = (await seedModel({ version: 1, state: 'draft' }))._id.toHexString();
+    const publish = async (sub: string, version: number) =>
+      http()
+        .post(`/api/models/${id}/publish`)
+        .set(await auth(sub))
+        .send({ version });
+    expect((await publish('alice-sub', 1)).status).toBe(200);
+    expect((await publish('alice-sub', 1)).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+    const admin = await http()
+      .post(`/api/models/${id}/unpublish`)
+      .set(await auth('carol-sub', ['admin']))
+      .send({ version: 1 });
+    expect(admin.body.params).toEqual({ currentVersion: 2, savedByName: 'alice-sub' });
+  });
+
+  it('#1062: an edit of the model stores who saved it', async () => {
+    const id = (await seedModel({ version: 1 }))._id.toHexString();
+    const put = async () =>
+      http()
+        .put(`/api/models/${id}`)
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'B', version: 1 });
+    expect((await put()).status).toBe(202);
+    expect((await put()).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+  });
+
+  it('#1062: a change of the model’s owner stores who saved it', async () => {
+    const id = (await seedModel({ version: 1 }))._id.toHexString();
+    const move = async () =>
+      http()
+        .put(`/api/models/${id}/owner`)
+        .set(await auth('carol-sub', ['admin']))
+        .send({ ownerId: 'dana-sub', version: 1 });
+    expect((await move()).status).toBe(200);
+    expect((await move()).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
   });
 
   it('MOD-018: a stale version is 409 VERSION_CONFLICT with currentVersion and changes nothing', async () => {
@@ -1432,6 +1499,7 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     const ok = await http().put(`/api/models/${id}/owner`).set(admin).send({ ownerId: 'dana-sub', version: 1 });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ ownerId: 'dana-sub', creatorId: 'alice-sub', version: 2 });
+    expect(ok.body.updated).toBe(m.updated.toISOString());
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
   });
@@ -1848,7 +1916,7 @@ describe('public API for chapters (index.ts, AR-03)', () => {
     expect(await names.getAreaNames('x/y', detail.id)).toBeNull();
   });
 
-  it('findModelIdsByName: case- and diacritic-insensitive substring, any state, bounded', async () => {
+  it('findModelIdsByName: case- and diacritic-insensitive substring, any state, all of them', async () => {
     const api = app.get(ModelsPublicApi);
     const lebka = await seedModel({ name: 'Lebka příčná' });
     await seedModel({ name: 'Femur', state: 'published' });
@@ -1857,16 +1925,15 @@ describe('public API for chapters (index.ts, AR-03)', () => {
     expect(await api.findModelIdsByName('  ')).toEqual([]);
     expect(await api.findModelIdsByName('(')).toEqual([]);
     await models().insertMany(
-      Array.from({ length: MODEL_NAME_SEARCH_LIMIT + 5 }, (_, i) => ({
+      Array.from({ length: 205 }, (_, i) => ({
         ...lebka,
         _id: new ObjectId(),
         name: `Kost ${i}`,
         nameKey: `kost ${i}`,
       })),
     );
-    expect(await api.findModelIdsByName('kost')).toHaveLength(MODEL_NAME_SEARCH_LIMIT);
-    expect(await api.findModelIdsByName('kost', 3)).toHaveLength(3);
-    expect(await api.findModelIdsByName('kost', 10_000)).toHaveLength(MODEL_NAME_SEARCH_LIMIT);
+    // #1020: a bound here would silently leave chapters out of `listChapters?modelName=`.
+    expect(new Set(await api.findModelIdsByName('kost')).size).toBe(205);
   });
 
   it('getModelNames: existing models in any state; missing and invalid ids left out', async () => {
@@ -2680,6 +2747,7 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
       processingState: 'processing',
     });
     const other = await cleanUpload('alice-sub', 'o.glb', glb(100));
+    const before = log.lines().length;
     const res = await http()
       .put(`/api/models/${doc._id.toHexString()}`)
       .set(await auth('alice-sub'))
@@ -2687,6 +2755,11 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
       .send({ name: 'L', version: 1, files: { uploadId: other, fileSenseType: 'MODEL' } });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('MODEL_PROCESSING');
+    const audited = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.dataset'] === 'mish.audit');
+    expect(audited.filter((l) => l['event.action'] === 'update')).toEqual([]);
   });
 
   it('K5: a file-check attempt that lost its lease does not mark the upload clean', async () => {
@@ -5380,5 +5453,63 @@ describe('an upload whose commit is not answered keeps its file (#737)', () => {
     } finally {
       commit.restore();
     }
+  });
+});
+
+describe('the origin of the work of a model (MOD-052)', () => {
+  const put = async (id: string, body: Record<string, unknown>) =>
+    http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send(body);
+  const detail = async (id: string) =>
+    http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+  const origin = { author: 'Jan Novák', source: 'https://example.org/skull', license: 'CC BY 4.0' };
+
+  it('createModel stores it trimmed; the detail and the listing return it in the contract shape', async () => {
+    const { id, doc } = await createModel('alice-sub', 'Lebka', {
+      origin: { author: ' Jan Novák ', source: origin.source, license: origin.license },
+    });
+    expect(doc.origin).toEqual(origin);
+    const res = await detail(id);
+    expectShape(MODEL, res.body);
+    expect(res.body.origin).toEqual(origin);
+    const page = await http()
+      .get('/api/models')
+      .set(await auth('alice-sub'));
+    expectShape(QUICK_PAGE, page.body);
+    expect(page.body.elements.find((m: { id: string }) => m.id === id)?.origin).toEqual(origin);
+  });
+
+  it('without one it is null; an update without the field keeps it, null and all-empty delete it', async () => {
+    const { id } = await createModel();
+    expect((await detail(id)).body.origin).toBeNull();
+    let version = (await detail(id)).body.version as number;
+    const save = async (body: Record<string, unknown>) => {
+      const res = await put(id, { name: 'Lebka', version, ...body });
+      expect(res.status, JSON.stringify(res.body)).toBe(202);
+      const read = (await detail(id)).body;
+      version = read.version as number;
+      return read.origin as unknown;
+    };
+    expect(await save({ origin: { author: 'Jan Novák' } })).toEqual({
+      author: 'Jan Novák',
+      source: null,
+      license: null,
+    });
+    expect(await save({})).toMatchObject({ author: 'Jan Novák' });
+    expect(await save({ origin: { author: '  ', source: '', license: null } })).toBeNull();
+    expect(await save({ origin })).toEqual(origin);
+    expect(await save({ origin: null })).toBeNull();
+  });
+
+  it('a too long or unknown field is refused', async () => {
+    const { id } = await createModel();
+    const version = (await detail(id)).body.version as number;
+    for (const bad of [{ author: 'a'.repeat(201) }, { source: 'a'.repeat(2049) }, { url: 'x' }])
+      expect((await put(id, { name: 'Lebka', version, origin: bad })).status).toBe(400);
   });
 });

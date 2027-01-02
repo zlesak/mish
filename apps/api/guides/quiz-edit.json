@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění."
+        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění. Když už studenti kvíz odevzdali, editor to nahoře napíše i s počtem pokusů. Změna znění, možností nebo správné odpovědi odevzdané pokusy nepřepíše; přehled výsledků pak ukáže dřívější a nové znění zvlášť (návod <i>Výsledky studentů</i>)."
       }
     },
     {
@@ -46,7 +46,7 @@
         "width": 1200,
         "height": 478,
         "alt": "Detail kvízu pro učitele s tlačítky Výsledky studentů, Upravit kvíz, Zrušit publikování a Smazat kvíz",
-        "caption": "Detail kvízu pro autora",
+        "caption": "Detail kvízu pro vlastníka",
         "withBorder": true
       }
     },
@@ -75,11 +75,33 @@
         },
         "items": [
           {
-            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Jestli někdo jiný kvíz mezitím uložil, editor to řekne dialogem a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
+            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Po uložení konceptu zůstanete v editoru na stejném místě, zpráva <i>Kvíz byl uložen</i> to potvrdí a lišta nabídne <b>Zobrazit kvíz</b>; po uložení publikovaného kvízu přejdete na jeho stránku. Koncept jde uložit i s nedokončenými otázkami; publikovaný kvíz do nedokončeného stavu uložit nejde. Jestli kvíz mezitím někdo uložil, editor to řekne dialogem, se jménem toho, kdo to byl, a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
             "meta": {},
             "items": []
           }
         ]
+      }
+    },
+    {
+      "id": "htrial",
+      "type": "header",
+      "data": {
+        "text": "Vyzkoušet kvíz nanečisto",
+        "level": 2
+      }
+    },
+    {
+      "id": "ptrial",
+      "type": "paragraph",
+      "data": {
+        "text": "Na stránce kvízu zvolte <b>Vyzkoušet nanečisto</b>. Projdete kvíz přesně tak, jak ho vidí student, odevzdáte ho a uvidíte vyhodnocení (u cizího kvízu jen někdy, viz níže). Nic se neukládá a nikde se nepočítá: nevznikne pokus ani výsledek a nepřibude nic v přehledech ani statistikách. Nahoře po celou dobu stojí <b>Zkouška: nic se neukládá</b>. Časový limit běží i tady; když stránku opustíte nebo obnovíte, zkouška začne znovu."
+      }
+    },
+    {
+      "id": "ptrialwho",
+      "type": "paragraph",
+      "data": {
+        "text": "Svůj kvíz (správce kterýkoli) můžete vyzkoušet jako koncept i po publikování, vždy v uloženém stavu; neuložené změny v editoru se do zkoušky nedostanou. Nedopsané otázky zkouška vynechá a napíše, které to jsou, s čísly, jaká mají v kvízu; otázky ve zkoušce čísluje bez nich. Když publikovaný kvíz studenti zrovna spustit nemohou (třeba po zrušení publikování modelu), vlastník a správce ho vyzkouší dál a stránka to řekne. Cizí kvíz můžete vyzkoušet, jen když je publikovaný. Pokud neukazuje studentům správné odpovědi, zkouška končí bez vyhodnocení a stránka to řekne hned na začátku."
       }
     },
     {
@@ -193,7 +215,7 @@
       "id": "p15",
       "type": "paragraph",
       "data": {
-        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit koncept</b>, u publikovaného kvízu <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Uložení v jednom okně nesmaže text rozepsaný v jiném okně, ten se tam po obnovení stránky nabídne dál. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit koncept</b>, u publikovaného kvízu <b>Uložit změny</b>); po uložení z této otázky přejdete tam, kam jste mířili. Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Uložení v jednom okně nesmaže text rozepsaný v jiném okně, ten se tam po obnovení stránky nabídne dál. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     }
   ]

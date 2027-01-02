@@ -23,8 +23,9 @@ test(
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
 
     const search = page.getByRole('searchbox', { name: catalogText('docs:search.label') });
+    // Other guides say these words in their text; the one with them in its title comes first (#1060).
     await search.fill('najit KAPITOLU');
-    await expect(cards(page)).toHaveCount(1);
+    await expect(cards(page).first()).toHaveText('Jak najít kapitolu');
     await search.fill('zzzzz');
     await expect(page.getByRole('heading', { level: 2, name: catalogText('docs:noMatch.title') })).toBeVisible();
     await search.fill('');
@@ -195,11 +196,12 @@ test(
       }
       await context.close();
     }
-    // Twenty-four written guides: chapters (4 + chapter-find), models (4), the profile and the owner change, the five
+    // Twenty-five written guides: chapters (4 + chapter-find), models (4), the profile, the owner change and the leaving
+    // of a teacher, the five
     // quiz guides of M3-13 (quiz-view, quiz-create, quiz-edit, quiz-delete, quiz-results) and the four of v1.1
     // (V11-11: dashboard, groups, group-join, chapter-access) and the four of #488 (course-view, course-manage,
     // learning-analytics, my-study).
-    expect([...opened].sort()).toHaveLength(24);
+    expect([...opened].sort()).toHaveLength(25);
     for (const id of ['quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results'])
       expect(opened).toContain(id);
     for (const id of ['dashboard', 'groups', 'group-join', 'chapter-access']) expect(opened).toContain(id);

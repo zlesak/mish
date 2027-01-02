@@ -48,6 +48,8 @@
     "chapter": "Kapitola: {name}",
     "quiz": "Kvíz: {name}",
     "updated": "Změněno {when}",
+    "owner": "Vlastník: {name}",
+    "unknownOwner": "neznámý uživatel",
     "readChapter": "Číst",
     "openQuiz": "Otevřít"
   },
@@ -99,7 +101,9 @@
     "published": "Publikováno",
     "draft": "Koncept",
     "open": "Otevřít",
-    "all": "Všechny kurzy ({count})"
+    "all": "Všechny kurzy ({count})",
+    "emptyJoin": "Máte od vyučujícího kód? Zapište se jím do skupiny.",
+    "join": "Zapsat se kódem"
   },
   "study": {
     "title": "Moje studium"

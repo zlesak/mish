@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model je 3D sken preparátu s texturami. Pojmenované oblasti modelu si můžete zvýraznit."
+        "text": "Model je 3D sken preparátu s texturami. Pojmenované oblasti modelu si můžete zvýraznit. Pod názvem modelu je uvedený autor díla, zdroj a licence, pokud je vyučující vyplnil (u kapitoly pod textem); <b>Vlastník</b> je ten, kdo model v aplikaci spravuje; liší-li se, je uvedeno i <b>Založil(a)</b>, tedy kdo ho do aplikace vložil."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Na počítači je vlevo sloupec s názvem, počtem textur a pojmenovaných oblastí a popisem pro studenty a vpravo vedle něj 3D scéna; tlačítko se šipkou ve výběžku okraje mezi sloupcem a scénou (<b>Skrýt informace o modelu</b>) sloupec sbalí a scéna bude přes celé okno, tlačítko u levého okraje (<b>Zobrazit informace o modelu</b>) ho vrátí. Tlačítko jde i přetáhnout. Šířku sloupce nastavíte tažením jeho okraje (myší, prstem nebo perem; z klávesnice šipkami, Home a End), dvojklik vrátí obvyklou; prohlížeč si ji pamatuje pro všechny stránky s 3D scénou. Sloupec se posouvá samostatně, model zůstává na místě. Na telefonu a v užším okně je nahoře 3D scéna a informace jsou pod ní. Model bez nahraných souborů scénu nemá. Studenti pod popisem najdou i kapitoly s tímto modelem, které smějí otevřít.",
+            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Na počítači je vlevo sloupec s názvem, počtem textur a pojmenovaných oblastí a popisem pro studenty a vpravo vedle něj 3D scéna; tlačítko se šipkou ve výběžku okraje mezi sloupcem a scénou (<b>Skrýt informace o modelu</b>) sloupec sbalí a scéna bude přes celé okno, tlačítko u levého okraje (<b>Zobrazit informace o modelu</b>) ho vrátí. Tlačítko jde i přetáhnout. Šířku sloupce nastavíte tažením jeho okraje (myší, prstem nebo perem; z klávesnice šipkami, Home a End), dvojklik vrátí obvyklou; prohlížeč si ji pamatuje pro všechny stránky s 3D scénou. Sloupec se posouvá samostatně, model zůstává na místě. Na telefonu a v užším okně je nahoře 3D scéna a informace jsou pod ní. Model bez nahraných souborů scénu nemá. Studenti pod popisem najdou i kapitoly s tímto modelem, které smějí otevřít, a pod nimi publikované kvízy s otázkou na tento model, které smějí otevřít.",
             "meta": {},
             "items": []
           },
@@ -63,7 +63,7 @@
             "items": []
           },
           {
-            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Kamera se natočí tak, aby bylo oblast vidět jako část modelu (když je dobře vidět z výchozího nebo současného pohledu, ten zůstane); volbou stejné oblasti znovu se k ní vrátíte. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
+            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Kamera se natočí tak, aby bylo oblast vidět jako část modelu (když je dobře vidět z výchozího nebo současného pohledu, ten zůstane); volbou stejné oblasti znovu se k ní vrátíte. Vede-li odkaz na oblast, kterou model už nemá, stránka to napíše a model otevře bez vybrané oblasti. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
             "meta": {},
             "items": []
           },

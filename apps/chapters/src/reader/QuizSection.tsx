@@ -1,10 +1,11 @@
-import { useListQuizResults } from '@mish/api-client/assessment';
+import { useListMyAttempts, useListQuizResults } from '@mish/api-client/assessment';
 import { useListQuizzes } from '@mish/api-client/quizzes';
 import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
 import { useRef, useState } from 'react';
 import { Button } from '@mish/ui/button';
 import { useRetryFocus } from '@mish/ui/notification';
 import { useProblemText } from '../common/problem';
+import { useViewer } from '../common/viewer';
 import styles from './QuizSection.module.css';
 
 /** The quizzes remote's base path (apps/shell/src/remotes.ts); the chapters remote links to it by path, as to models. */
@@ -13,6 +14,14 @@ const QUIZZES = '/quizzes';
 const MAX_QUIZZES = 20;
 /** The API's largest page: a latest result of any quiz of the chapter may be newer than those of the ones shown. */
 const MAX_RESULTS = 100;
+/** The API's most running attempts in one read. */
+const MAX_RUNNING = 20;
+
+/** The id of the section's heading, where "a quiz follows" leads. */
+const HEADING_ID = 'chapter-quizzes';
+/** The published quizzes of the chapter: a teacher's own list would also hold drafts (D7), which are no study material. */
+const quizzesOf = (chapterId: string) =>
+  ({ chapterId, state: 'published', sortBy: 'name', sortDir: 'asc', page: 0, size: MAX_QUIZZES }) as const;
 
 /**
  * "Ověřte si znalosti" under the text of a chapter (#48, #84, R46): the published quizzes of the chapter, each with the
@@ -24,26 +33,33 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
   const problemText = useProblemText();
-  // Only published quizzes: a teacher's own list would also hold drafts (D7), which are no study material.
-  const quizzes = useListQuizzes({
-    chapterId,
-    state: 'published',
-    sortBy: 'name',
-    sortDir: 'asc',
-    page: 0,
-    size: MAX_QUIZZES,
-  });
+  const quizzes = useListQuizzes(quizzesOf(chapterId));
   const elements = quizzes.data?.elements ?? [];
   const partialNote = usePartialNote();
   const note = partialNote('quizzesOnly', quizzes.data);
   // The listing's own filter; the scope in the address keeps a teacher's remembered "Moje" out (#57).
   const allHref = `${QUIZZES}?chapter=${encodeURIComponent(chapterId)}&scope=all&state=published`;
-  // One request for the latest result of every quiz of the chapter (R46 `latestPerQuiz`), not one per quiz.
+  // #1058: a started quiz is not "not filled in". What is said of the reader's attempts was read in this visit: the
+  // cache of the last one may be before a start or a hand-in.
+  const attempts = useListMyAttempts(
+    { state: 'in-progress', size: MAX_RUNNING },
+    { query: { enabled: elements.length > 0, refetchOnMount: 'always' } },
+  );
+  const attemptsDone = attempts.isFetchedAfterMount || attempts.isPaused;
+  // One request for the latest result of every quiz of the chapter (R46 `latestPerQuiz`), not one per quiz. Read after
+  // the running attempts: that read closes one whose time is over, and its result is there only then.
   const results = useListQuizResults(
     { chapterId, latestPerQuiz: true, page: 0, size: MAX_RESULTS },
-    { query: { enabled: elements.length > 0 } },
+    { query: { enabled: elements.length > 0 && attemptsDone, staleTime: 0, refetchOnMount: 'always' } },
   );
+  const read = attemptsDone && (results.isFetchedAfterMount || results.isPaused);
   const latest = new Map((results.data?.elements ?? []).map((result) => [result.quizId, result]));
+  const startedKnown = attempts.isSuccess;
+  const running = new Set(
+    startedKnown && Array.isArray(attempts.data) ? attempts.data.map((attempt) => attempt.quizId) : [],
+  );
+  const viewer = useViewer();
+  const student = !viewer.isTeacher && !viewer.isAdmin;
   // #441: once a pressed "Zkusit znovu" has brought the quizzes, the keyboard goes to the heading (after one that failed
   // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus). After a retry the
   // section stays, so the heading is there through the pending read and when the chapter turns out to have no quizzes
@@ -55,8 +71,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
 
   if (failed)
     return (
-      <section className={styles.section} aria-labelledby="chapter-quizzes">
-        <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+      <section className={styles.section} aria-labelledby={HEADING_ID}>
+        <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className={styles.title}>
           {t('reader.quizzes.title')}
         </h2>
         <p role="alert">{t('reader.quizzes.error', { reason: problemText(quizzes.error) })}</p>
@@ -77,8 +93,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
   if (elements.length === 0 && !retried) return null;
   if (elements.length === 0)
     return (
-      <section className={styles.section} aria-labelledby="chapter-quizzes">
-        <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+      <section className={styles.section} aria-labelledby={HEADING_ID}>
+        <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className={styles.title}>
           {t('reader.quizzes.title')}
         </h2>
         {quizzes.isPending ? <p role="status">{t('common.loading')}</p> : <p>{t('reader.quizzes.empty')}</p>}
@@ -86,8 +102,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
     );
 
   return (
-    <section className={styles.section} aria-labelledby="chapter-quizzes">
-      <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+    <section className={styles.section} aria-labelledby={HEADING_ID}>
+      <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className={styles.title}>
         {t('reader.quizzes.title')}
       </h2>
       <ul className={styles.list}>
@@ -107,26 +123,38 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                     : t('reader.quizzes.noLimit')}
                 </span>
               </div>
-              {result?.id ? (
-                <p className={styles.result}>
-                  {t('reader.quizzes.latest')}{' '}
-                  <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
-                    {t('reader.quizzes.score', {
-                      percentage: format.percentage(result.percentage, { wholeDown: true }),
-                      score: result.totalScore,
-                      max: result.maxScore,
-                    })}
-                  </a>
-                  {result.created ? <span className={styles.meta}> · {format.date(result.created)}</span> : null}
-                </p>
-              ) : results.isSuccess ? (
-                <p className={styles.result}>
-                  <span className={styles.meta}>{t('reader.quizzes.noResult')}</span>
-                </p>
-              ) : results.isError ? null : (
-                // The result line keeps its place while the results load, so nothing below jumps when they arrive
-                // (DEVCR-M3-10 NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
+              {!read ? (
+                // The line keeps its place while the reads run, so nothing below jumps when they arrive (DEVCR-M3-10
+                // NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
                 <p className={`${styles.result} ${styles.pending}`} aria-hidden="true" data-pending="" />
+              ) : (
+                <>
+                  {running.has(id) ? (
+                    <p className={styles.result}>
+                      {t('reader.quizzes.running')}{' '}
+                      <a href={`${QUIZZES}/${encodeURIComponent(id)}/attempt`}>{t('reader.quizzes.resume')}</a>
+                    </p>
+                  ) : null}
+                  {result?.id ? (
+                    <p className={styles.result}>
+                      {t('reader.quizzes.latest')}{' '}
+                      <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
+                        {t('reader.quizzes.score', {
+                          percentage: format.percentage(result.percentage, {
+                            score: { passPercent: result.passPercent ?? 60 },
+                          }),
+                          score: result.totalScore,
+                          max: result.maxScore,
+                        })}
+                      </a>
+                      {result.created ? <span className={styles.meta}> · {format.date(result.created)}</span> : null}
+                    </p>
+                  ) : startedKnown && results.isSuccess && !running.has(id) ? (
+                    <p className={styles.result}>
+                      <span className={styles.meta}>{t('reader.quizzes.noResult')}</span>
+                    </p>
+                  ) : null}
+                </>
               )}
             </li>
           );
@@ -137,6 +165,34 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
           {note} <a href={allHref}>{t('reader.quizzes.all', { count: quizzes.data?.total ?? 0 })}</a>
         </p>
       ) : null}
+      {/* #1058: the words of the result (quiz-player:result.teacherSees). */}
+      {student ? <p className={styles.meta}>{t('reader.quizzes.teacherSees')}</p> : null}
     </section>
+  );
+}
+
+/**
+ * #1057: under the text of the last subchapter, that quizzes follow – their section lies below the model's column, under
+ * the edge of a computer's window. The same request as the section's (one call); nothing without a quiz.
+ */
+export function QuizAhead({ chapterId }: { chapterId: string }) {
+  const { t } = useTranslation('chapters');
+  const quizzes = useListQuizzes(quizzesOf(chapterId));
+  const count = quizzes.data?.total ?? 0;
+  if (!quizzes.data?.elements?.length) return null;
+  return (
+    <p className={styles.ahead}>
+      <span>{t('reader.quizzes.ahead', { count })}</span>{' '}
+      <Button
+        variant="quiet"
+        onPress={() => {
+          const heading = document.getElementById(HEADING_ID);
+          heading?.scrollIntoView?.({ block: 'start' });
+          heading?.focus({ preventScroll: true });
+        }}
+      >
+        {t('reader.quizzes.title')}
+      </Button>
+    </p>
   );
 }

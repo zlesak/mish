@@ -111,6 +111,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+const NO_ORIGIN = { author: '', source: '', license: '' };
+
 /** The hook as the form holds it: `opened` is the edited model, `added` the files chosen since. */
 function form(opened?: Model, added: FileEntry[] = []) {
   const onCreated = vi.fn();
@@ -147,7 +149,13 @@ function form(opened?: Model, added: FileEntry[] = []) {
         events,
         onCreated,
         reload: async () => undefined,
-        fields: { name, description: '', orientation: null, mainChoice: null },
+        fields: {
+          name,
+          description: '',
+          orientation: null,
+          origin: NO_ORIGIN,
+          mainChoice: null,
+        },
         uploads,
         built: tree,
         unplaced,

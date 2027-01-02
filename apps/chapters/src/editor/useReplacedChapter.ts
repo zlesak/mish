@@ -1,5 +1,5 @@
 // A write of the chapter from its own editor that is not a save of the form: a Moodle import into it, a version
-// restored. The editor then starts again from the new version.
+// restored (the editor then starts again from the new version), or its publication taken back.
 import type { RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { editorQueryKey } from '@mish/api-client';
@@ -13,8 +13,8 @@ export interface ReplacedChapterInput {
   events: RemoteAppProps['events'];
   guard: { isOpen: () => boolean };
   localDraft: { clear: (options: { offered: boolean }) => void };
-  /** A save has left this form open: its page reads nothing by itself. */
-  stayed: boolean;
+  /** The editor goes on over a new version of the chapter, its unsaved changes kept. */
+  onStay: (saved: Chapter) => void;
   reload: () => Promise<boolean>;
   openerRef: RefObject<string | undefined> | undefined;
   /** Closes the history. */
@@ -22,7 +22,7 @@ export interface ReplacedChapterInput {
 }
 
 export function useReplacedChapter(input: ReplacedChapterInput) {
-  const { events, guard, localDraft, stayed, reload, openerRef, close } = input;
+  const { events, guard, localDraft, onStay, reload, openerRef, close } = input;
   const { t } = useTranslation('chapters');
   const queryClient = useQueryClient();
 
@@ -33,15 +33,16 @@ export function useReplacedChapter(input: ReplacedChapterInput) {
    */
   function onImported(id: string) {
     localDraft.clear({ offered: true });
+    const own = editorQueryKey(getGetChapterQueryKey(id));
+    const reads = queryClient.getQueryCache().find({ queryKey: own, exact: true })?.isActive() === true;
     void invalidateCopies(queryClient, id, !guard.isOpen()).then(() => {
       // A read that failed starts no editor: a later one, for another reason, must not take the request up.
-      const key = editorQueryKey(getGetChapterQueryKey(id));
-      if (openerRef && queryClient.getQueryState(key)?.error) openerRef.current = undefined;
+      if (openerRef && queryClient.getQueryState(own)?.error) openerRef.current = undefined;
     });
     events.emit('content:changed', { kind: 'chapter', id });
     // The page of a chapter this form has just created reads nothing by itself; after `reload` the notice of the new
     // editor takes the keyboard.
-    if (stayed) void reload();
+    if (!reads) void reload();
     else if (openerRef) openerRef.current = 'import';
   }
 
@@ -76,5 +77,12 @@ export function useReplacedChapter(input: ReplacedChapterInput) {
     showToast({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
-  return { onImported, onVersionRestored };
+  /** The chapter is a draft again: only its state and version changed, so the form stays as it is. */
+  function onUnpublished(next: Chapter) {
+    void invalidateCopies(queryClient, next.id!, true);
+    events.emit('content:changed', { kind: 'chapter', id: next.id! });
+    onStay(next);
+  }
+
+  return { onImported, onVersionRestored, onUnpublished };
 }
