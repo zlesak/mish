@@ -1,0 +1,11 @@
+# One machine: the collector joins the network of compose.yaml and reaches Loki and Prometheus by name.
+services:
+  alloy:
+    networks:
+      - default
+      - monitoring
+
+networks:
+  monitoring:
+    external: true
+    name: ${MONITORING_NETWORK:-mish-monitoring}

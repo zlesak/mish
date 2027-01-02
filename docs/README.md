@@ -38,7 +38,7 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 
 Postupy pro provoz a vývoj ([rozcestník](runbooks/README.md), [plán údržby](runbooks/maintenance.md)): [lokální stack](runbooks/local-stack.md), [nasazení](runbooks/deploy.md),
 [záloha a obnova](runbooks/backup-restore.md), [e2e](runbooks/e2e.md), [CI](runbooks/ci.md),
-[analytika učení](runbooks/analytics.md), [snímky návodů](runbooks/guide-screenshots.md).
+[analytika učení](runbooks/analytics.md), [monitoring](runbooks/monitoring.md), [snímky návodů](runbooks/guide-screenshots.md).
 
 ## Záznamy o uzavření milníků
 

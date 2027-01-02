@@ -1,0 +1,311 @@
+# Alerts (Grafana-managed). Durations, windows and thresholds come from the environment (compose.yaml).
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: mish
+    folder: MISH
+    interval: $MONITORING_EVAL_INTERVAL
+    rules:
+      - uid: mish-site-down
+        title: Web neodpovídá
+        condition: C
+        for: $MONITORING_FOR_SHORT
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: Kontrola adresy aplikace selhává, nebo sběrač přestal posílat data.
+          description: Zkontrolujte stack aplikace a sběrač.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#site-down
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: probe_success < bool 1
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-server-errors
+        title: Chyby serveru
+        condition: C
+        for: $MONITORING_FOR
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Brána odpovídá chybou 5xx víc než u 5 % požadavků.
+          description: Přehled Chyby v Grafaně ukáže řádky aplikace.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#server-errors
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: (sum(count_over_time({dataset="nginx.access", level="error"}[$MONITORING_WINDOW])) / sum(count_over_time({dataset="nginx.access"}[$MONITORING_WINDOW])) > 0.05) and (sum(count_over_time({dataset="nginx.access", level="error"}[$MONITORING_WINDOW])) > $MONITORING_ERRORS_MIN)
+              instant: true
+              range: false
+              queryType: instant
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-not-ready
+        title: Databáze nebo přihlášení nejsou připravené
+        condition: C
+        for: $MONITORING_FOR_SHORT
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Aplikace hlásí, že MongoDB nebo Keycloak neodpovídá.
+          description: Řádek readiness check failed říká, která závislost.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#not-ready
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: sum(count_over_time({dataset="mish.health"} |= "readiness check failed"[2m])) > 0
+              instant: true
+              range: false
+              queryType: instant
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-disk-full
+        title: Dochází místo na disku
+        condition: C
+        for: $MONITORING_FOR_LONG
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Na sledovaném disku zbývá málo volného místa.
+          description: Uvolněte místo dřív, než se zastaví databáze.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#disk-full
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: min by (device) (node_filesystem_avail_bytes{mountpoint=~"/watch/.*"} / node_filesystem_size_bytes{mountpoint=~"/watch/.*"}) < bool $MONITORING_DISK_MIN_FREE
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-backup-missing
+        title: Záloha selhala nebo chybí
+        condition: C
+        for: $MONITORING_FOR_SHORT
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Poslední úspěšná záloha je příliš stará, nebo běh zálohy skončil chybou.
+          description: Podívejte se do logu zálohy.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#backup-missing
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: absent_over_time({dataset="backup"} |~ "backup .*mish-backup-[0-9]{8}T[0-9]{6}Z complete in" [$MONITORING_BACKUP_MAX_AGE]) or (sum(count_over_time({dataset="backup"} |~ "ERROR:|Failed:"[$MONITORING_WINDOW])) > 0)
+              instant: true
+              range: false
+              queryType: instant
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-certificate
+        title: Certifikát brzy vyprší
+        condition: C
+        for: $MONITORING_FOR_LONG
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: TLS certifikát webu brzy vyprší.
+          description: Obnovte certifikát brány.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#certificate
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: (probe_ssl_earliest_cert_expiry - time()) < bool $MONITORING_CERT_MIN_SECONDS
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-refused-logins
+        title: Mnoho odmítnutých přihlášení
+        condition: C
+        for: $MONITORING_FOR_SHORT
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Keycloak odmítá neobvykle mnoho přihlášení.
+          description: Může jít o hádání hesel nebo o poruchu přihlašování.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#refused-logins
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: sum(count_over_time({dataset="keycloak"} |~ "type=\"?LOGIN_ERROR"[$MONITORING_WINDOW])) > $MONITORING_LOGIN_ERRORS_MAX
+              instant: true
+              range: false
+              queryType: instant
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-denied
+        title: Mnoho odepřených přístupů
+        condition: C
+        for: $MONITORING_FOR_SHORT
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: V auditu je neobvykle mnoho odepřených přístupů.
+          description: Projděte přehled Audit.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#denied
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: sum(count_over_time({dataset="mish.audit"} |= "\"event.outcome\":\"denied\""[$MONITORING_WINDOW])) > $MONITORING_DENIED_MAX
+              instant: true
+              range: false
+              queryType: instant
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0
+      - uid: mish-upload-rejected
+        title: Antivirus odmítl nahraný soubor
+        condition: C
+        for: $MONITORING_FOR_SHORT
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Nahraný soubor neprošel antivirovou kontrolou a byl smazán.
+          description: Dohledejte záznam v přehledu Audit.
+          runbook_url: https://github.com/zlesak/mish/blob/main/docs/runbooks/monitoring.md#upload-rejected
+        labels: {}
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: sum(count_over_time({dataset="mish.audit"} |= "\"mish.reason\":\"MALWARE_DETECTED\""[$MONITORING_WINDOW])) > 0
+              instant: true
+              range: false
+              queryType: instant
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params:
+                      - 0

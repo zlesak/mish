@@ -13,6 +13,7 @@ Infrastruktura v1 podle [ADR 0001](../docs/adr/0001-stack-v1.md) a [ADR 0002](..
 | `keycloak/` | realm `mish` (testovací uživatelé a role) |
 | `mongo/` | healthcheck a založení uživatele aplikace |
 | `backup/` | záloha a obnova (`backup.sh`, `restore.sh`) |
+| `monitoring/` | volitelný monitoring (logy, přehledy, upozornění), samostatné compose projekty |
 | `security/` | trivy gate a SBOM image |
 | `scripts/` | `smoke.sh` a sondy (SSE, rate limit, clamd) |
 | `app-placeholder/` | zástupná služba `app` pro samotnou infrastrukturu (bez vydání) |
@@ -22,6 +23,7 @@ Infrastruktura v1 podle [ADR 0001](../docs/adr/0001-stack-v1.md) a [ADR 0002](..
 - [Lokální stack](../docs/runbooks/local-stack.md): spuštění, porty, uživatelé testovacího realmu.
 - [Nasazení](../docs/runbooks/deploy.md): vydání, rollback, seed data, VM.
 - [Záloha a obnova](../docs/runbooks/backup-restore.md).
+- [Monitoring](../docs/runbooks/monitoring.md).
 - [E2E](../docs/runbooks/e2e.md) a [CI](../docs/runbooks/ci.md): jak se stack používá v testech a kdy ho CI staví.
 
 Tajemství nepatří do repozitáře; v repu jsou jen `*.example` a hodnoty testovacího realmu.

@@ -1,0 +1,8 @@
+apiVersion: 1
+providers:
+  - name: mish
+    folder: MISH
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/mish/dashboards

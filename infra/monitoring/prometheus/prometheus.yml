@@ -1,0 +1,3 @@
+# Prometheus only stores what the collector sends (remote write); it scrapes nothing itself.
+global:
+  scrape_interval: 30s

@@ -1,0 +1,4 @@
+monitoring.env
+*.env
+!*.env.example
+certs/
