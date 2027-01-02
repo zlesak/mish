@@ -334,6 +334,8 @@ describe('hostile archives: refused, with memory measured', () => {
     expect(growth).toBeLessThan(16 * MiB);
   });
 
+  // About 64 MiB of pages go through parse5 one character at a time: coverage instrumentation makes that about ten
+  // times slower, past the usual limit of a test in the nightly run (coverage.yml). Only this test gets a longer one.
   it('many pages at the page cap stop at the read total (tooLarge), one page in memory at a time', async () => {
     const big = page(`<p>${'a'.repeat(IMPORT_LIMITS.htmlBytes - 100)}</p>`);
     const items = Array.from({ length: 80 }, (_, i) => ({ ref: `r${i}`, title: `S${i}` }));
@@ -348,7 +350,7 @@ describe('hostile archives: refused, with memory measured', () => {
     console.info(`[M2-11 measure] 80 × 1 MiB pages: peak growth ${(growth / MiB).toFixed(1)} MiB`);
     // Pages are converted one by one (the text of earlier ones stays as blocks: ≤ the document budget).
     expect(growth).toBeLessThan(96 * MiB);
-  });
+  }, 60_000);
 
   it('worst page for parse5 (1 MiB of attributes on one tag) stays bounded; measured', async () => {
     const attrs = Array.from({ length: 200_000 }, (_, i) => `a${i.toString(36)}`).join(' ');
