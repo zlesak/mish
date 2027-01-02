@@ -327,6 +327,7 @@ function Score({ result }: { result: QuizResultStudent['last'] | QuickQuizResult
     <span className={styles.score}>
       <span>{format.percentage(result.percentage, { score: { passPercent } })}</span>
       <StatusBadge tone={gradeTone[grade]} label={words[grade]} />
+      {result.missedDueAt ? <StatusBadge tone="warning" label={t('results.meta.late')} /> : null}
     </span>
   );
 }

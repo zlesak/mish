@@ -45,6 +45,7 @@ describe('Problem (KD-02, docs/api/common.yaml)', () => {
     ['ATTEMPT_CLOSED', 409],
     ['ATTEMPT_LIMIT_REACHED', 422],
     ['QUIZ_NEEDS_REPAIR', 422],
+    ['QUIZ_PAST_DUE', 422],
     ['ANSWER_INVALID', 422],
     ['AREA_NOT_FOUND', 422],
     ['IMAGE_QUOTA_EXCEEDED', 422],

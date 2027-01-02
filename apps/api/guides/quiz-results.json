@@ -103,6 +103,13 @@
       }
     },
     {
+      "id": "pdue",
+      "type": "paragraph",
+      "data": {
+        "text": "Má-li kvíz termín, stojí u pokusu odevzdaného po něm <i>Po termínu</i>: v tabulce studentů, ve výpisu výsledků i ve výsledku samotném, kde je i datum termínu. <b>Přehled kvízu</b> navíc ukáže, kolik pokusů bylo odevzdáno po termínu. Pokus, který uzavřel server po vypršení časového limitu, se posuzuje podle chvíle, kdy čas vypršel."
+      }
+    },
+    {
       "id": "h7",
       "type": "header",
       "data": {

@@ -93,7 +93,8 @@
       "attempt": "Attempt:",
       "chapter": "Chapter:",
       "noChapter": "Not tied to a chapter",
-      "expired": "Submitted after time ran out"
+      "expired": "Submitted after time ran out",
+      "late": "Late"
     },
     "open": "Open",
     "overviewLink": "Quiz overview",
@@ -126,7 +127,8 @@
     "summary": {
       "attempts": "Submitted attempts",
       "students": "Students",
-      "average": "Average score"
+      "average": "Average score",
+      "late": "Handed in late"
     },
     "fewStudents": "These numbers come from the attempts of only {count, plural, one {one student} other {# students}}, so they may say something about a particular person.",
     "studentsLink": "Results of individual students",

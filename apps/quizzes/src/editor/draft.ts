@@ -12,6 +12,7 @@ import {
   type QuestionInput,
   type QuestionType,
 } from '@mish/quiz-core';
+import { instantToLocal, localToInstant } from '@mish/i18n';
 import type { QuestionWithKey, QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 
 /** An option, an ordering item, a matching side or an accepted answer; `id` is the `itemId` (a temporary one when new). */
@@ -66,7 +67,32 @@ export interface Draft {
   showCorrectAnswers: boolean;
   /** Per cent as typed, 1–100. */
   passPercent: string;
+  /** QZ-093: whether the quiz has a date; the day and time are what the fields hold, in the browser's zone. */
+  due: boolean;
+  dueDay: string;
+  dueTime: string;
+  closeAfterDue: boolean;
   questions: DraftQuestion[];
+}
+
+/** The time a newly ticked date starts with: the end of the chosen day. */
+export const DUE_TIME_DEFAULT = '23:59';
+
+const NO_DUE = { due: false, dueDay: '', dueTime: DUE_TIME_DEFAULT, closeAfterDue: false } as const;
+
+function dueFields(quiz: Pick<QuizWithAnswers, 'dueAt' | 'closeAfterDue'>) {
+  if (!quiz.dueAt) return NO_DUE;
+  const { day, time } = instantToLocal(quiz.dueAt);
+  return { due: true, dueDay: day, dueTime: time, closeAfterDue: quiz.closeAfterDue === true };
+}
+
+/** The instant the fields say; '' while they do not say one, which the check reports (QUIZ_DUE_INVALID). */
+export function dueInstant(day: string, time: string): string {
+  try {
+    return localToInstant(day, time).toISOString();
+  } catch {
+    return '';
+  }
 }
 
 /** A random id; the server replaces every item id it did not store itself (R41), so these never reach other users. */
@@ -123,6 +149,7 @@ export function emptyDraft(): Draft {
     maxAttempts: '',
     showCorrectAnswers: false,
     passPercent: String(PASS_PERCENT_DEFAULT),
+    ...NO_DUE,
     questions: [createQuestion('SINGLE_CHOICE')],
   };
 }
@@ -205,6 +232,7 @@ export function fromQuiz(quiz: QuizWithAnswers): Draft {
     maxAttempts: quiz.maxAttempts == null ? '' : String(quiz.maxAttempts),
     showCorrectAnswers: quiz.showCorrectAnswers,
     passPercent: String(passPercentOf(quiz.passPercent)),
+    ...dueFields(quiz),
     questions: quiz.questions.map(fromStored),
   };
 }
@@ -228,6 +256,8 @@ export function toInput(draft: Draft): QuizInput {
     showCorrectAnswers: draft.showCorrectAnswers,
     // A copy kept in the browser before the field existed has none.
     passPercent: whole(draft.passPercent ?? String(PASS_PERCENT_DEFAULT)),
+    dueAt: draft.due ? dueInstant(draft.dueDay, draft.dueTime) : null,
+    closeAfterDue: draft.due === true && draft.closeAfterDue,
     questions: draft.questions.map(questionInput),
   };
 }

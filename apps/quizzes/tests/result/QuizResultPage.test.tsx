@@ -78,6 +78,18 @@ describe('result summary', () => {
     ]);
   });
 
+  it('#1058: says that an attempt was handed in after the date, and only then', async () => {
+    const [before] = t('result.lateNote', { date: '|' }).split('|');
+    serve(result({ missedDueAt: '2026-11-20T12:00:00.000Z' }));
+    render(remote(i18n, PATH));
+    expect(await screen.findByText((text) => text.startsWith(before!) && text.includes('2026'))).toBeTruthy();
+    cleanup();
+    serve(result());
+    render(remote(i18n, PATH));
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByText((text) => text.startsWith(before!))).toBeNull();
+  });
+
   it('ASM-007: showing a result neither starts nor reads an attempt; 89.6 % reads "89 %" next to "good" (NIT-8)', async () => {
     const fake = fakeApi({
       'GET /api/results/r1': () => json(result({ percentage: 89.6, totalScore: 448, maxScore: 500 })),

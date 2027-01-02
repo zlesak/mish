@@ -10,6 +10,7 @@
   "ATTEMPT_CLOSED": "Pokus o kvíz už je uzavřený, odpověď se neuložila. Výsledek najdete v přehledu výsledků.",
   "ATTEMPT_LIMIT_REACHED": "{hasParams, select, no {Tento kvíz už nemůžete vyplnit znovu, vyčerpali jste všechny pokusy.} other {Tento kvíz už nemůžete vyplnit znovu, vyčerpali jste {maxAttempts, plural, one {# pokus} few {# pokusy} other {# pokusů}}.}}",
   "QUIZ_NEEDS_REPAIR": "Kvíz teď nejde spustit, protože jeho otázka odkazuje na model nebo oblast, která už není dostupná. Dejte vědět vyučujícímu.",
+  "QUIZ_PAST_DUE": "Termín tohoto kvízu už uplynul, nový pokus nejde zahájit.",
   "ANSWER_INVALID": "Odpověď se nepodařilo uložit, protože neodpovídá otázce. Obnovte stránku a odpovězte znovu.",
   "AREA_NOT_FOUND": "Vybraná oblast už v textuře modelu není. Vyberte v otázce oblast znovu.",
   "GROUP_SYNCED": "Skupinu synchronizovanou z Moodlu nelze upravovat ručně.",

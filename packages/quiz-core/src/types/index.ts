@@ -86,6 +86,10 @@ export interface Quiz {
   readonly showCorrectAnswers: boolean;
   /** Per cent of the points needed to pass, 1–100 (#1021); a quiz stored without it has `passPercentOf`'s 60. */
   readonly passPercent?: number;
+  /** QZ-093: the instant the quiz is to be done by (UTC, ISO 8601); absent or null = none. */
+  readonly dueAt?: string | null;
+  /** QZ-093: after `dueAt` no new attempt starts; absent = the date only informs. */
+  readonly closeAfterDue?: boolean;
   readonly questions: readonly Question[];
 }
 
@@ -111,6 +115,8 @@ export interface QuizInput {
   readonly maxAttempts?: number | null;
   readonly showCorrectAnswers?: boolean;
   readonly passPercent?: number;
+  readonly dueAt?: string | null;
+  readonly closeAfterDue?: boolean;
   readonly questions: readonly QuestionInput[];
 }
 

@@ -176,6 +176,10 @@
     "question": {
       "hide": "Skrýt otázku",
       "show": "Zobrazit otázku"
+    },
+    "closedByDate": {
+      "title": "Kvíz je uzavřený",
+      "text": "Termín byl {date}. Nový pokus už nejde zahájit."
     }
   },
   "result": {
@@ -207,6 +211,7 @@
     "correctCountValue": "{correct} z {total} otázek",
     "submittedAt": "Odesláno",
     "expiredNote": "Odesláno po vypršení času",
+    "lateNote": "Odevzdáno po termínu, který byl {date}.",
     "chapter": "Kapitola",
     "attempt": "Pokus",
     "hiddenTitle": "Správné odpovědi vyučující nezveřejnil",

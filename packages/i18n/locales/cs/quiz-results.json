@@ -93,7 +93,8 @@
       "attempt": "Pokus:",
       "chapter": "Kapitola:",
       "noChapter": "Není vázáno na kapitolu",
-      "expired": "Odesláno po vypršení času"
+      "expired": "Odesláno po vypršení času",
+      "late": "Po termínu"
     },
     "open": "Otevřít",
     "overviewLink": "Přehled kvízu",
@@ -126,7 +127,8 @@
     "summary": {
       "attempts": "Odevzdaných pokusů",
       "students": "Studentů",
-      "average": "Průměrná úspěšnost"
+      "average": "Průměrná úspěšnost",
+      "late": "Odevzdáno po termínu"
     },
     "fewStudents": "Čísla vycházejí jen z {count, plural, one {pokusů jednoho studenta} few {pokusů # studentů} other {pokusů # studentů}}, mohou tedy vypovídat o konkrétním člověku.",
     "studentsLink": "Výsledky jednotlivých studentů",

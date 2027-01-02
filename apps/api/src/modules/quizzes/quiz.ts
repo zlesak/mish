@@ -36,6 +36,10 @@ export interface QuizDocument {
   showCorrectAnswers: boolean;
   /** #1021: missing on a quiz stored without it = 60 (`passPercentOf`). */
   passPercent?: number;
+  /** QZ-093: the instant the quiz is to be done by; missing or null = none. */
+  dueAt?: Date | null;
+  /** QZ-093: no new attempt after `dueAt`. */
+  closeAfterDue?: boolean;
   questions: Question[];
   /** Derived (quizModelIds): models of the texture questions, distinct, in question order. */
   modelIds: string[];
@@ -95,6 +99,7 @@ export function toCoreQuiz(doc: QuizDocument): Quiz {
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
     passPercent: passPercentOf(doc.passPercent),
+    ...(doc.dueAt ? { dueAt: doc.dueAt.toISOString(), closeAfterDue: doc.closeAfterDue === true } : {}),
     questions: doc.questions,
   };
 }
@@ -118,6 +123,10 @@ export interface QuickQuizView {
   readonly maxAttempts: number | null;
   readonly showCorrectAnswers: boolean;
   readonly passPercent: number;
+  readonly dueAt: string | null;
+  readonly closeAfterDue: boolean;
+  /** QZ-093: `dueAt` is over by the server's clock at this read. */
+  readonly pastDue: boolean;
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
@@ -125,8 +134,12 @@ export interface QuickQuizView {
   readonly issueCount?: number;
 }
 
+/** QZ-093: the instant itself still counts, the millisecond after it does not. */
+export const isPastDue = (dueAt: Date | null | undefined, now: Date): boolean =>
+  !!dueAt && now.getTime() > dueAt.getTime();
+
 /** QuickQuiz: list, summary, state changes. No questions, nothing of the key. */
-export function toQuickView(doc: Omit<QuizDocument, 'questions'>): QuickQuizView {
+export function toQuickView(doc: Omit<QuizDocument, 'questions'>, now: Date = new Date()): QuickQuizView {
   return {
     id: doc._id,
     name: doc.name,
@@ -144,6 +157,9 @@ export function toQuickView(doc: Omit<QuizDocument, 'questions'>): QuickQuizView
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
     passPercent: passPercentOf(doc.passPercent),
+    dueAt: doc.dueAt?.toISOString() ?? null,
+    closeAfterDue: doc.closeAfterDue === true,
+    pastDue: isPastDue(doc.dueAt, now),
     questionCount: doc.questionCount,
     maxScore: doc.maxScore,
     hasTextureQuestion: doc.hasTextureQuestion,
@@ -311,6 +327,8 @@ export const quizInputSchema = z.object({
   maxAttempts: z.number().nullable(),
   showCorrectAnswers: z.boolean(),
   passPercent: z.number().optional(),
+  dueAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  closeAfterDue: z.boolean().optional(),
   questions: z.array(questionInput),
 });
 export type QuizInputShape = z.infer<typeof quizInputSchema>;

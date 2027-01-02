@@ -71,6 +71,19 @@ describe('students of a quiz (#1000)', () => {
     expect([asked.get('quizId'), asked.get('userId'), asked.get('learnersOnly')]).toEqual(['q1', 'bart-sub', 'true']);
   });
 
+  it('#1058: marks the attempt handed in after the date of the quiz, and only that one', async () => {
+    const base = spy.getMockImplementation()!;
+    spy.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).includes('/api/results/students')
+        ? json(page([{ ...student, last: { ...student.last, missedDueAt: '2026-11-20T10:00:00.000Z' } }]))
+        : base(input),
+    );
+    render(remote(i18n, PATH));
+    const row = (await screen.findByRole('button', { name: 'Bart Student' })).closest('tr')!;
+    expect(within(row).getAllByText(t('results.meta.late'))).toHaveLength(1);
+    spy.mockImplementation(base);
+  });
+
   it('the name and the order go to the server', async () => {
     render(remote(i18n, `${PATH}?q=nikdo&sort=bestPercentage`));
     expect(await screen.findByText(t('students.noMatch.title'))).toBeTruthy();

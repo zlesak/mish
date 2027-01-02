@@ -10,6 +10,7 @@
   "ATTEMPT_CLOSED": "The quiz attempt is already closed; the answer was not saved. You can find the result in your results.",
   "ATTEMPT_LIMIT_REACHED": "{hasParams, select, no {You cannot take this quiz again; you have used all attempts.} other {You cannot take this quiz again; you have used {maxAttempts, plural, one {# attempt} other {# attempts}}.}}",
   "QUIZ_NEEDS_REPAIR": "The quiz cannot be started now because one of its questions refers to a model or area that is no longer available. Let your teacher know.",
+  "QUIZ_PAST_DUE": "The due date of this quiz has passed; a new attempt cannot be started.",
   "ANSWER_INVALID": "The answer could not be saved because it does not match the question. Reload the page and answer again.",
   "AREA_NOT_FOUND": "The selected area is no longer in the model's texture. Select the area in the question again.",
   "GROUP_SYNCED": "A group synchronised from Moodle cannot be edited manually.",

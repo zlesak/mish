@@ -176,6 +176,10 @@
     "question": {
       "hide": "⟦Škřýýť óťáážků⟧",
       "show": "⟦Žóóbřážííť óťáážků⟧"
+    },
+    "closedByDate": {
+      "title": "⟦Kvííž jě ůůžávřěěňý⟧",
+      "text": "⟦Ťěěřmíň býýl {date}. Ňóóvý póókůš ůůž ňějďěě žáháájíť.⟧"
     }
   },
   "result": {
@@ -207,6 +211,7 @@
     "correctCountValue": "⟦{correct} ž {total} óóťážěěk⟧",
     "submittedAt": "⟦ÓÓďěšlááňó⟧",
     "expiredNote": "⟦ÓÓďěšlááňó póó výpřšěěňí čáášů⟧",
+    "lateNote": "⟦ÓÓďěvžďááňó póó ťěřmííňů, kťěěřý býýl {date}.⟧",
     "chapter": "⟦Káápíťóólá⟧",
     "attempt": "⟦Póókůš⟧",
     "hiddenTitle": "⟦Špřáávňé óóďpóvěěďí výýůčůůjíčíí ňěžvěěřějňííl⟧",

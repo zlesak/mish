@@ -342,6 +342,20 @@ export const ListQuizzesResponse = zod
                 .describe(
                   'Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n',
                 ),
+              dueAt: zod.iso
+                .datetime({ offset: true })
+                .nullish()
+                .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+              closeAfterDue: zod
+                .boolean()
+                .optional()
+                .describe(
+                  '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+                ),
+              pastDue: zod
+                .boolean()
+                .optional()
+                .describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
               questionCount: zod
                 .int()
                 .min(listQuizzesResponseTwoElementsItemTwoQuestionCountMin)
@@ -511,6 +525,16 @@ export const CreateQuizBody = zod
       .describe(
         'Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,\n`pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.\n',
       ),
+    dueAt: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe(
+        'Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez\nhodnoty si upravovaný kvíz nechá svůj.\n',
+      ),
+    closeAfterDue: zod
+      .boolean()
+      .optional()
+      .describe('Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny.'),
     questions: zod
       .array(
         zod
@@ -1176,6 +1200,17 @@ export const CreateQuizResponse = zod
         .max(createQuizResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(createQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(createQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -1886,6 +1921,17 @@ export const GetQuizResponse = zod
         .max(getQuizResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(getQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -2401,6 +2447,16 @@ export const UpdateQuizBody = zod
       .describe(
         'Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,\n`pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.\n',
       ),
+    dueAt: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe(
+        'Termín kvízu (QZ-093), smí být i v minulosti, ale jen v letech 2000–2999 (UTC). `null` termín zruší; bez\nhodnoty si upravovaný kvíz nechá svůj.\n',
+      ),
+    closeAfterDue: zod
+      .boolean()
+      .optional()
+      .describe('Po termínu nejde zahájit nový pokus; bez termínu nemá význam. Bez hodnoty beze změny.'),
     questions: zod
       .array(
         zod
@@ -3079,6 +3135,17 @@ export const UpdateQuizResponse = zod
         .max(updateQuizResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(updateQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(updateQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3752,6 +3819,17 @@ export const GetQuizSummaryResponse = zod
         .max(getQuizSummaryResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(getQuizSummaryResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizSummaryResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3986,6 +4064,17 @@ export const GetQuizWithAnswersResponse = zod
         .max(getQuizWithAnswersResponseOneTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(getQuizWithAnswersResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizWithAnswersResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4644,6 +4733,17 @@ export const PublishQuizResponse = zod
         .max(publishQuizResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(publishQuizResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(publishQuizResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4793,6 +4893,17 @@ export const UnpublishQuizResponse = zod
         .max(unpublishQuizResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(unpublishQuizResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(unpublishQuizResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4952,6 +5063,17 @@ export const ChangeQuizOwnerResponse = zod
         .max(changeQuizOwnerResponseTwoPassPercentMax)
         .optional()
         .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
+      dueAt: zod.iso
+        .datetime({ offset: true })
+        .nullish()
+        .describe('Termín, do kdy se má kvíz vyplnit (QZ-093); `null` = bez termínu.'),
+      closeAfterDue: zod
+        .boolean()
+        .optional()
+        .describe(
+          '`true` = po `dueAt` nejde zahájit nový pokus (`422 QUIZ_PAST_DUE`); `false` = termín jen informuje.\n',
+        ),
+      pastDue: zod.boolean().optional().describe('Termín už podle hodin serveru uplynul (v okamžiku odpovědi).'),
       questionCount: zod.int().min(changeQuizOwnerResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(changeQuizOwnerResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod

@@ -183,6 +183,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R44) zápis odpovědi do uzavřeného pokusu (po `deadline` + 15 s nebo po odevzdání); odevzdání uzavřeného pokusu chybou není (`200` s výsledkem) | 409 | `/problems/attempt-closed` | `ATTEMPT_CLOSED` | `resultId` |
 | (nové, R44) nový pokus nad `maxAttempts` kvízu | 422 | `/problems/attempt-limit-reached` | `ATTEMPT_LIMIT_REACHED` | `maxAttempts` |
 | (nové, R43) spuštění kvízu, jehož otázka už neodpovídá modelu (model nepublikovaný, oblast zmizela) | 422 | `/problems/quiz-needs-repair` | `QUIZ_NEEDS_REPAIR` | – |
+| (nové, #1058) nový pokus po termínu kvízu, který se termínem uzavírá (QZ-093) | 422 | `/problems/quiz-past-due` | `QUIZ_PAST_DUE` | `dueAt` |
 | (nové, R42, R48) odpověď studenta neodpovídá snímku pokusu (neznámá otázka, jiný typ, `itemId` mimo otázku, neznámé písmeno, text nad 1000 znaků); hláška klíč neprozradí | 422 | `/problems/answer-invalid` | `ANSWER_INVALID` | v `errors[]` (`pointer` nebo `parameter`) |
 | (nové, R43) barva oblasti otázky na texturu není oblastí textury (uložení i publikování kvízu); po v1 (PV-6) `areaId` neexistuje v aktuální verzi modelu | 422 | `/problems/area-not-found` | `AREA_NOT_FOUND` | v `errors[]` (`pointer` `/questions/{i}/key/areaColor`, po v1 `/questions/{i}/key/areaId`) |
 | neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
