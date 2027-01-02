@@ -3,7 +3,7 @@ import type { MongoClient } from 'mongodb';
 import type { ServerFlags } from '@mish/flags/server';
 import { KIT_MONGO } from '@mish/service-kit';
 import { ResultUseSource } from '../../assessment';
-import { ChaptersPublicApi, ChapterUseSource } from '../../chapters';
+import { CHAPTER_NAMES_LIMIT, ChaptersPublicApi, ChapterUseSource } from '../../chapters';
 import { CourseUseSource } from '../../courses';
 import { FEATURE_FLAGS } from '../../flags';
 import { ModelUseSource } from '../../models';
@@ -11,13 +11,12 @@ import { QuizUseSource } from '../../quizzes';
 import { UsersUseSource } from '../../users';
 import { chapterOpeners } from './chapter-openers';
 import {
-  courseFigures,
-  fromMinimum,
-  SUMMARY_MAX_CHAPTERS,
+  buildSummary,
   SUMMARY_MAX_COURSES,
   SUMMARY_MIN_STUDENTS,
   SUMMARY_TIME_ZONE,
   summaryRange,
+  type ReadChapter,
   type UseSummary,
 } from './use-summary';
 
@@ -67,34 +66,29 @@ export class UseSummaryService {
       this.results.studentsByMonth(from, SUMMARY_TIME_ZONE),
       this.results.byStudentAndChapter(from),
       this.courses.published(SUMMARY_MAX_COURSES + 1),
-      // Twice as many as shown: a deleted chapter keeps its records and is left out below.
-      chapterOpeners(this.mongo.db(), from, SUMMARY_MIN_STUDENTS, 2 * SUMMARY_MAX_CHAPTERS),
+      chapterOpeners(this.mongo.db(), from, SUMMARY_MIN_STUDENTS),
       this.flags.isEnabled('analytics.collect'),
     ]);
-    const names = await this.chapterNames.getChapterNames(openers.map((o) => o.chapterId));
-    const figures = courseFigures(published.slice(0, SUMMARY_MAX_COURSES), results);
-    return {
-      computedAt: now.toISOString(),
-      fromMonth: months[0]!,
-      toMonth: months.at(-1)!,
-      minStudents: SUMMARY_MIN_STUDENTS,
+    // A deleted chapter keeps its records: it is dropped here, before the list is cut.
+    const readers: ReadChapter[] = [];
+    for (let i = 0; i < openers.length; i += CHAPTER_NAMES_LIMIT) {
+      const part = openers.slice(i, i + CHAPTER_NAMES_LIMIT);
+      const names = await this.chapterNames.getChapterNames(part.map((o) => o.chapterId));
+      for (const o of part) {
+        const name = names.get(o.chapterId);
+        if (name !== undefined) readers.push({ ...o, name });
+      }
+    }
+    return buildSummary({
+      computedAt: now,
+      months,
       content: { chapters, models, quizzes, courses },
-      months: months.map((month) => ({
-        month,
-        lastRequestPeople: lastRequests.get(month) ?? 0,
-        quizStudents: fromMinimum(quizStudents.get(month) ?? 0),
-      })),
-      attempts: figures.attempts,
-      readChapters: {
-        recording,
-        chapters: openers
-          .flatMap((o) => {
-            const name = names.get(o.chapterId);
-            return name === undefined ? [] : [{ chapterId: o.chapterId, name, students: o.students }];
-          })
-          .slice(0, SUMMARY_MAX_CHAPTERS),
-      },
-      courses: { truncated: published.length > SUMMARY_MAX_COURSES, rows: figures.rows },
-    };
+      lastRequests,
+      quizStudents,
+      results,
+      courses: published,
+      readers,
+      recording,
+    });
   }
 }

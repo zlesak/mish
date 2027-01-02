@@ -14,7 +14,7 @@ let UsagePage: ComponentType;
 let fail = false;
 let empty = false;
 
-const month = (m: string, quizStudents: number | null) => ({ month: m, lastRequestPeople: 7, quizStudents });
+const month = (m: string, quizStudents: number | null) => ({ month: m, lastRequestPeople: 30, quizStudents });
 const count = { published: 3, drafts: 1 };
 const summary = () => ({
   computedAt: '2027-01-02T09:00:00Z',
@@ -22,33 +22,19 @@ const summary = () => ({
   toMonth: '2027-01',
   minStudents: 10,
   content: { chapters: count, models: count, quizzes: count, courses: count },
-  months: [month('2026-12', null), month('2027-01', 12)],
-  attempts: empty ? { status: 'few', count: null } : { status: 'withheld', count: null },
+  months: [month('2026-12', null), month('2027-01', 20)],
+  attempts: empty ? null : 40,
   readChapters: {
     recording: !empty,
-    chapters: empty ? [] : [{ chapterId: 'c1', name: '=HYPERLINK("x");Lebka', students: 11 }],
+    chapters: empty ? [] : [{ chapterId: 'c1', name: '=HYPERLINK("x");Lebka', students: 10 }],
   },
   courses: {
     truncated: false,
     rows: empty
       ? []
       : [
-          {
-            courseId: 'k1',
-            name: 'Anatomie',
-            status: 'shown',
-            students: 11,
-            attempts: 23,
-            averagePercent: 71,
-          },
-          {
-            courseId: 'k2',
-            name: '@Seminář',
-            status: 'few',
-            students: null,
-            attempts: null,
-            averagePercent: null,
-          },
+          { courseId: 'k1', name: 'Anatomie', students: 10, attempts: 20, averagePercent: 70 },
+          { courseId: 'k2', name: '@Seminář', students: null, attempts: null, averagePercent: null },
         ],
   },
 });
@@ -83,14 +69,14 @@ const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`usage:$
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!;
 
 describe('the summary of use', () => {
-  it('has one h1, says "fewer than 10" instead of a small number and why a total is missing', async () => {
+  it('has one h1, says that the numbers are rounded and "fewer than 10" instead of a small one', async () => {
     show();
     expect(screen.getByText(t('loading'))).toBeTruthy();
     await screen.findByRole('rowheader', { name: 'Anatomie' });
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(within(rowOf('@Seminář')).getByRole('cell').textContent).toBe(t('fewerStudents', { min: 10 }));
     expect(screen.getAllByRole('cell', { name: t('fewer', { min: 10 }) })).toHaveLength(1);
-    expect(screen.getAllByText(t('withheldHint', { min: 10 })).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(t('limit'))).toHaveLength(1);
   });
 
   it('downloads the same numbers and limits as a CSV for Czech Excel, formulas made harmless', async () => {
@@ -112,11 +98,12 @@ describe('the summary of use', () => {
     const lines = new TextDecoder().decode(bytes).split('\r\n');
     const few = t('fewer', { min: 10 });
     expect(lines).toContain(`@Seminář;${few};${few};${few}`.replace('@', "'@"));
-    expect(lines).toContain('Anatomie;11;23;71');
-    expect(lines).toContain(`"'=HYPERLINK(""x"");Lebka";11`);
-    expect(lines).toContain(`${t('attempts.title')};${t('withheld')}`);
-    expect(lines.some((line) => line.endsWith(`;7;${few}`))).toBe(true);
-    expect(lines.some((line) => line.endsWith(';7;12'))).toBe(true);
+    expect(lines).toContain('Anatomie;10;20;70');
+    expect(lines).toContain(`"'=HYPERLINK(""x"");Lebka";10`);
+    expect(lines).toContain(t('limit'));
+    expect(lines).toContain(`${t('attempts.title')};40`);
+    expect(lines.some((line) => line.endsWith(`;30;${few}`))).toBe(true);
+    expect(lines.some((line) => line.endsWith(';30;20'))).toBe(true);
   });
 
   it('says what is empty', async () => {

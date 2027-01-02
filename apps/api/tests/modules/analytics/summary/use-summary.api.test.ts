@@ -10,6 +10,7 @@ import { parse } from 'yaml';
 import { captureLogger, createTestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { createApp } from '../../../../src/create-app';
+import { chapterOpeners, openersPipeline } from '../../../../src/modules/analytics/summary/chapter-openers';
 import { runMigrations } from '../../../../src/migrations/run-migrations';
 
 // #1061: getUseSummary of the app as main.ts builds it (real matrix, real Mongo), over seeded documents of every module.
@@ -31,7 +32,7 @@ beforeAll(async () => {
   await runMigrations({ url: t.url });
   const put = (name: string, docs: Record<string, unknown>[]) => t.db.collection(name).insertMany(docs as never[]);
   await put('users', [
-    ...many(3, (i) => ({ _id: `u${i}`, name: `Person ${i}`, roles: ['student'], lastSeen: recent })),
+    ...many(23, (i) => ({ _id: `u${i}`, name: `Person ${i}`, roles: ['student'], lastSeen: recent })),
     { _id: 'gone', name: 'Person gone', roles: ['student'], lastSeen: old },
   ]);
   await put('chapters', [
@@ -77,7 +78,8 @@ beforeAll(async () => {
     { ...opened('pseudo-0', 'c1'), _id: 'again' },
     // Ten, one of them with an objection: nine are left.
     ...many(10, (i) => opened(`pseudo-${i}`, 'c2')),
-    ...many(12, (i) => opened(`pseudo-${i}`, 'c-deleted')),
+    // Deleted chapters with more readers than any other take no place of the list.
+    ...many(25, (d) => many(30, (i) => opened(`pseudo-${i}`, `c-deleted-${d}`))).flat(),
   ]);
   await put('analytics_preferences', [{ _id: 'pseudo-9', objection: true, updated: recent }]);
 
@@ -129,16 +131,24 @@ describe('getUseSummary', () => {
       courses: { published: 2, drafts: 1 },
     });
     expect(body.months).toHaveLength(12);
-    // Three seeded people and the asking administrator; refused requests record nobody.
-    expect(body.months.at(-1)).toEqual({ month: month(recent), lastRequestPeople: 4, quizStudents: 11 });
-    expect(body.months[0]).toMatchObject({ lastRequestPeople: 0, quizStudents: null });
-    // The 9 of the other course could be had from a total.
-    expect(body.attempts).toEqual({ status: 'withheld', count: null });
+    // 23 seeded people and the asking administrator: 24 → 20. Refused requests record nobody.
+    expect(body.months.at(-1)).toEqual({ month: month(recent), lastRequestPeople: 20, quizStudents: 10 });
+    expect(body.months[0]).toMatchObject({ lastRequestPeople: null, quizStudents: null });
+    expect(body.attempts).toBe(20);
     expect(body.courses.rows).toEqual([
-      { courseId: 'k1', name: 'Anatomie', status: 'shown', students: 11, attempts: 11, averagePercent: 80 },
-      { courseId: 'k2', name: 'Seminář', status: 'few', students: null, attempts: null, averagePercent: null },
+      { courseId: 'k1', name: 'Anatomie', students: 10, attempts: 10, averagePercent: 80 },
+      { courseId: 'k2', name: 'Seminář', students: null, attempts: null, averagePercent: null },
     ]);
     expect(body.readChapters.chapters).toEqual([{ chapterId: 'c1', name: 'Lebka', students: 10 }]);
     expect(JSON.stringify(body)).not.toMatch(/student-|teacher-|Person|pseudo-|"u\d"/);
+  });
+
+  it('reads the opened chapters through their own index, not every record of the year', async () => {
+    const explained = await t.db
+      .collection('analytics_statements')
+      .aggregate(openersPipeline(old, 10, ['pseudo-9']))
+      .explain('queryPlanner');
+    expect(JSON.stringify(explained)).toContain('chapter_opened');
+    expect((await chapterOpeners(t.db, old, 10)).length).toBe(26);
   });
 });

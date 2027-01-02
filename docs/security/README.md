@@ -286,7 +286,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `analytics.preferences-own` | `updateMyLearningPreferences` (planned, AN-8) | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve fázi 3. |
 | `analytics.export` | `startLearningExport` (AN-9) | ne | ne | **ano** | Nové ve fázi 3. |
 | `analytics.export-download` | `downloadLearningExport` (AN-9) | ne | ne | **ano** – spustil ji (jinak 403) | Nové ve fázi 3. |
-| `analytics.read-use-summary` | `getUseSummary` | ne | ne | **ano** | Nové (#1061): anonymní souhrn užívání; o skupinách od 10 studentů (AN-072). |
+| `analytics.read-use-summary` | `getUseSummary` | ne | ne | **ano** | Nové (#1061): anonymní souhrn užívání; počty lidí na desítky a od 10 (AN-072). |
 | `audit.read` | – (mimo API) | ne | ne | **? Q5** |  |
 | `personal-data.erase` | `requestPersonalDataErasure` | ne | ne | **ano** |  |
 | `personal-data.export-own` | – (mimo API) | nikdo | nikdo | nikdo |  |

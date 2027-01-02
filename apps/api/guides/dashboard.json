@@ -175,7 +175,7 @@
             "items": []
           },
           {
-            "content": "Počet o studentech kurzu, kvízu nebo kapitoly se ukazuje jen od 10 studentů, jinak stojí „méně než 10“. „Nezobrazeno“ znamená, že by číslo rozdílem prozradilo menší skupinu. Žádná jména lidí v souhrnu nejsou. Čísla se obnovují nejvýš jednou za 5 minut.",
+            "content": "Počty lidí a pokusů jsou zaokrouhlené na desítky a pod 10 stojí „méně než 10“; pokusy a úspěšnost (na 5 %) se ukazují jen od 10 studentů. Počty obsahu jsou přesné. Žádná jména lidí v souhrnu nejsou. Čísla se obnovují nejvýš jednou za 5 minut.",
             "meta": {},
             "items": []
           }

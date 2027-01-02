@@ -21,9 +21,8 @@ const cell = (value: string | number): string => {
 /** The same numbers and the same limits as the page (#1061), with a BOM so that the accents are read. */
 export function summaryCsv(data: UseSummary, t: T, month: (value: string) => string, at: string): string {
   const min = data.minStudents;
-  const fewer = t('usage:fewer', { min });
-  const figure = (status: string, value: number | null) =>
-    status === 'shown' ? (value ?? '') : status === 'few' ? fewer : t('usage:withheld');
+  /** A null of the server is a number below the minimum. */
+  const figure = (value: number | null) => value ?? t('usage:fewer', { min });
   const rows: (string | number)[][] = [
     [t('usage:title')],
     [t('usage:period', { from: month(data.fromMonth), to: month(data.toMonth), at })],
@@ -33,10 +32,10 @@ export function summaryCsv(data: UseSummary, t: T, month: (value: string) => str
     ...contentRows(data.content, t).map((c) => [c.name, c.published, c.drafts]),
     [],
     [t('usage:months.month'), t('usage:months.lastRequest'), t('usage:months.quizStudents')],
-    ...data.months.map((m) => [month(m.month), m.lastRequestPeople, m.quizStudents ?? fewer]),
+    ...data.months.map((m) => [month(m.month), figure(m.lastRequestPeople), figure(m.quizStudents)]),
     [t('usage:months.hint')],
     [],
-    [t('usage:attempts.title'), figure(data.attempts.status, data.attempts.count)],
+    [t('usage:attempts.title'), figure(data.attempts)],
     [],
     [t('usage:chapters.title')],
     [t('usage:chapters.name'), t('usage:chapters.students')],
@@ -51,16 +50,8 @@ export function summaryCsv(data: UseSummary, t: T, month: (value: string) => str
       t('usage:courses.attempts'),
       t('usage:courses.averageColumn'),
     ],
-    ...data.courses.rows.map((c) => [
-      c.name,
-      figure(c.status, c.students),
-      figure(c.status, c.attempts),
-      figure(c.status, c.averagePercent),
-    ]),
+    ...data.courses.rows.map((c) => [c.name, figure(c.students), figure(c.attempts), figure(c.averagePercent)]),
     ...(data.courses.truncated ? [[t('usage:courses.truncated')]] : []),
-    ...(data.courses.rows.some((c) => c.status === 'withheld') || data.attempts.status === 'withheld'
-      ? [[t('usage:withheldHint', { min })]]
-      : []),
   ];
   return `\uFEFF${rows.map((row) => row.map(cell).join(';')).join('\r\n')}\r\n`;
 }

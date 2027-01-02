@@ -1,14 +1,12 @@
 {
   "title": "Souhrn užívání",
   "period": "Anonymní počty za období {from} až {to}. Spočítáno {at}.",
-  "limit": "Počty o studentech kurzu, kvízu nebo kapitoly se ukazují jen od {min} studentů.",
+  "limit": "Počty lidí a pokusů jsou zaokrouhlené na desítky a úspěšnost na 5 %, aby nikoho nešlo poznat.",
   "download": "Stáhnout CSV",
   "loading": "Počítám souhrn",
   "fileName": "souhrn-uzivani",
   "fewer": "méně než {min}",
   "fewerStudents": "méně než {min} studentů",
-  "withheld": "nezobrazeno",
-  "withheldHint": "Nezobrazeno: číslo by prozradilo údaj o méně než {min} studentech.",
   "content": {
     "title": "Obsah",
     "kind": "Druh",

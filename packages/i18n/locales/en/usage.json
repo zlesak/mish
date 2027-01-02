@@ -1,14 +1,12 @@
 {
   "title": "Summary of use",
   "period": "Anonymous counts from {from} to {to}. Counted {at}.",
-  "limit": "Numbers about the students of a course, quiz or chapter are shown only from {min} students on.",
+  "limit": "Numbers of people and attempts are rounded to tens, and success to 5 %, so that nobody can be recognised.",
   "download": "Download CSV",
   "loading": "Counting the summary",
   "fileName": "summary-of-use",
   "fewer": "fewer than {min}",
   "fewerStudents": "fewer than {min} students",
-  "withheld": "not shown",
-  "withheldHint": "Not shown: the number would give away a figure of fewer than {min} students.",
   "content": {
     "title": "Content",
     "kind": "Kind",

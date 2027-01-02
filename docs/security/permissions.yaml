@@ -1388,8 +1388,8 @@ objects:
         cells:
           admin: { effect: allow }
         note: >-
-          Souhrn užívání za 12 měsíců pro správce: jen anonymní počty, počty o studentech kurzu, kvízu nebo kapitoly
-          od 10 studentů. Učitel a student nic (ROLE_REQUIRED).
+          Souhrn užívání za 12 měsíců pro správce: jen anonymní počty, počty lidí a pokusů zaokrouhlené na desítky
+          a od 10. Učitel a student nic (ROLE_REQUIRED).
         change: Nové.
 
   personal-data:

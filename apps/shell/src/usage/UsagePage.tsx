@@ -11,7 +11,7 @@ import styles from './Usage.module.css';
 
 /**
  * The administrator's summary of use (#1061, AN-071…AN-073): anonymous counts for the management, with the same numbers
- * as a CSV. A number about a group of fewer than `minStudents` students never arrives from the server.
+ * as a CSV. The numbers about people arrive rounded; a null is one below `minStudents`.
  */
 export function UsagePage() {
   const { t } = useTranslation('usage');
@@ -86,7 +86,8 @@ function Summary({ data }: { data: UseSummary }) {
   const month = (value: string) => monthName.format(new Date(`${value}-01T00:00:00Z`));
   const at = format.dateTime(data.computedAt);
   const { attempts, readChapters, courses } = data;
-  const withheld = attempts.status === 'withheld' || courses.rows.some((c) => c.status === 'withheld');
+  /** A null of the server is a number below the minimum. */
+  const figure = (value: number | null) => (value === null ? t('fewer', { min }) : format.number(value));
   return (
     <>
       <div className={styles.part}>
@@ -123,10 +124,8 @@ function Summary({ data }: { data: UseSummary }) {
               {data.months.map((m) => (
                 <tr key={m.month}>
                   <th scope="row">{month(m.month)}</th>
-                  <td className={styles.number}>{format.number(m.lastRequestPeople)}</td>
-                  <td className={styles.number}>
-                    {m.quizStudents === null ? t('fewer', { min }) : format.number(m.quizStudents)}
-                  </td>
+                  <td className={styles.number}>{figure(m.lastRequestPeople)}</td>
+                  <td className={styles.number}>{figure(m.quizStudents)}</td>
                 </tr>
               ))}
             </Table>
@@ -135,13 +134,7 @@ function Summary({ data }: { data: UseSummary }) {
       </Part>
       <Part title={t('attempts.title')}>
         {() => (
-          <p className={styles.text}>
-            {attempts.status === 'shown'
-              ? format.number(attempts.count ?? 0)
-              : attempts.status === 'few'
-                ? t('fewerStudents', { min })
-                : t('withheldHint', { min })}
-          </p>
+          <p className={styles.text}>{attempts === null ? t('fewerStudents', { min }) : format.number(attempts)}</p>
         )}
       </Part>
       <Part title={t('chapters.title')}>
@@ -169,7 +162,6 @@ function Summary({ data }: { data: UseSummary }) {
           <>
             <p className={styles.text}>{t('courses.hint')}</p>
             {courses.truncated ? <p className={styles.text}>{t('courses.truncated')}</p> : null}
-            {withheld ? <p className={styles.text}>{t('withheldHint', { min })}</p> : null}
             {courses.rows.length === 0 ? (
               <p className={styles.text}>{t('courses.empty')}</p>
             ) : (
@@ -180,16 +172,16 @@ function Summary({ data }: { data: UseSummary }) {
                 {courses.rows.map((c) => (
                   <tr key={c.courseId}>
                     <th scope="row">{c.name}</th>
-                    {c.status === 'shown' ? (
+                    {c.students === null ? (
+                      <td colSpan={3} className={styles.number}>
+                        {t('fewerStudents', { min })}
+                      </td>
+                    ) : (
                       <>
-                        <td className={styles.number}>{format.number(c.students ?? 0)}</td>
-                        <td className={styles.number}>{format.number(c.attempts ?? 0)}</td>
+                        <td className={styles.number}>{format.number(c.students)}</td>
+                        <td className={styles.number}>{figure(c.attempts)}</td>
                         <td className={styles.number}>{format.percentage(c.averagePercent ?? 0)}</td>
                       </>
-                    ) : (
-                      <td colSpan={3} className={styles.number}>
-                        {c.status === 'few' ? t('fewerStudents', { min }) : t('withheld')}
-                      </td>
                     )}
                   </tr>
                 ))}

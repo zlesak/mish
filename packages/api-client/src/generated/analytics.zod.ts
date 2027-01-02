@@ -1424,12 +1424,12 @@ export const DownloadLearningExportResponse = zod.unknown();
 
 /**
  * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
- * uložené: obsah podle stavu, lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
  * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
- * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet o studentech
- * kurzu, kvízu nebo kapitoly jen od `minStudents` (10) studentů; `withheld` = číslo by prozradilo menší skupinu
- * rozdílem. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za 5 minut (`computedAt`). Jen
- * správce (`analytics.read-use-summary`).
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
  * @summary Souhrn užívání za posledních 12 měsíců (správce)
  */
 export const getUseSummaryResponseFromMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
@@ -1452,25 +1452,32 @@ export const getUseSummaryResponseContentCoursesPublishedMin = 0;
 export const getUseSummaryResponseContentCoursesDraftsMin = 0;
 
 export const getUseSummaryResponseMonthsItemMonthRegExp = new RegExp('^\\d{4}-\\d{2}$');
-export const getUseSummaryResponseMonthsItemLastRequestPeopleMin = 0;
+export const getUseSummaryResponseMonthsItemLastRequestPeopleMin = 10;
+export const getUseSummaryResponseMonthsItemLastRequestPeopleMultipleOf = 10;
 
 export const getUseSummaryResponseMonthsItemQuizStudentsMin = 10;
+export const getUseSummaryResponseMonthsItemQuizStudentsMultipleOf = 10;
 
 export const getUseSummaryResponseMonthsMin = 12;
 export const getUseSummaryResponseMonthsMax = 12;
 
-export const getUseSummaryResponseAttemptsCountMin = 0;
+export const getUseSummaryResponseAttemptsMin = 10;
+export const getUseSummaryResponseAttemptsMultipleOf = 10;
 
 export const getUseSummaryResponseReadChaptersChaptersItemStudentsMin = 10;
+export const getUseSummaryResponseReadChaptersChaptersItemStudentsMultipleOf = 10;
 
 export const getUseSummaryResponseReadChaptersChaptersMax = 10;
 
 export const getUseSummaryResponseCoursesRowsItemStudentsMin = 10;
+export const getUseSummaryResponseCoursesRowsItemStudentsMultipleOf = 10;
 
-export const getUseSummaryResponseCoursesRowsItemAttemptsMin = 0;
+export const getUseSummaryResponseCoursesRowsItemAttemptsMin = 10;
+export const getUseSummaryResponseCoursesRowsItemAttemptsMultipleOf = 10;
 
 export const getUseSummaryResponseCoursesRowsItemAveragePercentMin = 0;
 export const getUseSummaryResponseCoursesRowsItemAveragePercentMax = 100;
+export const getUseSummaryResponseCoursesRowsItemAveragePercentMultipleOf = 5;
 
 export const getUseSummaryResponseCoursesRowsMax = 200;
 
@@ -1504,22 +1511,27 @@ export const GetUseSummaryResponse = zod.object({
         lastRequestPeople: zod
           .int()
           .min(getUseSummaryResponseMonthsItemLastRequestPeopleMin)
-          .describe('Lidé (všechny role), jejichž poslední přihlášený požadavek byl v tomto měsíci.'),
+          .multipleOf(getUseSummaryResponseMonthsItemLastRequestPeopleMultipleOf)
+          .nullable()
+          .describe(
+            'Lidé (všechny role), jejichž poslední přihlášený požadavek byl v tomto měsíci, na desítky; null = méně než 10.',
+          ),
         quizStudents: zod
           .int()
           .min(getUseSummaryResponseMonthsItemQuizStudentsMin)
+          .multipleOf(getUseSummaryResponseMonthsItemQuizStudentsMultipleOf)
           .nullable()
-          .describe('Studenti s dokončeným pokusem v měsíci; null = méně než `minStudents`.'),
+          .describe('Studenti s dokončeným pokusem v měsíci, na desítky; null = méně než `minStudents`.'),
       }),
     )
     .min(getUseSummaryResponseMonthsMin)
     .max(getUseSummaryResponseMonthsMax),
-  attempts: zod.object({
-    status: zod
-      .enum(['shown', 'few', 'withheld'])
-      .describe('`few` = méně než `minStudents` studentů; `withheld` = číslo by menší skupinu prozradilo rozdílem.'),
-    count: zod.int().min(getUseSummaryResponseAttemptsCountMin).nullable(),
-  }),
+  attempts: zod
+    .int()
+    .min(getUseSummaryResponseAttemptsMin)
+    .multipleOf(getUseSummaryResponseAttemptsMultipleOf)
+    .nullable()
+    .describe('Dokončené pokusy studentů za období, na desítky; null = stojí za nimi méně než 10 studentů.'),
   readChapters: zod.object({
     recording: zod.boolean().describe('Zda se teď učební záznamy sbírají (`analytics.collect`).'),
     chapters: zod
@@ -1527,7 +1539,10 @@ export const GetUseSummaryResponse = zod.object({
         zod.object({
           chapterId: zod.string(),
           name: zod.string(),
-          students: zod.int().min(getUseSummaryResponseReadChaptersChaptersItemStudentsMin),
+          students: zod
+            .int()
+            .min(getUseSummaryResponseReadChaptersChaptersItemStudentsMin)
+            .multipleOf(getUseSummaryResponseReadChaptersChaptersItemStudentsMultipleOf),
         }),
       )
       .max(getUseSummaryResponseReadChaptersChaptersMax),
@@ -1539,17 +1554,21 @@ export const GetUseSummaryResponse = zod.object({
         zod.object({
           courseId: zod.string(),
           name: zod.string(),
-          status: zod
-            .enum(['shown', 'few', 'withheld'])
-            .describe(
-              '`few` = méně než `minStudents` studentů; `withheld` = číslo by menší skupinu prozradilo rozdílem.',
-            ),
-          students: zod.int().min(getUseSummaryResponseCoursesRowsItemStudentsMin).nullable(),
-          attempts: zod.int().min(getUseSummaryResponseCoursesRowsItemAttemptsMin).nullable(),
+          students: zod
+            .int()
+            .min(getUseSummaryResponseCoursesRowsItemStudentsMin)
+            .multipleOf(getUseSummaryResponseCoursesRowsItemStudentsMultipleOf)
+            .nullable(),
+          attempts: zod
+            .int()
+            .min(getUseSummaryResponseCoursesRowsItemAttemptsMin)
+            .multipleOf(getUseSummaryResponseCoursesRowsItemAttemptsMultipleOf)
+            .nullable(),
           averagePercent: zod
             .int()
             .min(getUseSummaryResponseCoursesRowsItemAveragePercentMin)
             .max(getUseSummaryResponseCoursesRowsItemAveragePercentMax)
+            .multipleOf(getUseSummaryResponseCoursesRowsItemAveragePercentMultipleOf)
             .nullable(),
         }),
       )

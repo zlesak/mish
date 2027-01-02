@@ -58,17 +58,6 @@ export interface ContentCount {
   drafts: number;
 }
 
-/**
- * `few` = méně než `minStudents` studentů; `withheld` = číslo by menší skupinu prozradilo rozdílem.
- */
-export type FigureStatus = (typeof FigureStatus)[keyof typeof FigureStatus];
-
-export const FigureStatus = {
-  shown: 'shown',
-  few: 'few',
-  withheld: 'withheld',
-} as const;
-
 export type UseSummaryContent = {
   chapters: ContentCount;
   models: ContentCount;
@@ -80,25 +69,17 @@ export type UseSummaryMonthsItem = {
   /** @pattern ^\d{4}-\d{2}$ */
   month: string;
   /**
-   * Lidé (všechny role), jejichž poslední přihlášený požadavek byl v tomto měsíci.
-   * @minimum 0
+   * Lidé (všechny role), jejichž poslední přihlášený požadavek byl v tomto měsíci, na desítky; null = méně než 10.
+   * @minimum 10
+   * @nullable
    */
-  lastRequestPeople: number;
+  lastRequestPeople: number | null;
   /**
-   * Studenti s dokončeným pokusem v měsíci; null = méně než `minStudents`.
+   * Studenti s dokončeným pokusem v měsíci, na desítky; null = méně než `minStudents`.
    * @minimum 10
    * @nullable
    */
   quizStudents: number | null;
-};
-
-export type UseSummaryAttempts = {
-  status: FigureStatus;
-  /**
-   * @minimum 0
-   * @nullable
-   */
-  count: number | null;
 };
 
 export type UseSummaryReadChaptersChaptersItem = {
@@ -118,14 +99,13 @@ export type UseSummaryReadChapters = {
 export type UseSummaryCoursesRowsItem = {
   courseId: string;
   name: string;
-  status: FigureStatus;
   /**
    * @minimum 10
    * @nullable
    */
   students: number | null;
   /**
-   * @minimum 0
+   * @minimum 10
    * @nullable
    */
   attempts: number | null;
@@ -157,7 +137,12 @@ export interface UseSummary {
    * @maxItems 12
    */
   months: UseSummaryMonthsItem[];
-  attempts: UseSummaryAttempts;
+  /**
+   * Dokončené pokusy studentů za období, na desítky; null = stojí za nimi méně než 10 studentů.
+   * @minimum 10
+   * @nullable
+   */
+  attempts: number | null;
   readChapters: UseSummaryReadChapters;
   courses: UseSummaryCourses;
 }
@@ -2864,12 +2849,12 @@ export const getGetUseSummaryUrl = () => {
 
 /**
  * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
- * uložené: obsah podle stavu, lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
  * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
- * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet o studentech
- * kurzu, kvízu nebo kapitoly jen od `minStudents` (10) studentů; `withheld` = číslo by prozradilo menší skupinu
- * rozdílem. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za 5 minut (`computedAt`). Jen
- * správce (`analytics.read-use-summary`).
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
  * @summary Souhrn užívání za posledních 12 měsíců (správce)
  */
 export const getUseSummary = async (options?: Parameters<typeof apiFetch>[1]): Promise<UseSummary> => {
@@ -2909,12 +2894,12 @@ export type GetUseSummaryQueryError = Problem;
 
 /**
  * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
- * uložené: obsah podle stavu, lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
  * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
- * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet o studentech
- * kurzu, kvízu nebo kapitoly jen od `minStudents` (10) studentů; `withheld` = číslo by prozradilo menší skupinu
- * rozdílem. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za 5 minut (`computedAt`). Jen
- * správce (`analytics.read-use-summary`).
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
  * @summary Souhrn užívání za posledních 12 měsíců (správce)
  */
 export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
@@ -2934,12 +2919,12 @@ export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
- * uložené: obsah podle stavu, lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
  * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
- * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet o studentech
- * kurzu, kvízu nebo kapitoly jen od `minStudents` (10) studentů; `withheld` = číslo by prozradilo menší skupinu
- * rozdílem. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za 5 minut (`computedAt`). Jen
- * správce (`analytics.read-use-summary`).
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
  * @summary Souhrn užívání za posledních 12 měsíců (správce)
  */
 export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
@@ -2959,12 +2944,12 @@ export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
- * uložené: obsah podle stavu, lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
  * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
- * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet o studentech
- * kurzu, kvízu nebo kapitoly jen od `minStudents` (10) studentů; `withheld` = číslo by prozradilo menší skupinu
- * rozdílem. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za 5 minut (`computedAt`). Jen
- * správce (`analytics.read-use-summary`).
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
  * @summary Souhrn užívání za posledních 12 měsíců (správce)
  */
 export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
@@ -2976,12 +2961,12 @@ export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **Souhrn užívání, implementuje AN-11** (zlesak/mish#1061; AN-071…AN-073). Anonymní počty z toho, co už je
- * uložené: obsah podle stavu, lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
+ * uložené: obsah podle stavu (přesně), lidé podle měsíce **posledního** přihlášeného požadavku (žádná historie
  * aktivity), studenti s dokončeným pokusem po měsících, nejčtenější kapitoly z učebních záznamů (bez studentů
- * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet o studentech
- * kurzu, kvízu nebo kapitoly jen od `minStudents` (10) studentů; `withheld` = číslo by prozradilo menší skupinu
- * rozdílem. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za 5 minut (`computedAt`). Jen
- * správce (`analytics.read-use-summary`).
+ * s námitkou), pokusy a průměrná úspěšnost publikovaných kurzů. Měsíce v Europe/Prague. Každý počet lidí a pokusů
+ * server zaokrouhlí na desítky a pod 10 ho nedá (`null`), pokusy a úspěšnost jen od 10 studentů, úspěšnost na 5 %;
+ * přesná čísla o lidech odpověď nenese. Žádná jména, id ani loginy lidí. Odpověď se počítá nejvýš jednou za
+ * 5 minut (`computedAt`). Jen správce (`analytics.read-use-summary`).
  * @summary Souhrn užívání za posledních 12 měsíců (správce)
  */
 export function useGetUseSummary<TData = Awaited<ReturnType<typeof getUseSummary>>, TError = Problem>(
