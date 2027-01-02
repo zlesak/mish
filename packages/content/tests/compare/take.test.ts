@@ -49,10 +49,22 @@ describe('take the older', () => {
       fc.property(states, fc.array(fc.nat(1000), { minLength: 1, maxLength: 30 }), ([older, newer], order) => {
         const diff = compareChapters(older, newer);
         const result = targets(diff, order).reduce((draft, target) => takeOlder(diff, draft, target), newer);
-        expect(blocksOf(result)).toEqual(blocksOf(older));
+        // A block whose text the take leaves alone keeps the id it has now.
+        const kept = new Map(
+          diff.blocks
+            .filter((b) => b.status === 'unchanged' || b.status === 'moved')
+            .filter((b) => b.olderId !== null && b.newerId !== null)
+            .map((b) => [b.olderId, b.newerId]),
+        );
+        const now = (id: string | null) => (id === null ? null : (kept.get(id) ?? id));
+        const wanted = (blocksOf(older) as { id: string }[]).map((b) => ({ ...b, id: now(b.id) }));
+        expect(blocksOf(result)).toEqual(wanted);
         expect(result.name).toBe(older.name);
-        expect(result.subchapterModels).toEqual(older.subchapterModels);
-        expect(areas(result)).toEqual(areas(older));
+        expect(result.subchapterModels).toEqual(
+          Object.fromEntries(Object.entries(older.subchapterModels!).map(([id, model]) => [now(id), model])),
+        );
+        const moved = older.mainAreas!.map((a) => ({ ...a, headingBlockId: now(a.headingBlockId) }));
+        expect(areas(result)).toEqual(areas({ ...older, mainAreas: moved }));
       }),
       { numRuns: RUNS },
     );
@@ -94,7 +106,13 @@ describe('take the older', () => {
       fc.property(states, ([a]) => {
         const diff = compareChapters(a, structuredClone(a));
         expect(isSameChapter(diff)).toBe(true);
-        expect(summarize(diff)).toEqual({ changes: 0, subchapters: 0, wordsAdded: 0, wordsRemoved: 0 });
+        expect(summarize(diff)).toEqual({
+          changes: 0,
+          subchapters: 0,
+          wordsAdded: 0,
+          wordsRemoved: 0,
+          wordsApproximate: false,
+        });
       }),
       { numRuns: RUNS },
     );

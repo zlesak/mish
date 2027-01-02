@@ -14,7 +14,8 @@ export interface Block {
   readonly header: string | null;
 }
 
-const isSubchapterHeader = (block: unknown) => fields(block)['type'] === 'header' && dataOf(block)['level'] === 1;
+export const isSubchapterHeader = (block: unknown) =>
+  fields(block)['type'] === 'header' && dataOf(block)['level'] === 1;
 
 export function blockKeys(blocks: readonly unknown[]): string[] {
   const used = new Set<string>();
@@ -52,10 +53,9 @@ export function pairBlocks(older: readonly Block[], newer: readonly Block[]): (B
   const byId = new Map(older.map((block) => [block.id, block]));
   const pairs = newer.map((block) => byId.get(block.id));
   const paired = new Set(pairs);
-  const newerIds = new Set(newer.map((block) => block.id));
   const byText = new Map<string, Block[]>();
   for (const block of older) {
-    if (newerIds.has(block.id) || paired.has(block)) continue;
+    if (paired.has(block)) continue;
     const key = textKey(block);
     const queue = byText.get(key);
     if (queue) queue.push(block);

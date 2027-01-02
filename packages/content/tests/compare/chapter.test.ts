@@ -110,7 +110,13 @@ describe('subchapters and summary', () => {
       ['h3', 'added', null, 'Žebra'],
     ]);
     expect(diff.subchapters[3]!.counts).toMatchObject({ added: 2 });
-    expect(summarize(diff)).toEqual({ changes: 3, subchapters: 2, wordsAdded: 3, wordsRemoved: 2 });
+    expect(summarize(diff)).toEqual({
+      changes: 3,
+      subchapters: 2,
+      wordsAdded: 3,
+      wordsRemoved: 2,
+      wordsApproximate: false,
+    });
   });
 
   it('a removed subchapter comes back with its model and area, the introduction keeps its own', () => {

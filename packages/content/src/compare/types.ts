@@ -139,4 +139,6 @@ export interface DiffSummary {
   readonly subchapters: number;
   readonly wordsAdded: number;
   readonly wordsRemoved: number;
+  /** The chapter was too large to compare all its words: some blocks were counted without their order. */
+  readonly wordsApproximate: boolean;
 }

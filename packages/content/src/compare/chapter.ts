@@ -279,7 +279,10 @@ export function compareChapters(older: CompareSide, newer: CompareSide): Chapter
   };
 }
 
-/** Whether the two states are the same in everything compared. */
+/**
+ * Whether the two states are the same in everything compared. Block ids are not: a block cut out and pasted back, or
+ * imported again with the same text, is the same block.
+ */
 export const isSameChapter = (diff: ChapterDiff): boolean =>
   !diff.name &&
   diff.subchapters.every((s) => s.status === 'same') &&

@@ -25,6 +25,48 @@ function table(a: readonly string[], b: readonly string[]): Pair[] {
   return pairs;
 }
 
+/** Above this many insertions and deletions a large pair has no common part. */
+const MAX_EDITS = 2000;
+
+/**
+ * Myers' shortest edit script, for pairs too large for the table: memory and time grow with the number of edits, so
+ * a few changes in a long text are still found. `trace[d]` holds the furthest x on each diagonal k after d edits.
+ */
+function fewEdits(a: readonly string[], b: readonly string[]): Pair[] {
+  const trace: Int32Array[] = [];
+  const at = (d: number, k: number) => trace[d]![(k + d) >> 1]!;
+  const down = (d: number, k: number) => k === -d || (k !== d && at(d - 1, k - 1) < at(d - 1, k + 1));
+  for (let d = 0; d <= MAX_EDITS; d += 1) {
+    const row = new Int32Array(d + 1);
+    trace.push(row);
+    for (let k = -d; k <= d; k += 2) {
+      let x = d === 0 ? 0 : down(d, k) ? at(d - 1, k + 1) : at(d - 1, k - 1) + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x += 1;
+      row[(k + d) >> 1] = x;
+      if (x >= a.length && x - k >= b.length) return backtrack(d, k, at, down);
+    }
+  }
+  return [];
+}
+
+/** The pairs of equal parts on the way back from the end. */
+function backtrack(
+  edits: number,
+  diagonal: number,
+  at: (d: number, k: number) => number,
+  down: (d: number, k: number) => boolean,
+): Pair[] {
+  const pairs: Pair[] = [];
+  let k = diagonal;
+  for (let d = edits; d >= 0; d -= 1) {
+    const from = d === 0 ? 0 : down(d, k) ? k + 1 : k - 1;
+    const start = d === 0 ? 0 : at(d - 1, from) + (from < k ? 1 : 0);
+    for (let x = at(d, k); x > start; x -= 1) pairs.push([x - 1, x - 1 - k]);
+    k = from;
+  }
+  return pairs.reverse();
+}
+
 /** Whether `a` sorts after `b`: the fixed orientation in which a tie is decided. */
 function after(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return a.length > b.length;
@@ -34,7 +76,7 @@ function after(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * Positions of the longest common subsequence. Common starts and ends are cut off first; a middle part larger than
- * MAX_CELLS has no common part (all removed, then all added).
+ * MAX_CELLS is searched for a short edit script instead, and with more than MAX_EDITS has no common part.
  */
 export function commonPairs(a: readonly string[], b: readonly string[]): Pair[] {
   if (after(a, b)) return commonPairs(b, a).map(([i, j]) => [j, i] as const);
@@ -44,7 +86,7 @@ export function commonPairs(a: readonly string[], b: readonly string[]): Pair[] 
   while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end += 1;
   const left = a.slice(start, a.length - end);
   const right = b.slice(start, b.length - end);
-  const middle = left.length * right.length > MAX_CELLS ? [] : table(left, right);
+  const middle = left.length * right.length > MAX_CELLS ? fewEdits(left, right) : table(left, right);
   return [
     ...Array.from({ length: start }, (_, i) => [i, i] as const),
     ...middle.map(([i, j]) => [i + start, j + start] as const),

@@ -94,7 +94,7 @@ const COMPARED: Readonly<Record<string, readonly string[]>> = {
 };
 
 function otherFields(type: string, older: Fields, newer: Fields): string[] {
-  const compared = COMPARED[type] ?? [];
+  const compared = Object.hasOwn(COMPARED, type) ? COMPARED[type]! : [];
   const names = new Set([...Object.keys(older), ...Object.keys(newer)]);
   return [...names]
     .filter((name) => !compared.includes(name) && canonical(older[name]) !== canonical(newer[name]))
@@ -142,6 +142,25 @@ function replaced(older: unknown, newer: unknown): BlockDetail {
   return { fields: ['type'], wordsAdded: 0, wordsRemoved: 0, kind: 'text', text };
 }
 
+const marks = (detail: BlockDetail) =>
+  detail.fields.length > 0 ||
+  textsOf(detail).some((text) => text.segments.some((segment) => segment.kind !== 'same')) ||
+  (detail.kind === 'table' && detail.rows.some((row) => row.status === 'added' || row.status === 'removed')) ||
+  (detail.kind === 'list' && detail.items.some((item) => item.status === 'added' || item.status === 'removed'));
+
+/**
+ * A difference that no word shows (whitespace, an empty cell, a setting of the block) is named by what holds it, so a
+ * changed block never looks the same on both sides.
+ */
+function unmarked(older: unknown, newer: unknown): string[] {
+  const a = dataOf(older);
+  const b = dataOf(newer);
+  const names = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((name) => canonical(a[name]) !== canonical(b[name]))
+    .sort();
+  return names.length ? names : ['block'];
+}
+
 /** For an added or removed block the other side is empty, so everything in it is added or removed. */
 export function blockDetail(entry: Pick<BlockEntry, 'older' | 'newer' | 'status'>): BlockDetail {
   const older = entry.status === 'added' ? undefined : entry.older;
@@ -155,7 +174,7 @@ export function blockDetail(entry: Pick<BlockEntry, 'older' | 'newer' | 'status'
   const texts = textsOf(detail);
   return {
     ...detail,
-    fields: both ? detail.fields : [],
+    fields: !both ? [] : entry.status === 'changed' && !marks(detail) ? unmarked(older, newer) : detail.fields,
     wordsAdded: texts.reduce((n, t) => n + t.wordsAdded, 0),
     wordsRemoved: texts.reduce((n, t) => n + t.wordsRemoved, 0),
   };

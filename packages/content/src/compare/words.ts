@@ -15,7 +15,8 @@ export interface Token extends Piece {
   readonly linkKey: string;
 }
 
-const TOKEN = /(\s+)|((?:[\p{L}\p{N}_]\p{M}*)+)|(\P{White_Space}(?:\p{M}|\p{Emoji_Modifier}|\u200d\P{White_Space})*)/gu;
+const TOKEN =
+  /(\s+)|((?:[\p{L}\p{N}_]\p{M}*)+)|(\p{Regional_Indicator}{2}|\P{White_Space}(?:\p{M}|\p{Emoji_Modifier}|\u200d\P{White_Space})*)/gu;
 const WORD = /[\p{L}\p{N}]/u;
 const NO_FORMAT: readonly FormatTag[] = [];
 
