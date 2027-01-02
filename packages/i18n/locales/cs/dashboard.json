@@ -34,7 +34,10 @@
     "open": "Otevřít",
     "all": "Zobrazit všechny kvízy ({count})",
     "more": "Mezi {count, plural, one {# nejnovějším kvízem} few {# nejnovějšími kvízy} other {# nejnovějšími kvízy}} nemáte nic k vyplnění. Další kvízy najdete ve výpisu.",
-    "emptyRunning": "Nemáte žádný rozepsaný kvíz."
+    "emptyRunning": "Nemáte žádný rozepsaný kvíz.",
+    "due": "termín {date}",
+    "pastDue": "termín uplynul {date}",
+    "closes": "zavírá se {date}"
   },
   "results": {
     "title": "Poslední výsledky",

@@ -47,7 +47,9 @@
       "points": "Bodů:",
       "owner": "Vlastník:",
       "unknownOwner": "neznámý uživatel",
-      "updated": "Upraveno:"
+      "updated": "Upraveno:",
+      "due": "Termín",
+      "duePast": "{date} (uplynul)"
     },
     "pagination": {
       "label": "Stránkování kvízů",
@@ -275,5 +277,12 @@
   },
   "trial": {
     "title": "Zkouška kvízu"
+  },
+  "due": {
+    "before": "Vyplňte do {date}.",
+    "beforeClosing": "Vyplňte do {date}. Po termínu už nový pokus nezahájíte.",
+    "after": "Termín byl {date}. Kvíz můžete vyplnit i teď, odevzdání bude označené „po termínu“.",
+    "afterClosing": "Kvíz se uzavřel {date}.",
+    "afterClosingRunning": "Termín byl {date}. Nový pokus už nejde zahájit, rozpracovaný můžete dokončit."
   }
 }

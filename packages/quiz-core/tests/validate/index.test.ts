@@ -18,6 +18,14 @@ describe('validateQuiz – quiz', () => {
     expect(validateQuiz(sampleQuiz)).toEqual([]);
   });
 
+  it('QZ-093: a date is in the years 2000 to 2999 UTC, whatever its offset says', () => {
+    const due = (dueAt: string) => codes({ ...sampleQuiz, dueAt });
+    expect(due('2000-01-01T00:00:00Z')).toEqual([]);
+    expect(due('2999-12-31T23:59:59.999Z')).toEqual([]);
+    for (const out of ['1999-12-31T23:59:59Z', '2999-12-31T23:59:00-01:00', '9999-12-31T23:59:00-01:00'])
+      expect(due(out)).toEqual(['/dueAt QUIZ_DUE_INVALID']);
+  });
+
   it('QZ-001: the name must not be blank; R42: at most 200', () => {
     expect(codes({ ...sampleQuiz, name: ' ' })).toEqual(['/name QUIZ_NAME_EMPTY']);
     expect(at({ ...sampleQuiz, name: 'x'.repeat(201) }, '/name')).toEqual({

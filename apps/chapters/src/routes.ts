@@ -10,6 +10,8 @@ import { COURSE_PARAM } from '@mish/course-context';
  */
 export const routes = {
   list: { path: '' },
+  /** The public sample chapter (CH-078): the one page of chapters open without an account. */
+  sample: { path: 'sample' },
   create: { path: 'new', role: 'teacher' },
   detail: { path: ':chapterId', example: 'seed:chapter' },
   edit: { path: ':chapterId/edit', example: 'seed:chapter', role: 'teacher' },

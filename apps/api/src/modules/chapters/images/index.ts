@@ -6,7 +6,7 @@ import { ImageCleanup } from './cleanup';
 import { ImageLoader } from './image.loader';
 import { IMAGE_VIRUS_SCANNER, ImagesService } from './images.service';
 
-export { ImagesController } from './images.controller';
+export { ImagesController, SVG_CSP } from './images.controller';
 export { ImagesService, IMAGE_VIRUS_SCANNER, type ImageActor, type ResolvedImages } from './images.service';
 
 /** Providers of the images part; the clamd client is the import's (one clamd, one client in this module). */

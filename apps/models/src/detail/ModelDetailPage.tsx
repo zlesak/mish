@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
-import { useListChapters } from '@mish/api-client/chapters';
+import { useGetChapterPublicSample, useListChapters } from '@mish/api-client/chapters';
 import {
   getGetModelQueryKey,
   getListModelsQueryKey,
@@ -43,6 +43,21 @@ const USAGE_ID = 'model-usage-part';
 
 /** Not there or not for this viewer (D7): one page for both. */
 const isNotFound = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
+
+/**
+ * CH-078: the public sample shows this model when its chapter is among those that use it, so a stored change is public
+ * at once. Any of those chapters answers which chapter the sample is.
+ */
+function PublicSampleNote({ chapterIds }: { chapterIds: readonly string[] }) {
+  const { t } = useTranslation('models');
+  const mark = useGetChapterPublicSample(chapterIds[0]!, { query: { retry: false } });
+  const current = mark.data?.current;
+  return current && chapterIds.includes(current.chapterId) ? (
+    <Notification tone="info" title={t('detail.publicSample.title')} live="off">
+      {t('detail.publicSample.text', { name: current.name })}
+    </Notification>
+  ) : null;
+}
 
 /** `/models/:modelId`: the model with its 3D scene, textures, areas and where it is used (#23, #46, board MDetail). */
 export function ModelDetailPage(props: RemoteAppProps) {
@@ -204,6 +219,10 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
               <OriginLine origin={model.origin} />
 
               {actions}
+
+              {model.state === 'published' && usage.data?.chapters.length ? (
+                <PublicSampleNote chapterIds={usage.data.chapters.map((chapter) => chapter.id)} />
+              ) : null}
 
               {areaGone ? <Notification tone="info" title={t('detail.areaGone', { area: areaName })} /> : null}
 

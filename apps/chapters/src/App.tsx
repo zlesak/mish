@@ -11,6 +11,8 @@ import { getListModelsByIdsQueryKey } from '@mish/api-client/models';
 // DEVCR-M2-8 budget note).
 const ChapterList = lazy(() => import('./list/ChapterList').then((m) => ({ default: m.ChapterList })));
 const ChapterReaderPage = lazy(() => import('./reader/ChapterReader').then((m) => ({ default: m.ChapterReaderPage })));
+// The public sample (CH-078), without an account.
+const PublicSamplePage = lazy(() => import('./sample/PublicSample'));
 // The editor is its own chunk, and the rich-text editor library a further one inside it (editor/content): neither the
 // listing nor the reader ever downloads them (M2-10, nfr.md `editor` row; a network e2e test asserts it).
 const EditorPage = lazy(() => import('./editor/ChapterEditorPage').then((m) => ({ default: m.ChapterEditorPage })));
@@ -56,6 +58,7 @@ export default function ChaptersApp(props: RemoteAppProps) {
       <Routes>
         <Route index element={<ChapterList {...props} />} />
         {/* The role guard sits outside the lazy page: a student is turned away before the editor's code downloads. */}
+        <Route path={routes.sample.path} element={<PublicSamplePage {...props} />} />
         <Route path={routes.create.path} element={editor} />
         <Route path={routes.edit.path} element={editor} />
         <Route path={routes.detail.path} element={<ChapterReaderPage {...props} />} />

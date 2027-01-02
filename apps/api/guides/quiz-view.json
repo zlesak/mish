@@ -97,6 +97,13 @@
       }
     },
     {
+      "id": "pdue",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvíz může mít <b>termín</b>. Je napsaný na stránce kvízu, ve výpisu kvízů, pod textem kapitoly i na úvodní stránce; pod kapitolou a na úvodní stránce u kvízu, který se termínem uzavře, stojí <i>zavírá se</i>. Po termínu kvíz obvykle vyplnit můžete, odevzdání je jen označené jako <i>po termínu</i>. Pokud stránka kvízu píše, že po termínu nový pokus nezahájíte, platí to podle hodin serveru i na stránce otevřené dříve; pokus zahájený včas dokončíte a odevzdáte jako obvykle."
+      }
+    },
+    {
       "id": "h8",
       "type": "header",
       "data": {

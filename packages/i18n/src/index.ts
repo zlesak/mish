@@ -27,7 +27,14 @@ export {
   type FormatContext,
 } from './format';
 export { useFullSearchNote, usePartialNote, type PartialItems } from './partial';
-export { dayRangeToUtc, endOfLocalDay, startOfLocalDay, type DayRange } from './day-range';
+export {
+  dayRangeToUtc,
+  endOfLocalDay,
+  instantToLocal,
+  localToInstant,
+  startOfLocalDay,
+  type DayRange,
+} from './day-range';
 export {
   failureMessage,
   isProblemCode,

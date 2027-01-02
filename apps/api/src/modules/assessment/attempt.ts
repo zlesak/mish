@@ -40,6 +40,8 @@ export interface AttemptDocument {
   /** #1021: the quiz's limit at the start; missing = 60 (`passPercentOf`). */
   passPercent?: number;
   quizName: string;
+  /** QZ-093: the quiz's date at the start; used only when the quiz is deleted before the attempt ends. */
+  dueAt?: Date | null;
   chapterId: string | null;
   chapterName: string | null;
   /** WITH the answer key – server only. */
@@ -80,6 +82,11 @@ export interface ResultDocument {
   /** Graded items; `correctAnswer` inside is the key – serialized only through resultView with revealKey. */
   items: GradedItem[];
   created: Date;
+  /**
+   * ASM-095: the quiz's date this attempt was handed in after, as it was set then; null or missing = in time or no date.
+   * Kept, so a later change of the date moves no mark.
+   */
+  missedDueAt?: Date | null;
   /**
    * #383 (ASM-060, AN-020…AN-024): the attempt's AN-012 mark (`LearnerMark`, decided at its start by `isLearner`), copied
    * here when the result is written: only results with `learner: true` count in the quiz overview and the question
@@ -285,6 +292,7 @@ export function toQuickResult(doc: ResultDocument, userName: string | null | und
     totalScore: doc.totalScore,
     percentage: doc.percentage,
     passPercent: passPercentOf(doc.passPercent),
+    missedDueAt: doc.missedDueAt?.toISOString() ?? null,
   };
 }
 

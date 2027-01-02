@@ -93,6 +93,18 @@ describe('overview of a quiz', () => {
     expect(screen.queryByText(t('overview.fewStudents', { count: 5 }))).toBeNull();
   });
 
+  it('#1058: counts the results handed in after the date, and says nothing of them when there are none', async () => {
+    answer = () => json({ ...overview, lateCount: 3 });
+    render(remote(i18n, '/quizzes/q1/results'));
+    const label = await screen.findByText(t('overview.summary.late'));
+    expect(label.parentElement!.textContent).toBe(`${t('overview.summary.late')}3`);
+    cleanup();
+    answer = () => json({ ...overview, lateCount: 0 });
+    render(remote(i18n, '/quizzes/q1/results'));
+    await screen.findByText(t('overview.summary.attempts'));
+    expect(screen.queryByText(t('overview.summary.late'))).toBeNull();
+  });
+
   it('shows attempts, students and the average, the distribution and the success of every question as tables', async () => {
     render(remote(i18n, '/quizzes/q1/results'));
     expect(

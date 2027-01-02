@@ -8,7 +8,7 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | Soubor | Modul backendu | Cesty (za `/api`) |
 |---|---|---|
 | [`model.yaml`](model.yaml) | `models` | `/models/**` |
-| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**` |
+| [`chapter.yaml`](chapter.yaml) | `chapters` | `/chapters/**`, `/public-sample/**` |
 | [`quiz.yaml`](quiz.yaml) | `quizzes` | `/quizzes/**` |
 | [`assessment.yaml`](assessment.yaml) | `assessment` | `/attempts`, `/results/**` |
 | [`search.yaml`](search.yaml) | `search` | `/search/**` |
@@ -183,6 +183,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R44) zápis odpovědi do uzavřeného pokusu (po `deadline` + 15 s nebo po odevzdání); odevzdání uzavřeného pokusu chybou není (`200` s výsledkem) | 409 | `/problems/attempt-closed` | `ATTEMPT_CLOSED` | `resultId` |
 | (nové, R44) nový pokus nad `maxAttempts` kvízu | 422 | `/problems/attempt-limit-reached` | `ATTEMPT_LIMIT_REACHED` | `maxAttempts` |
 | (nové, R43) spuštění kvízu, jehož otázka už neodpovídá modelu (model nepublikovaný, oblast zmizela) | 422 | `/problems/quiz-needs-repair` | `QUIZ_NEEDS_REPAIR` | – |
+| (nové, #1058) nový pokus po termínu kvízu, který se termínem uzavírá (QZ-093) | 422 | `/problems/quiz-past-due` | `QUIZ_PAST_DUE` | `dueAt` |
 | (nové, R42, R48) odpověď studenta neodpovídá snímku pokusu (neznámá otázka, jiný typ, `itemId` mimo otázku, neznámé písmeno, text nad 1000 znaků); hláška klíč neprozradí | 422 | `/problems/answer-invalid` | `ANSWER_INVALID` | v `errors[]` (`pointer` nebo `parameter`) |
 | (nové, R43) barva oblasti otázky na texturu není oblastí textury (uložení i publikování kvízu); po v1 (PV-6) `areaId` neexistuje v aktuální verzi modelu | 422 | `/problems/area-not-found` | `AREA_NOT_FOUND` | v `errors[]` (`pointer` `/questions/{i}/key/areaColor`, po v1 `/questions/{i}/key/areaId`) |
 | neočekávaná chyba | 500 | `about:blank` | `INTERNAL_ERROR` | – |
@@ -258,7 +259,8 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 `getModelUsage`), chapter 3 (`publishChapter`, `unpublishChapter`, `changeChapterOwner`), users 1 (`listUsers`)
 = **65**; docs 3 (M2-14a) = **68**; v M3 ([ADR 0006](../adr/0006-kvizy-v1.md)) quiz 3 (`publishQuiz`, `unpublishQuiz`,
 `changeQuizOwner`), assessment 4 (`getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`,
-`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`. Ve fázi 3 přibylo v
+`getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`
+(a od #1056 čtyři veřejná čtení ukázkové kapitoly v `chapter.yaml`). Ve fázi 3 přibylo v
 `analytics.yaml` 9 operací (všechny už obsluhované: `ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
 `updateMyLearningPreferences`, `getChapterReach`, `getModelProblemAreas`, `getQuizStudyImpact`, `startLearningExport`,
 `downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)). Po v1 ([ADR 0009](../adr/0009-po-v1.md), PV-1)

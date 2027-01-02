@@ -176,6 +176,10 @@
     "question": {
       "hide": "Hide the question",
       "show": "Show the question"
+    },
+    "closedByDate": {
+      "title": "The quiz is closed",
+      "text": "It was due by {date}. No new attempt can be started."
     }
   },
   "result": {
@@ -207,6 +211,7 @@
     "correctCountValue": "{correct} of {total} questions",
     "submittedAt": "Submitted",
     "expiredNote": "Submitted when the time ran out",
+    "lateNote": "Handed in late; it was due by {date}.",
     "chapter": "Chapter",
     "attempt": "Attempt",
     "hiddenTitle": "The teacher has not published the correct answers",

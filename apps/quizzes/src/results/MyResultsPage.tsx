@@ -369,6 +369,11 @@ function ResultRow({
               )}
             </dd>
           </div>
+          {result.missedDueAt ? (
+            <div>
+              <dd>{t('results.meta.late')}</dd>
+            </div>
+          ) : null}
           {result.completion === 'expired' ? (
             <div>
               <dd>{t('results.meta.expired')}</dd>

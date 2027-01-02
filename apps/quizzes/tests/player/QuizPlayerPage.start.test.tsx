@@ -10,7 +10,7 @@ import type { I18n } from '@mish/i18n';
 import { Submission } from '../../src/player/submission';
 import { fakeAuth, tokensFor } from '../auth';
 import { currentLocation, currentState, goTo, loadI18n, remote, testQueryClient, warmUp } from '../render';
-import { attempt, fakeApi, json, result, type FakeCall } from './fakeApi';
+import { attempt, fakeApi, json, problem, result, type FakeCall } from './fakeApi';
 
 await import('../../src/player/EndingDialog');
 
@@ -72,6 +72,31 @@ afterEach(() => {
 });
 
 describe('#714: an attempt starts only when the student asks', () => {
+  it('#1058: a start refused by the date is said as a state of the quiz, not as a failed load', async () => {
+    const refusal = { params: { dueAt: '2026-01-15T12:00:00.000Z' } };
+    api(0, { 'POST /api/attempts': () => problem(422, 'QUIZ_PAST_DUE', refusal) });
+    const user = userEvent.setup();
+    open(PATH);
+    await user.click(await startScreen());
+    expect(await screen.findByRole('heading', { level: 1, name: t('player.closedByDate.title') })).toBeTruthy();
+    const [before] = t('player.closedByDate.text', { date: '|' }).split('|');
+    expect(screen.getByText((text) => text.startsWith(before!) && text.includes('2026'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('common.backToQuiz') })).toBeTruthy();
+    expect(screen.queryByText(t('player.loadFailed'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
+    expect(document.body.textContent).not.toContain('QUIZ_PAST_DUE');
+  });
+
+  it('#1058: a quiz closed by its date says so and offers no start', async () => {
+    const closed = { ...quiz, dueAt: '2026-01-15T12:00:00.000Z', closeAfterDue: true, pastDue: true };
+    const fake = api(0, { 'GET /api/quizzes/quiz1/summary': () => json(closed) });
+    open(PATH);
+    const [before] = q('due.afterClosing', { date: '|' }).split('|');
+    expect(await screen.findByText((text) => text.startsWith(before!))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: q('detail.start.button') })).toBeNull();
+    expect(starts(fake)).toHaveLength(0);
+  });
+
   it('a bookmark or a typed address shows what a start means and starts nothing until the button', async () => {
     const fake = api(1, { 'GET /api/quizzes/quiz1/summary': () => json({ ...quiz, passPercent: 80 }) });
     const user = userEvent.setup();

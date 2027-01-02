@@ -193,6 +193,12 @@ export class FakeQuizzes extends QuizzesForAssessment {
     return q === undefined || q.deleted ? null : q.quiz.questions;
   }
 
+  async dueDate(quizId: string): Promise<Date | null | undefined> {
+    const q = this.quizzes.get(quizId);
+    if (q === undefined || q.deleted) return undefined;
+    return q.quiz.dueAt ? new Date(q.quiz.dueAt) : null;
+  }
+
   async showCorrectAnswers(quizId: string): Promise<boolean | null> {
     const q = this.quizzes.get(quizId);
     return q === undefined || q.deleted ? null : q.quiz.showCorrectAnswers;

@@ -61,7 +61,7 @@
     },
     "modelsUnknown": "Modely otázek s označením na modelu se zatím nepodařilo ověřit, ověří je server při uložení.",
     "list": "Celý seznam",
-    "kind": "{code, select, QUIZ_INVALID {neplatný tvar kvízu} QUIZ_NAME_EMPTY {chybějící název kvízu} QUIZ_NAME_TOO_LONG {příliš dlouhý název kvízu} QUIZ_DESCRIPTION_EMPTY {chybějící popis kvízu} QUIZ_DESCRIPTION_TOO_LONG {příliš dlouhý popis kvízu} QUIZ_TIME_LIMIT_INVALID {neplatný časový limit} QUIZ_MAX_ATTEMPTS_INVALID {neplatný počet pokusů} QUIZ_PASS_PERCENT_INVALID {neplatná hranice splnění} QUIZ_SETTING_INVALID {neplatné nastavení} QUIZ_CHAPTER_INVALID {neplatná kapitola} CHAPTER_NOT_SHARED {cizí kapitola} CHAPTER_NOT_FOUND {neexistující kapitola} QUIZ_NO_QUESTIONS {kvíz bez otázek} QUIZ_TOO_MANY_QUESTIONS {příliš mnoho otázek} QUESTION_INVALID {neplatná otázka} QUESTION_TYPE_UNKNOWN {neplatná otázka} QUESTION_ID_INVALID {neplatná otázka} QUESTION_TEXT_EMPTY {chybějící text otázky} QUESTION_TEXT_TOO_LONG {příliš dlouhý text otázky} QUESTION_POINTS_INVALID {neplatné body} QUESTION_KEY_MISSING {chybějící správná odpověď} KEY_ITEM_MISSING {chybějící správná odpověď} KEY_ITEMS_EMPTY {chybějící správná odpověď} QUESTION_TOO_FEW_OPTIONS {příliš málo položek} QUESTION_TOO_MANY_OPTIONS {příliš mnoho položek} ITEM_INVALID {neplatná položka} ITEM_ID_INVALID {neplatná položka} OPTION_TEXT_EMPTY {chybějící text položky} OPTION_TEXT_TOO_LONG {příliš dlouhý text položky} KEY_INVALID {neplatná správná odpověď} KEY_ITEM_UNKNOWN {neplatná správná odpověď} KEY_ITEM_DUPLICATE {neplatná správná odpověď} ORDER_INCOMPLETE {neúplné správné pořadí} MATCHING_EMPTY {chybějící dvojice} MATCHING_RIGHT_TWICE {chybně spárované dvojice} MATCHING_LEFT_NOT_ONCE {chybně spárované dvojice} OPEN_ANSWERS_EMPTY {chybějící uznávaná odpověď} OPEN_ANSWERS_TOO_MANY {příliš mnoho uznávaných odpovědí} OPEN_ANSWER_EMPTY {prázdná uznávaná odpověď} OPEN_ANSWER_TOO_LONG {příliš dlouhá uznávaná odpověď} OPEN_EXACT_MATCH_MISSING {neurčené rozlišování velkých písmen} TEXTURE_REF_MISSING {chybějící model nebo textura} TEXTURE_AREA_MISSING {chybějící správná oblast} AREA_ID_INVALID {neplatná oblast} AREA_NOT_FOUND {neplatná oblast} MODEL_NOT_FOUND {neexistující model} TEXTURE_NOT_FOUND {chybějící textura v modelu} MODEL_NOT_PUBLISHED {nepublikovaný model} other {jiné porušení pravidel}}",
+    "kind": "{code, select, QUIZ_INVALID {neplatný tvar kvízu} QUIZ_NAME_EMPTY {chybějící název kvízu} QUIZ_NAME_TOO_LONG {příliš dlouhý název kvízu} QUIZ_DESCRIPTION_EMPTY {chybějící popis kvízu} QUIZ_DESCRIPTION_TOO_LONG {příliš dlouhý popis kvízu} QUIZ_TIME_LIMIT_INVALID {neplatný časový limit} QUIZ_MAX_ATTEMPTS_INVALID {neplatný počet pokusů} QUIZ_PASS_PERCENT_INVALID {neplatná hranice splnění} QUIZ_DUE_INVALID {neúplný termín} QUIZ_SETTING_INVALID {neplatné nastavení} QUIZ_CHAPTER_INVALID {neplatná kapitola} CHAPTER_NOT_SHARED {cizí kapitola} CHAPTER_NOT_FOUND {neexistující kapitola} QUIZ_NO_QUESTIONS {kvíz bez otázek} QUIZ_TOO_MANY_QUESTIONS {příliš mnoho otázek} QUESTION_INVALID {neplatná otázka} QUESTION_TYPE_UNKNOWN {neplatná otázka} QUESTION_ID_INVALID {neplatná otázka} QUESTION_TEXT_EMPTY {chybějící text otázky} QUESTION_TEXT_TOO_LONG {příliš dlouhý text otázky} QUESTION_POINTS_INVALID {neplatné body} QUESTION_KEY_MISSING {chybějící správná odpověď} KEY_ITEM_MISSING {chybějící správná odpověď} KEY_ITEMS_EMPTY {chybějící správná odpověď} QUESTION_TOO_FEW_OPTIONS {příliš málo položek} QUESTION_TOO_MANY_OPTIONS {příliš mnoho položek} ITEM_INVALID {neplatná položka} ITEM_ID_INVALID {neplatná položka} OPTION_TEXT_EMPTY {chybějící text položky} OPTION_TEXT_TOO_LONG {příliš dlouhý text položky} KEY_INVALID {neplatná správná odpověď} KEY_ITEM_UNKNOWN {neplatná správná odpověď} KEY_ITEM_DUPLICATE {neplatná správná odpověď} ORDER_INCOMPLETE {neúplné správné pořadí} MATCHING_EMPTY {chybějící dvojice} MATCHING_RIGHT_TWICE {chybně spárované dvojice} MATCHING_LEFT_NOT_ONCE {chybně spárované dvojice} OPEN_ANSWERS_EMPTY {chybějící uznávaná odpověď} OPEN_ANSWERS_TOO_MANY {příliš mnoho uznávaných odpovědí} OPEN_ANSWER_EMPTY {prázdná uznávaná odpověď} OPEN_ANSWER_TOO_LONG {příliš dlouhá uznávaná odpověď} OPEN_EXACT_MATCH_MISSING {neurčené rozlišování velkých písmen} TEXTURE_REF_MISSING {chybějící model nebo textura} TEXTURE_AREA_MISSING {chybějící správná oblast} AREA_ID_INVALID {neplatná oblast} AREA_NOT_FOUND {neplatná oblast} MODEL_NOT_FOUND {neexistující model} TEXTURE_NOT_FOUND {chybějící textura v modelu} MODEL_NOT_PUBLISHED {nepublikovaný model} other {jiné porušení pravidel}}",
     "remaining": "Před publikováním zbývá:",
     "todo": {
       "name": "název",
@@ -133,7 +133,18 @@
     "passPercent": "Hranice splnění v %",
     "passPercentHint": "Celé číslo od 1 do 100: kolik procent bodů je potřeba ke splnění.",
     "passPoints": "{percent} = aspoň {points, number} z {max, plural, one {# bodu} few {# bodů} many {# bodu} other {# bodů}}",
-    "passAttempts": "Nová hranice platí jen pro pokusy zahájené po uložení. Dříve zahájené, i ty rozepsané, si nechají tu, se kterou začaly."
+    "passAttempts": "Nová hranice platí jen pro pokusy zahájené po uložení. Dříve zahájené, i ty rozepsané, si nechají tu, se kterou začaly.",
+    "due": {
+      "legend": "Termín",
+      "label": "Kvíz má termín",
+      "hint": "Do kdy se má kvíz vyplnit. Studenti termín vidí u kvízu.",
+      "day": "Den",
+      "time": "Čas",
+      "close": "Po termínu kvíz uzavřít",
+      "closeHint": "Bez zaškrtnutí termín jen informuje: kvíz jde vyplnit i potom a u výsledku uvidíte „po termínu“. Se zaškrtnutím po termínu nejde zahájit nový pokus; dříve zahájený jde dokončit.",
+      "past": "Tento termín už uplynul. Každé další odevzdání bude po termínu.",
+      "pastClosing": "Tento termín už uplynul. Nový pokus už nikdo nezahájí."
+    }
   },
   "questions": {
     "title": "Otázky",
@@ -276,6 +287,7 @@
     "QUIZ_TIME_LIMIT_INVALID": "Časový limit musí být celé číslo minut od {min, number} do {max, number} (0 = bez limitu).",
     "QUIZ_MAX_ATTEMPTS_INVALID": "Počet pokusů musí být celé číslo od {min, number} do {max, number}, nebo prázdný pro neomezený počet.",
     "QUIZ_PASS_PERCENT_INVALID": "Hranice splnění musí být celé číslo od {min, number} do {max, number}.",
+    "QUIZ_DUE_INVALID": "Vyplňte den i čas termínu v letech 2000–2999.",
     "QUIZ_SETTING_INVALID": "Nastavení ukázání správných odpovědí není platné.",
     "QUIZ_CHAPTER_INVALID": "Kapitola není platná. Vyberte kapitolu ze seznamu.",
     "CHAPTER_NOT_FOUND": "Vybraná kapitola už neexistuje. Vyberte jinou, nebo kvíz uložte bez kapitoly.",

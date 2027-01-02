@@ -74,6 +74,8 @@ export abstract class QuizzesPublicApi {
   abstract currentQuestions(quizId: string): Promise<readonly Question[] | null>;
   /** The current `showCorrectAnswers` (R47); null = the quiz was deleted (use the attempt's snapshot). */
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
+  /** The quiz's date right now (QZ-093: a result is late by it); null = none, undefined = the quiz was deleted. */
+  abstract dueDate(quizId: string): Promise<Date | null | undefined>;
   /** Settings of up to QUIZ_SETTINGS_LIMIT quizzes; deleted ones are absent. More ids is a programming error (throws). */
   abstract getQuizSettings(quizIds: readonly string[]): Promise<ReadonlyMap<string, QuizSettings>>;
 }
@@ -156,6 +158,12 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
     if (!idSchema.safeParse(quizId).success) return null;
     const doc = await this.quizzes.collection.findOne({ _id: quizId }, { projection: { showCorrectAnswers: 1 } });
     return doc === null ? null : doc.showCorrectAnswers;
+  }
+
+  async dueDate(quizId: string): Promise<Date | null | undefined> {
+    if (!idSchema.safeParse(quizId).success) return undefined;
+    const doc = await this.quizzes.collection.findOne({ _id: quizId }, { projection: { dueAt: 1 } });
+    return doc === null ? undefined : (doc.dueAt ?? null);
   }
 
   async getQuizSettings(quizIds: readonly string[]): Promise<ReadonlyMap<string, QuizSettings>> {
