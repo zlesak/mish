@@ -1231,8 +1231,8 @@ objects:
         cells:
           admin: { effect: allow }
         note: >-
-          Hledání osoby podle jména nebo loginu (q aspoň 3 znaky, stránka nejvýš 50) a údaje jedné osoby: id, jméno,
-          login, role a poslední přihlášený požadavek. Jen správce; otevření stránky cizí osoby zapíše audit
+          Hledání osoby podle jména nebo loginu (q aspoň 3 znaky, stránka nejvýš 50; jen id, jméno, login a role) a
+          údaje jedné osoby, navíc s posledním přihlášeným požadavkem. Jen správce; otevření stránky cizí osoby zapíše audit
           user.read-people, samotné hledání ne.
         change: Nové.
       read-students:

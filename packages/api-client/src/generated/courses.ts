@@ -1143,6 +1143,36 @@ export interface TeacherSummary {
   login: string | null;
 }
 
+export type PersonSummaryRolesItem = (typeof PersonSummaryRolesItem)[keyof typeof PersonSummaryRolesItem];
+
+export const PersonSummaryRolesItem = {
+  student: 'student',
+  teacher: 'teacher',
+  admin: 'admin',
+} as const;
+
+/**
+ * Řádek hledání osoby (zlesak/mish#1061); bez `lastSeen`.
+ */
+export interface PersonSummary {
+  /** Claim `sub`. */
+  id: string;
+  name: string;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný.
+   * @nullable
+   */
+  login: string | null;
+  roles: PersonSummaryRolesItem[];
+}
+
+/**
+ * Stránka nalezených lidí.
+ */
+export type PersonPage = PageInfo & {
+  elements: PersonSummary[];
+};
+
 /**
  * Stránka známých uživatelů.
  */

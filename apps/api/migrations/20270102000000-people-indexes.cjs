@@ -1,5 +1,6 @@
-// Index of the search for a person (#1061): searchPeople reads known users of every role sorted by name. createIndex
-// with the same spec is a no-op, so this is idempotent. Indexes only (D8: the app has no data, no data migration, no
+// Index of the search for a person (#1061): it serves the order of searchPeople's results by name only, the match of a
+// part of the name or login still reads every known user. createIndex with the same spec is a no-op, so this is
+// idempotent. Indexes only (D8: the app has no data, no data migration, no
 // down()). What one person owns is read through the listings' existing owner indexes.
 module.exports = {
   async up(db) {

@@ -48,6 +48,16 @@ export const toView = (doc: KnownUserDocument): KnownUserView => ({
   lastSeen: doc.lastSeen.toISOString(),
 });
 
+/** users.yaml `PersonSummary` (#1061): a row of searchPeople; `lastSeen` is only in getPerson, which is audited. */
+export type PersonSummaryView = Omit<KnownUserView, 'lastSeen'>;
+
+export const toPersonSummary = (doc: KnownUserDocument): PersonSummaryView => ({
+  id: doc._id,
+  name: doc.name,
+  login: doc.login ?? null,
+  roles: doc.roles,
+});
+
 /** users.yaml `StudentSummary` (R61, S7): id, name and login, nothing else. */
 export interface StudentSummaryView {
   readonly id: string;

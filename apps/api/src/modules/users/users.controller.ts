@@ -12,9 +12,11 @@ import {
   listQuerySchema,
   peopleQuerySchema,
   studentQuerySchema,
+  toPersonSummary,
   toStudentSummary,
   toView,
   type KnownUserView,
+  type PersonSummaryView,
   type StudentSummaryView,
 } from './user';
 import { UsersService } from './users.service';
@@ -45,14 +47,13 @@ export class UsersController {
   }
 
   /**
-   * searchPeople (user.read-people, admin only; #1061): a person by part of the name or login, with roles and the last
-   * recorded request. Searching alone is not audited, as with listUsers and searchStudents.
+   * searchPeople (user.read-people, admin only; #1061): a person by part of the name or login, with roles. Searching alone is not audited, as with listUsers and searchStudents.
    */
   @Get('people')
   @Operation('searchPeople')
   async searchPeople(
     @Query() raw: Record<string, unknown>,
-  ): Promise<{ total: number; page: number; elements: KnownUserView[] }> {
+  ): Promise<{ total: number; page: number; elements: PersonSummaryView[] }> {
     const parsed = peopleQuerySchema.safeParse(raw);
     if (!parsed.success) {
       throw new ProblemException({
@@ -61,7 +62,7 @@ export class UsersController {
       });
     }
     const page = await this.users.people(parsed.data);
-    return { total: page.total, page: page.page, elements: page.elements.map(toView) };
+    return { total: page.total, page: page.page, elements: page.elements.map(toPersonSummary) };
   }
 
   /**

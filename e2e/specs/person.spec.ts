@@ -33,7 +33,7 @@ test('carol finds alice and reaches what she owns', { tag: ['@a11y', '@stack'] }
       await page.setViewportSize(size);
       await page.goto('/people');
       await settle(page);
-      await page.getByRole('searchbox', { name: catalogText('people:search.field') }).fill('alice');
+      await page.getByRole('searchbox', { name: catalogText('people:list.search') }).fill('alice');
       const person = page.getByRole('link', { name: /\(alice\)$/ });
       await expect(person).toBeVisible();
       await accessible(page);

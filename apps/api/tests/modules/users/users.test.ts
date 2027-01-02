@@ -212,13 +212,14 @@ describe('a person for the admin (#1061, AUTH-028, AUD-013)', () => {
     await signIn(() => bearer('a-2', ['student'], { name: 'Alice Nováková', preferred_username: 'novakova2' }));
     const res = await people('?q=novak');
     expect(res.status).toBe(200);
-    expectShape('users.yaml#/components/schemas/KnownUserPage', res.body);
+    expectShape('users.yaml#/components/schemas/PersonPage', res.body);
     expect(res.body).toEqual({
       total: 2,
       page: 0,
       elements: [
-        { id: 'a-2', name: 'Alice Nováková', login: 'novakova2', roles: ['student'], lastSeen: T0.toISOString() },
-        { id: 'alice', name: 'Alice Nováková', login: 'alice', roles: ['teacher'], lastSeen: T0.toISOString() },
+        // No lastSeen: only getPerson, which is audited, says when somebody was last in MISH.
+        { id: 'a-2', name: 'Alice Nováková', login: 'novakova2', roles: ['student'] },
+        { id: 'alice', name: 'Alice Nováková', login: 'alice', roles: ['teacher'] },
       ],
     });
     expect((await people('?q=novakova2')).body.total).toBe(1);

@@ -29,7 +29,8 @@ import * as zod from 'zod';
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
  * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
- * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
  * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
  * @summary Hledání osoby podle jména nebo loginu (správce)
@@ -77,26 +78,16 @@ export const SearchPeopleResponse = zod
       elements: zod.array(
         zod
           .object({
-            id: zod.string().describe('Claim `sub` (stejná hodnota jako `ownerId` a `creatorId` obsahu).'),
-            name: zod.string().describe('Zobrazované jméno (claim `name`, jinak `preferred_username`).'),
-            login: zod
-              .string()
-              .nullish()
-              .describe(
-                'Login (claim `preferred_username`) z posledního tokenu; od v1.1 (V11-7). `null` = záznam z doby před\nv1.1, doplní se při dalším přihlášení.\n',
-              ),
-            roles: zod
-              .array(zod.enum(['student', 'teacher', 'admin']))
-              .describe('Realmové role MISH z posledního tokenu (`student`, `teacher`, `admin`).'),
-            lastSeen: zod.iso
-              .datetime({ offset: true })
-              .describe('Poslední zaznamenaný přihlášený požadavek (přesnost 15 minut).'),
+            id: zod.string().describe('Claim `sub`.'),
+            name: zod.string(),
+            login: zod.string().nullable().describe('Login (`preferred_username`); `null` = ještě nezapsaný.'),
+            roles: zod.array(zod.enum(['student', 'teacher', 'admin'])),
           })
-          .describe('Uživatel, který se aspoň jednou přihlásil (údaje z jeho posledního tokenu).'),
+          .describe('Řádek hledání osoby (zlesak/mish#1061); bez `lastSeen`.'),
       ),
     }),
   )
-  .describe('Stránka známých uživatelů.');
+  .describe('Stránka nalezených lidí.');
 
 /**
  * zlesak/mish#1061, AUTH-028. Jméno, login, role a poslední přihlášený požadavek jednoho známého uživatele.

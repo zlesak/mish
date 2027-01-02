@@ -27,8 +27,10 @@ export function PersonPage() {
 function Person({ id }: { id: string }) {
   const { t } = useTranslation(['people', 'shell']);
   const format = useFormat();
-  // Each opening is one record in the audit: not again whenever the window is focused.
-  const person = useGetPerson(id, { query: { retry: false, refetchOnWindowFocus: false } });
+  // Each opening is one record in the audit: not again whenever the window is focused or the network comes back.
+  const person = useGetPerson(id, {
+    query: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
+  });
   const headingRef = useRef<HTMLDivElement>(null);
   const retry = useRetryFocus(person.data !== undefined, person.isError, headingRef);
   const unknown = isApiError(person.error) && person.error.status === 404;
@@ -38,7 +40,8 @@ function Person({ id }: { id: string }) {
       <ButtonLink href={docsHref('teacher-leaving')}>{t('people:person.guide')}</ButtonLink>
     </p>
   );
-  const data = person.data;
+  // A later answer that the person is gone leaves nothing of the earlier one.
+  const data = unknown ? undefined : person.data;
   return (
     <ShellPage title={data?.name ?? (unknown ? t('people:person.unknown.title') : t('people:person.title'))}>
       <div ref={headingRef} tabIndex={-1} className={styles.page}>

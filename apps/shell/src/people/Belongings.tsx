@@ -37,7 +37,20 @@ interface Listing {
 const query = { retry: false, placeholderData: keepPreviousData } as const;
 
 /** One section: an existing listing filtered by the person, with its own loading, empty and failed state. */
-function Section({ title, list, size, onMore }: { title: string; list: Listing; size: number; onMore: () => void }) {
+function Section({
+  title,
+  list,
+  size,
+  onMore,
+  membership = false,
+}: {
+  title: string;
+  list: Listing;
+  size: number;
+  onMore: () => void;
+  /** A membership is not handed over: the note of a cut list does not speak of it. */
+  membership?: boolean;
+}) {
   const { t } = useTranslation('people');
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -86,7 +99,11 @@ function Section({ title, list, size, onMore }: { title: string; list: Listing; 
             </button>
           </p>
         ) : (
-          <p className={styles.text}>{t('capped', { shown: list.rows.length, total: list.total })}</p>
+          <p className={styles.text}>
+            {membership
+              ? t('cappedMember', { shown: list.rows.length, total: list.total })
+              : t('capped', { shown: list.rows.length, total: list.total })}
+          </p>
         )}
       </>
     );
@@ -184,7 +201,7 @@ export function Belongings({ personId }: { personId: string }) {
         }))}
       />
       <Section title={t('section.groups')} {...groups} list={listing(groupList, groupRow)} />
-      <Section title={t('section.member')} {...member} list={listing(memberList, groupRow)} />
+      <Section title={t('section.member')} {...member} membership list={listing(memberList, groupRow)} />
     </>
   );
 }

@@ -103,6 +103,29 @@ export interface TeacherSummary {
   login: string | null;
 }
 
+export type PersonSummaryRolesItem = (typeof PersonSummaryRolesItem)[keyof typeof PersonSummaryRolesItem];
+
+export const PersonSummaryRolesItem = {
+  student: 'student',
+  teacher: 'teacher',
+  admin: 'admin',
+} as const;
+
+/**
+ * Řádek hledání osoby (zlesak/mish#1061); bez `lastSeen`.
+ */
+export interface PersonSummary {
+  /** Claim `sub`. */
+  id: string;
+  name: string;
+  /**
+   * Login (`preferred_username`); `null` = ještě nezapsaný.
+   * @nullable
+   */
+  login: string | null;
+  roles: PersonSummaryRolesItem[];
+}
+
 /**
  * Metadata stránky výpisu (`PageResult` bez prvků).
  */
@@ -118,6 +141,13 @@ export interface PageInfo {
    */
   page: number;
 }
+
+/**
+ * Stránka nalezených lidí.
+ */
+export type PersonPage = PageInfo & {
+  elements: PersonSummary[];
+};
 
 /**
  * Stránka známých uživatelů.
@@ -817,7 +847,8 @@ export const getSearchPeopleUrl = (params: SearchPeopleParams) => {
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
  * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
- * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
  * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
  * @summary Hledání osoby podle jména nebo loginu (správce)
@@ -825,8 +856,8 @@ export const getSearchPeopleUrl = (params: SearchPeopleParams) => {
 export const searchPeople = async (
   params: SearchPeopleParams,
   options?: Parameters<typeof apiFetch>[1],
-): Promise<KnownUserPage> => {
-  return apiFetch<KnownUserPage>(getSearchPeopleUrl(params), {
+): Promise<PersonPage> => {
+  return apiFetch<PersonPage>(getSearchPeopleUrl(params), {
     ...options,
     method: 'GET',
   });
@@ -863,7 +894,8 @@ export type SearchPeopleQueryError = Problem;
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
  * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
- * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
  * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
  * @summary Hledání osoby podle jména nebo loginu (správce)
@@ -887,7 +919,8 @@ export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
  * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
- * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
  * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
  * @summary Hledání osoby podle jména nebo loginu (správce)
@@ -911,7 +944,8 @@ export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
  * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
- * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
  * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
  * @summary Hledání osoby podle jména nebo loginu (správce)
@@ -927,7 +961,8 @@ export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
  * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně), seřazení podle jména, po stránkách
- * nejvýš 50. Lidé se stejným jménem se liší loginem, rolemi a posledním přihlášeným požadavkem. Koho MISH nezná
+ * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
+ * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
  * (ještě se nepřihlásil nebo byl jeho záznam smazán), ten se nenajde. Jen správce (`user.read-people`); učitel
  * i student `403`. Samotné hledání se neaudituje (jako `listUsers` a `searchStudents`).
  * @summary Hledání osoby podle jména nebo loginu (správce)
