@@ -5,7 +5,7 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Global, Module, type INestApplication } from '@nestjs/common';
+import { Global, Module, type INestApplication, type Type } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -59,7 +59,13 @@ export interface Harness {
   readonly issuer: Awaited<ReturnType<TestKit['createTestIssuer']>>;
 }
 
-export async function startHarness(mongoUrl: string, logger: Logger, kit: TestKit): Promise<Harness> {
+export async function startHarness(
+  mongoUrl: string,
+  logger: Logger,
+  kit: TestKit,
+  /** Modules of the app a test needs on top of users, courses and chapters. */
+  more: readonly Type[] = [],
+): Promise<Harness> {
   const t = await kit.testDatabase(mongoUrl);
   await runMigrations({ url: t.url });
   const issuer = await kit.createTestIssuer();
@@ -77,6 +83,7 @@ export async function startHarness(mongoUrl: string, logger: Logger, kit: TestKi
       UsersModule,
       CoursesModule,
       ChaptersModule,
+      ...more,
     ],
   })
     .overrideProvider(ModelsPublicApi)

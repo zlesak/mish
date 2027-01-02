@@ -378,6 +378,25 @@ describe('the Moodle import from the chapter listing', () => {
     expect(alert.textContent).not.toContain(tx('failed.guide'));
   });
 
+  it('#1039: a file that arrived empty, also on the second try: the reason says so', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new ApiError({
+        type: '/problems/archive-rejected',
+        title: 'x',
+        status: 422,
+        code: 'ARCHIVE_REJECTED',
+        params: { reason: 'empty', fileName: 'kniha.zip' },
+        errors: [{ pointer: '/file', code: 'FILE_EMPTY' }],
+      });
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const alert = await focusedOutcome(dialog, { name: tx('failed.title') });
+    expect(alert.textContent).toContain('Archiv nelze importovat: je prázdný.');
+  });
+
   it('an empty file is said to be empty before the upload', async () => {
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);

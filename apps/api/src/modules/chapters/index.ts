@@ -9,3 +9,10 @@ export { CourseChaptersModule } from './course-chapters';
 export type { QuickChapterView } from './chapter';
 export { CHAPTER_BODY_LIMIT, CHAPTER_BODY_LIMIT_PATH, CHAPTER_TOO_LARGE, CHAPTER_WRITE_OPERATIONS } from './body-limit';
 export { ChapterUseSource } from './use-source';
+export {
+  ChapterAccessSources,
+  type AccessItem,
+  type AccessList,
+  type AccessSource,
+  type ChapterAccessView,
+} from './access-sources';

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Role } from '@mish/service-kit';
 import { UsersService, type UserProfile } from './users.service';
 
 /**
@@ -19,6 +20,8 @@ export abstract class UsersPublicApi {
    * a group, R61, CRS-015); a user who never signed in (or was erased) is left out.
    */
   abstract profiles(ids: readonly string[]): Promise<ReadonlyMap<string, UserProfile>>;
+  /** The realm roles of one known user (their last token), null when unknown. */
+  abstract rolesOf(id: string): Promise<readonly Role[] | null>;
   /** Personal-data erasure (#110): removes the user's record. The erasure operation (W7 placeholder) calls this. */
   abstract erase(sub: string): Promise<void>;
 }
@@ -39,6 +42,10 @@ export class UsersPublicApiImpl extends UsersPublicApi {
 
   profiles(ids: readonly string[]): Promise<ReadonlyMap<string, UserProfile>> {
     return this.users.profiles(ids);
+  }
+
+  rolesOf(id: string): Promise<readonly Role[] | null> {
+    return this.users.rolesOf(id);
   }
 
   erase(sub: string): Promise<void> {

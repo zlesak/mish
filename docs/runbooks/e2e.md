@@ -154,8 +154,9 @@ Typicky 1500–2200 s (25–37 min) za celé CI na jednom Macu (Colima 16 GiB, 1
   kalibroval dávku podle jednoho běhu měřeného časem CPU vlákna; Linux runnery ho čtou v tikách plánovače
   (4–10 ms), běh pod tik dal 0 ms a dávka měla 2000 běhů (minuty CPU). Oprava V11-11: dávka se zdvojuje, dokud
   nepřečte ≥ 30 ms CPU; `scaling.test.ts` to ověřuje falešnými hrubými hodinami (mutant stará kalibrace → 2000 běhů).
-- **Firefox „Page crashed“ při axe** na obrazovkách skupin a přehledu (Full CI #225): chyba Firefoxu z Playwrightu;
-  axe se v těch krocích ve Firefoxu přeskakuje, Chromium a WebKit kontrolují.
+- **Firefox „Page crashed“ při axe**: Firefox 159 shodí stránku, když vlastnost `ariaLabelledByElements` téhož prvku
+  přečte Playwright i axe. Kde test hledá podle role nebo názvu a pak spouští axe, volej `axeOn(page)` z `lib/axe.ts`
+  místo `new AxeBuilder({ page })`.
 - **Zamčení `bart`** (`user_temporarily_disabled`) při paralelních password grantech: cache tokenů v `e2e/lib/api.ts`
   (V11-6).
 - **Menu účtu během tichého obnovení přihlášení** (V11-3): kroky čekají na `expectSignedIn`; produktová oprava je

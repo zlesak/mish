@@ -126,6 +126,97 @@ export interface PersonSummary {
   roles: PersonSummaryRolesItem[];
 }
 
+export type AccessItemStatus = (typeof AccessItemStatus)[keyof typeof AccessItemStatus];
+
+export const AccessItemStatus = {
+  open: 'open',
+  upcoming: 'upcoming',
+  ended: 'ended',
+} as const;
+
+/**
+ * Komu je zpřístupnění určené; `no-chapter` = kvíz bez kapitoly (QZ-042).
+ */
+export type AccessSourceKind = (typeof AccessSourceKind)[keyof typeof AccessSourceKind];
+
+export const AccessSourceKind = {
+  everyone: 'everyone',
+  group: 'group',
+  person: 'person',
+  'no-chapter': 'no-chapter',
+} as const;
+
+export interface AccessSource {
+  /** Komu je zpřístupnění určené; `no-chapter` = kvíz bez kapitoly (QZ-042). */
+  kind: AccessSourceKind;
+  /** @nullable */
+  groupId: string | null;
+  /**
+   * `null` u `group` = skupina už neexistuje.
+   * @nullable
+   */
+  groupName: string | null;
+  /**
+   * Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.
+   * @nullable
+   */
+  courseId: string | null;
+  /** @nullable */
+  courseName: string | null;
+  /** Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře. */
+  courseDraft: boolean;
+  /** @nullable */
+  validFrom: string | null;
+  /** @nullable */
+  validTo: string | null;
+}
+
+export interface AccessItem {
+  id: string;
+  name: string;
+  status: AccessItemStatus;
+  /**
+   * U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji
+   * drží otevřenou bez přerušení.
+   * @nullable
+   */
+  againFrom: string | null;
+  sources: AccessSource[];
+}
+
+export interface AccessList {
+  /**
+   * Kolik jich osoba právě může otevřít.
+   * @minimum 0
+   */
+  openTotal: number;
+  /**
+   * Kolik se jich teprve otevře nebo skončilo v posledních 90 dnech.
+   * @minimum 0
+   */
+  otherTotal: number;
+  /**
+   * Nejdřív otevřené podle názvu, pak ostatní podle názvu.
+   * @maxItems 2000
+   */
+  elements: AccessItem[];
+}
+
+/**
+ * Co osoba může otevřít (AUTH-029).
+ */
+export interface PersonAccess {
+  /**
+   * Název kapitoly veřejné ukázky, když ji osoba nemá mezi otevřenými: přečte si ji jako ukázku i tak.
+   * @nullable
+   */
+  publicSample: string | null;
+  /** Učitel nebo správce; vidí víc díky roli a seznamy jsou prázdné. */
+  byRole: boolean;
+  chapters: AccessList;
+  quizzes: AccessList;
+}
+
 /**
  * Metadata stránky výpisu (`PageResult` bez prvků).
  */
@@ -847,7 +938,7 @@ export const getSearchPeopleUrl = (params: SearchPeopleParams) => {
 
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
- * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * znaky po oříznutí, které zároveň dohromady mají různá slova bez mezer, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
  * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
  * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
  * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
@@ -895,7 +986,7 @@ export type SearchPeopleQueryError = Problem;
 
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
- * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * znaky po oříznutí, které zároveň dohromady mají různá slova bez mezer, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
  * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
  * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
  * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
@@ -921,7 +1012,7 @@ export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
- * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * znaky po oříznutí, které zároveň dohromady mají různá slova bez mezer, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
  * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
  * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
  * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
@@ -947,7 +1038,7 @@ export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
- * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * znaky po oříznutí, které zároveň dohromady mají různá slova bez mezer, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
  * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
  * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
  * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
@@ -965,7 +1056,7 @@ export function useSearchPeople<TData = Awaited<ReturnType<typeof searchPeople>>
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * zlesak/mish#1061, AUTH-028. Známí uživatelé všech rolí, hledaní podle části jména nebo loginu (`q` aspoň 3
- * znaky po oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
+ * znaky po oříznutí, které zároveň dohromady mají různá slova bez mezer, bez ohledu na velikost písmen a diakritiku, doslovně; každé slovo `q` musí
  * být ve jméně nebo v loginu, na pořadí nezáleží, počítá se prvních pět různých slov), seřazení podle jména, po stránkách
  * nejvýš 50. Lidé se stejným jménem se liší loginem a rolemi; poslední přihlášený požadavek
  * (`lastSeen`) nese jen `getPerson`, které se audituje. Koho MISH nezná
@@ -1109,6 +1200,160 @@ export function useGetPerson<TData = Awaited<ReturnType<typeof getPerson>>, TErr
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetPersonQueryOptions(userId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetPersonAccessUrl = (userId: string) => {
+  return `/api/users/people/${userId}/access`;
+};
+
+/**
+ * zlesak/mish#1061, AUTH-029. Publikované kapitoly a kvízy, které student právě může otevřít, se zdroji
+ * přístupu (všichni přihlášení, skupina, kurz, zpřístupnění jemu samotnému; u kvízu bez kapitoly
+ * `no-chapter`), a ty, které mu nějaké zpřístupnění teprve otevře (`upcoming`) nebo mu otevíralo do posledních
+ * 90 dnů (`ended`). Nikdy výsledky, pokusy, postup ani čtení; modely v seznamu nejsou. U učitele a správce
+ * vidí víc díky roli, proto je `byRole` `true` a seznamy jsou prázdné. Celý pohled je v jedné odpovědi
+ * (nejvýš 1000 otevřených a 1000 ostatních od každého druhu; `openTotal` a `otherTotal` říkají, kolik jich
+ * je), takže jedno otevření je jeden auditní záznam `user.read-person-access` (AUD-014). Neznámé `userId` je
+ * `404`. Jen správce (`user.read-person-access`).
+ * @summary Co osoba může otevřít a proč (správce)
+ */
+export const getPersonAccess = async (
+  userId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<PersonAccess> => {
+  return apiFetch<PersonAccess>(getGetPersonAccessUrl(userId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetPersonAccessQueryKey = (userId: string) => {
+  return [`/api/users/people/${userId}/access`] as const;
+};
+
+export const getGetPersonAccessQueryOptions = <TData = Awaited<ReturnType<typeof getPersonAccess>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonAccess>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetPersonAccessQueryKey(userId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getPersonAccess>>> = ({ signal }) =>
+    getPersonAccess(userId, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, enabled: userId !== null && userId !== undefined, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPersonAccess>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetPersonAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getPersonAccess>>>;
+export type GetPersonAccessQueryError = Problem;
+
+/**
+ * zlesak/mish#1061, AUTH-029. Publikované kapitoly a kvízy, které student právě může otevřít, se zdroji
+ * přístupu (všichni přihlášení, skupina, kurz, zpřístupnění jemu samotnému; u kvízu bez kapitoly
+ * `no-chapter`), a ty, které mu nějaké zpřístupnění teprve otevře (`upcoming`) nebo mu otevíralo do posledních
+ * 90 dnů (`ended`). Nikdy výsledky, pokusy, postup ani čtení; modely v seznamu nejsou. U učitele a správce
+ * vidí víc díky roli, proto je `byRole` `true` a seznamy jsou prázdné. Celý pohled je v jedné odpovědi
+ * (nejvýš 1000 otevřených a 1000 ostatních od každého druhu; `openTotal` a `otherTotal` říkají, kolik jich
+ * je), takže jedno otevření je jeden auditní záznam `user.read-person-access` (AUD-014). Neznámé `userId` je
+ * `404`. Jen správce (`user.read-person-access`).
+ * @summary Co osoba může otevřít a proč (správce)
+ */
+export function useGetPersonAccess<TData = Awaited<ReturnType<typeof getPersonAccess>>, TError = Problem>(
+  userId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonAccess>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPersonAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getPersonAccess>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-029. Publikované kapitoly a kvízy, které student právě může otevřít, se zdroji
+ * přístupu (všichni přihlášení, skupina, kurz, zpřístupnění jemu samotnému; u kvízu bez kapitoly
+ * `no-chapter`), a ty, které mu nějaké zpřístupnění teprve otevře (`upcoming`) nebo mu otevíralo do posledních
+ * 90 dnů (`ended`). Nikdy výsledky, pokusy, postup ani čtení; modely v seznamu nejsou. U učitele a správce
+ * vidí víc díky roli, proto je `byRole` `true` a seznamy jsou prázdné. Celý pohled je v jedné odpovědi
+ * (nejvýš 1000 otevřených a 1000 ostatních od každého druhu; `openTotal` a `otherTotal` říkají, kolik jich
+ * je), takže jedno otevření je jeden auditní záznam `user.read-person-access` (AUD-014). Neznámé `userId` je
+ * `404`. Jen správce (`user.read-person-access`).
+ * @summary Co osoba může otevřít a proč (správce)
+ */
+export function useGetPersonAccess<TData = Awaited<ReturnType<typeof getPersonAccess>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonAccess>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPersonAccess>>,
+          TError,
+          Awaited<ReturnType<typeof getPersonAccess>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-029. Publikované kapitoly a kvízy, které student právě může otevřít, se zdroji
+ * přístupu (všichni přihlášení, skupina, kurz, zpřístupnění jemu samotnému; u kvízu bez kapitoly
+ * `no-chapter`), a ty, které mu nějaké zpřístupnění teprve otevře (`upcoming`) nebo mu otevíralo do posledních
+ * 90 dnů (`ended`). Nikdy výsledky, pokusy, postup ani čtení; modely v seznamu nejsou. U učitele a správce
+ * vidí víc díky roli, proto je `byRole` `true` a seznamy jsou prázdné. Celý pohled je v jedné odpovědi
+ * (nejvýš 1000 otevřených a 1000 ostatních od každého druhu; `openTotal` a `otherTotal` říkají, kolik jich
+ * je), takže jedno otevření je jeden auditní záznam `user.read-person-access` (AUD-014). Neznámé `userId` je
+ * `404`. Jen správce (`user.read-person-access`).
+ * @summary Co osoba může otevřít a proč (správce)
+ */
+export function useGetPersonAccess<TData = Awaited<ReturnType<typeof getPersonAccess>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonAccess>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * zlesak/mish#1061, AUTH-029. Publikované kapitoly a kvízy, které student právě může otevřít, se zdroji
+ * přístupu (všichni přihlášení, skupina, kurz, zpřístupnění jemu samotnému; u kvízu bez kapitoly
+ * `no-chapter`), a ty, které mu nějaké zpřístupnění teprve otevře (`upcoming`) nebo mu otevíralo do posledních
+ * 90 dnů (`ended`). Nikdy výsledky, pokusy, postup ani čtení; modely v seznamu nejsou. U učitele a správce
+ * vidí víc díky roli, proto je `byRole` `true` a seznamy jsou prázdné. Celý pohled je v jedné odpovědi
+ * (nejvýš 1000 otevřených a 1000 ostatních od každého druhu; `openTotal` a `otherTotal` říkají, kolik jich
+ * je), takže jedno otevření je jeden auditní záznam `user.read-person-access` (AUD-014). Neznámé `userId` je
+ * `404`. Jen správce (`user.read-person-access`).
+ * @summary Co osoba může otevřít a proč (správce)
+ */
+export function useGetPersonAccess<TData = Awaited<ReturnType<typeof getPersonAccess>>, TError = Problem>(
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getPersonAccess>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetPersonAccessQueryOptions(userId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

@@ -1,11 +1,12 @@
 // Steps of the PV-12 scenario in features/kapitoly-tvorba.feature (#52, R93, CH-040): the Moodle import into alice's
 // own draft from its editor, "Přidat na konec". The draft comes from tvorba.steps.ts (createOwnChapter, deleted after
 // the scenario); the book is generated at run time (fixtures/moodle); texts from the cs catalogs (lib/texts.ts).
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { book } from '../fixtures/moodle/archives';
+import { axeOn } from '../lib/axe';
 import { editorBox } from '../lib/editor';
+import { pickFiles } from '../lib/models';
 import { texts } from '../lib/texts';
 import { test } from './tvorba.steps';
 
@@ -23,7 +24,7 @@ When('v editoru importuje knihu z Moodle volbou {string}', async ({ page }, labe
   await page.getByRole('button', { name: t.open }).click();
   const form = page.getByRole('dialog', { name: t.target.title });
   await expect(form).toBeVisible();
-  await form.locator('input[type="file"]').setInputFiles(book());
+  await pickFiles(form.locator('input[type="file"]'), book());
   await form.getByRole('button', { name: mode(label), exact: true }).click();
 });
 
@@ -35,10 +36,8 @@ Then('souhrn importu říká, že na konec kapitoly přibyly {int} podkapitoly',
   await expect(summary).not.toContainText(texts.chapters.import.done.draft);
 });
 
-// Firefox crashes the page inside axe-core over the editor with a dialog open (historie.steps.ts, FIX-firefox-crash).
-Then('dialog importu nemá vážné ani kritické chyby přístupnosti', async ({ page, browserName }) => {
-  if (browserName === 'firefox') return;
-  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(AXE_TAGS).analyze();
+Then('dialog importu nemá vážné ani kritické chyby přístupnosti', async ({ page }) => {
+  const { violations } = await (await axeOn(page)).include('[role="dialog"]').withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });
 

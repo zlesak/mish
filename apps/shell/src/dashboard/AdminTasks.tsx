@@ -21,7 +21,7 @@ export function AdminTasks() {
   ];
   return (
     <div className={`${styles.grid} ${styles.admin}`}>
-      <section className={`${styles.panel} ${styles.wide}`} aria-labelledby={id}>
+      <section className={`${styles.panel} ${styles.wide}`} aria-labelledby={id} data-tour="admin-tasks">
         <h2 id={id} className={styles.title}>
           {t('dashboard:admin.title')}
         </h2>
@@ -44,7 +44,7 @@ export function AdminTasks() {
             />
           ))}
         </ul>
-        <div className={styles.row}>
+        <div className={`${styles.row} ${styles.content}`}>
           <span>{t('dashboard:admin.content')}</span>
           <a href={links.models}>{t('shell:nav.models')}</a>
           <a href={links.chapters}>{t('shell:nav.chapters')}</a>

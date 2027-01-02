@@ -28,6 +28,7 @@ export function stepTexts(t: TFunction<'tour'>, touch: boolean): Record<TourStep
     },
     quizStart: { title: t('tour:steps.quizStart.title'), body: t('tour:steps.quizStart.body') },
     myResults: { title: t('tour:steps.myResults.title'), body: t('tour:steps.myResults.body') },
+    adminTasks: { title: t('tour:steps.adminTasks.title'), body: t('tour:steps.adminTasks.body') },
     adminContent: { title: t('tour:steps.adminContent.title'), body: t('tour:steps.adminContent.body') },
     adminGroups: { title: t('tour:steps.adminGroups.title'), body: t('tour:steps.adminGroups.body') },
   };

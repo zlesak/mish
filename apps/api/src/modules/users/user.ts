@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { normalizeSearchText } from '@mish/content';
+import { normalizeSearchText, searchWords } from '@mish/content';
 import { rolesFromClaims, type Role } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 
@@ -97,7 +97,10 @@ export type ListQuery = z.infer<typeof listQuerySchema>;
 export const PEOPLE_PAGE_MAX = 50;
 
 export const peopleQuerySchema = z.object({
-  q: studentQuerySchema.shape.q,
+  // "a a" would find almost everybody: the minimum counts the different words, not the spaces and repeats.
+  q: studentQuerySchema.shape.q.refine((q) => [...[...new Set(searchWords(q))].join('')].length >= STUDENT_QUERY_MIN, {
+    error: 'too short',
+  }),
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),
   size: z.coerce.number().int().min(1).max(PEOPLE_PAGE_MAX).default(20),
 });

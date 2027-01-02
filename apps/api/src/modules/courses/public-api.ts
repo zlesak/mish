@@ -54,6 +54,8 @@ export abstract class CoursesPublicApi {
   abstract countLosing(targets: readonly LossTarget[]): Promise<LossCount>;
   /** id → name of the courses among `ids`, for a teacher or an admin, who see every course (CRS-025). */
   abstract courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** Those of `ids` that are courses still in draft. */
+  abstract draftCourseIds(ids: readonly string[]): Promise<ReadonlySet<string>>;
   /**
    * The owners of a course: the fact `course-owner` of `result.filter-course` (PV-5, R87 narrowed 13. 12.). null = no
    * such course. No authorization (the caller decides).
@@ -96,6 +98,14 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
     if (ids.length === 0) return new Map();
     const docs = await this.courses.collection.find({ _id: { $in: [...ids] } }, { projection: { name: 1 } }).toArray();
     return new Map(docs.map((d) => [d._id, d.name]));
+  }
+
+  async draftCourseIds(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) return new Set();
+    const docs = await this.courses.collection
+      .find({ _id: { $in: [...ids] }, state: 'draft' }, { projection: { _id: 1 } })
+      .toArray();
+    return new Set(docs.map((d) => d._id));
   }
 
   groupIdsOf(sub: string): Promise<readonly string[]> {

@@ -3,9 +3,9 @@
 // link to it through the API, then replaces the areas texture and its CSV in the real form; the quiz and the chapter
 // are deleted afterwards. Texts by "<namespace>:<key>" of the cs catalogs (lib/texts.ts).
 import { randomUUID } from 'node:crypto';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
+import { axeOn } from '../lib/axe';
 import { apiAs, createModelViaApi, deleteChapterViaApi, deleteQuizViaApi } from '../lib/api';
 import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 import { switchColorScheme } from '../lib/color-scheme';
@@ -260,16 +260,12 @@ Then('dialog dopadů už kvíz s rozbitou otázkou neukazuje', async ({ page, ve
   await expect(dialogOf(page)).not.toContainText(catalogText('models:form.impact.after'));
 });
 
-// Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on this dialog (full-ci run
-// 49307963086, both scenarios, 14. 12. 2026), the same browser bug as FIX-firefox-crash (skupiny.steps.ts,
-// prehled.steps.ts). Chromium and WebKit keep the check; Firefox still runs the rest of the scenarios.
-Then('dialog dopadů nemá vážné nálezy axe ve světlém ani tmavém režimu', async ({ page, browserName }) => {
-  if (browserName === 'firefox') return;
+Then('dialog dopadů nemá vážné nálezy axe ve světlém ani tmavém režimu', async ({ page }) => {
   for (const scheme of ['light', 'dark'] as const) {
     // Reduced motion makes the theme's transitions instant (V11-11); switchColorScheme also waits for WebKit's
     // inherited colours to follow the switch, which axe otherwise reads stale (#350).
     await switchColorScheme(page, scheme, { reducedMotion: 'reduce' });
-    const axe = await new AxeBuilder({ page }).include('[role="alertdialog"]').withTags(AXE_TAGS).analyze();
+    const axe = await (await axeOn(page)).include('[role="alertdialog"]').withTags(AXE_TAGS).analyze();
     expect(
       axe.violations
         .filter((v) => v.impact === 'serious' || v.impact === 'critical')

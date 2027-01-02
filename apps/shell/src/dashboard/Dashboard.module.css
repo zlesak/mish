@@ -288,6 +288,11 @@
     justify-self: end;
   }
 
+  /* The links are as tall as a finger needs; the label before them stands in their middle. */
+  .grid .content {
+    align-items: center;
+  }
+
   .grid .row.phoneOnly {
     display: flex;
     column-gap: var(--mish-space-4);

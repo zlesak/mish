@@ -2,9 +2,9 @@
 // through the API), and the UI of the group pages and of the "Zpřístupnění" panel, one persona after another in one page.
 // #457: the group pages are part of the module Kurzy (/courses/groups, /courses/join), reached from the course listing.
 import { randomUUID } from 'node:crypto';
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
+import { axeOn } from '../lib/axe';
 import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { createPublishedCourse, deleteCourseViaApi } from '../lib/courses';
 import { grantOnlyToGroup, seedGroup, signInViaApi } from '../lib/groups';
@@ -84,7 +84,7 @@ async function choose(page: Page, label: string, option: string, exact = false) 
   await page.getByRole('option', { name: option, exact }).click();
 }
 async function axeClean(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 }
 
@@ -250,13 +250,9 @@ Then('student {string} ten kurz v Kurzech nemá', async ({ page, context, scenar
   await expect(page.getByText(scenario.course!.name, { exact: true })).toHaveCount(0);
 });
 
-// Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on these screens (Full CI of PR #225,
-// 2. 12. 2026), the same browser bug as FIX-firefox-crash in M3. Chromium and WebKit keep the axe checks; Firefox still runs
-// the rest of the groups scenarios.
 Then(
   'na stránkách Skupiny, detailu skupiny a Zapsat se kódem není vážný problém přístupnosti',
-  async ({ page, scenario, browserName }) => {
-    if (browserName === 'firefox') return;
+  async ({ page, scenario }) => {
     await open(page, '/courses/groups');
     await expect(page.getByRole('list', { name: t('groups:list.listLabel') })).toBeVisible();
     await axeClean(page);
@@ -269,15 +265,11 @@ Then(
   },
 );
 
-Then(
-  'v detailu kapitoly není vážný problém přístupnosti panelu Zpřístupnění',
-  async ({ page, scenario, browserName }) => {
-    if (browserName === 'firefox') return;
-    await open(page, `/chapters/${scenario.chapter.id}`);
-    const panel = page.getByRole('region', { name: t('access:title') });
-    await expect(panel.getByRole('list', { name: t('access:list') })).toBeVisible();
-    await panel.getByRole('button', { name: t('access:add.title') }).click();
-    await expect(panel.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
-    await axeClean(page);
-  },
-);
+Then('v detailu kapitoly není vážný problém přístupnosti panelu Zpřístupnění', async ({ page, scenario }) => {
+  await open(page, `/chapters/${scenario.chapter.id}`);
+  const panel = page.getByRole('region', { name: t('access:title') });
+  await expect(panel.getByRole('list', { name: t('access:list') })).toBeVisible();
+  await panel.getByRole('button', { name: t('access:add.title') }).click();
+  await expect(panel.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
+  await axeClean(page);
+});

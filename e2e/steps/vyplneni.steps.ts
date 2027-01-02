@@ -1,9 +1,9 @@
 // Steps of features/kvizy-vyplneni.feature (M3-9). Each scenario creates its own published quiz through the API as
 // alice (lib/quiz-player-fixture.ts) and fills it in the real UI as the student; texts by "<namespace>:<key>" of the cs
 // catalogs (lib/texts.ts). Waits on what the page and the server report (saved state, headings), never fixed sleeps.
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
+import { axeOn } from '../lib/axe';
 import { apiAs } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
 import { attemptPath, createQuizViaApi, pressStart, questionCard, type QuizFixture } from '../lib/quiz-player-fixture';
@@ -88,7 +88,7 @@ async function answer(page: Page, n: number) {
 }
 
 const axeClean = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 };
 
@@ -128,12 +128,7 @@ Then('stránka nemá závažné chyby přístupnosti', async ({ page }) => {
   await axeClean(page);
 });
 
-// Playwright's Firefox build crashes its content process (SIGSEGV, null read from JIT code) when axe-core runs on
-// the summary and the quiz is submitted right after: 3/20 runs crashed, 0/20 without this axe run (FIX-firefox-crash,
-// 1. 12. 2026). It is a browser bug, not ours (no WebGL involved; production never runs axe). The summary stays
-// checked in Chromium and WebKit; Firefox still checks the question and the result pages.
-Then('shrnutí nemá závažné chyby přístupnosti', async ({ page, browserName }) => {
-  if (browserName === 'firefox') return;
+Then('shrnutí nemá závažné chyby přístupnosti', async ({ page }) => {
   await axeClean(page);
 });
 
