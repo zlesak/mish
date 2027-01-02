@@ -226,6 +226,7 @@
     "actions": {
       "label": "Chapter actions",
       "cancel": "Discard changes",
+      "show": "View chapter",
       "preview": "Preview for students",
       "backToEdit": "Back to editing",
       "saveDraft": "Save draft",

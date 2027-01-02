@@ -12,6 +12,7 @@ export function AttemptBar({
   countdown,
   lowWindow,
   saveState,
+  mark,
   children,
 }: {
   /** The page's h1. */
@@ -21,6 +22,8 @@ export function AttemptBar({
   countdown: Countdown;
   /** #999: the time stands in the foot instead. */
   lowWindow: boolean;
+  /** A trial says under the name that nothing is kept; not a span, which a narrow window hides. */
+  mark?: ReactNode;
   /** #999: the state of saving, when it stands by the time. */
   saveState: ReactNode;
   /** The steps (AttemptSteps.tsx). */
@@ -32,6 +35,7 @@ export function AttemptBar({
       <div className={`${styles.barName} ${styles.attemptName}`} data-attempt="">
         {heading}
         <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
+        {mark}
       </div>
       {children}
       <div className={`${styles.barActions} ${styles.attemptActions}`}>

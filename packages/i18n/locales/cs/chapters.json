@@ -226,6 +226,7 @@
     "actions": {
       "label": "Akce kapitoly",
       "cancel": "Zrušit úpravy",
+      "show": "Zobrazit kapitolu",
       "preview": "Náhled pro studenty",
       "backToEdit": "Zpět k úpravám",
       "saveDraft": "Uložit koncept",

@@ -23,7 +23,8 @@ import { useWideLayout } from '@mish/remote-kit/scene-layout';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { getQuizAttempt, saveAttemptAnswer, type Attempt } from '@mish/api-client/assessment';
+import type { Attempt } from '@mish/api-client/assessment';
+import { apiSource, TrialContext, type AttemptSource } from './source';
 import type { AttemptQuestion as Question } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
 import { pendingPresses, leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
@@ -75,6 +76,10 @@ export interface AttemptViewProps {
    * navigation put it (the main content).
    */
   focusStep?: boolean;
+  /** The page's title where it is not the quiz's name. */
+  title?: string;
+  /** Absent: the student's attempt in the API. */
+  source?: AttemptSource;
 }
 
 // The end-of-attempt dialog (time up, closed elsewhere) is rare: its own chunk, so the dialog stack of @mish/ui is not
@@ -167,8 +172,12 @@ export function AttemptView({
   queue = null,
   queued,
   focusStep = false,
+  source,
+  title,
 }: AttemptViewProps) {
   const { t } = useTranslation('quiz-player');
+  const [io] = useState(() => source ?? apiSource(initial.attemptId));
+  const { trial } = io;
   const [attempt, setAttempt] = useState(initial);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   // #1057: a quiz continued later opens at the first question without an answer, on the summary when all have one.
@@ -240,7 +249,7 @@ export function AttemptView({
           loginPutOff()
             ? // As the refused request would end: the saver tries again.
               Promise.reject(new ApiError({ type: 'about:blank', title: '', status: 401, code: 'UNAUTHENTICATED' }))
-            : saveAttemptAnswer(initial.attemptId, questionId, body),
+            : io.save(questionId, body),
         persist: (pending) => queue?.write(pending),
         schedule: (fn, ms) => {
           const id = setTimeout(fn, ms);
@@ -278,13 +287,13 @@ export function AttemptView({
         setEnding({ kind: 'closed', resultId, uncounted: lost, reason: reasonOf(closed.state) });
       };
       if (closed) return finish(closed);
-      void getQuizAttempt(initial.attemptId).then(
+      void io.read().then(
         (fresh) => (fresh.state === 'in-progress' ? undefined : finish(fresh)),
         // eslint-disable-next-line mish/no-dropped-rejection -- a local record, if this browser keeps one, stays for the next visit
         () => undefined,
       );
     },
-    [saver, queue, numbersOf, initial.attemptId, isOpen],
+    [saver, queue, numbersOf, io, isOpen],
   );
 
   // A layout effect, not a passive one (DEVCR-V11-3 R3-MAJOR-1): the handlers are in place within the commit, before any
@@ -319,7 +328,7 @@ export function AttemptView({
     });
     // Another tab saved a newer answer: take the server's attempt (answers, time) and continue from its savedSeq.
     reloadRef.current = () => {
-      void getQuizAttempt(initial.attemptId).then(
+      void io.read().then(
         (fresh) => {
           if (finishedRef.current) return;
           if (fresh.state !== 'in-progress') {
@@ -471,9 +480,9 @@ export function AttemptView({
       if (finishedRef.current) return;
       // Handed in now: that it was not, no longer holds.
       setStale((shown) => (shown === 'held' ? 'loaded' : shown === 'replaced' ? 'gaveWay' : shown));
-      join(Submission.create(initial.attemptId, auto));
+      join(Submission.create(initial.attemptId, auto, io.submit));
     },
-    [initial.attemptId, join],
+    [initial.attemptId, io, join],
   );
   // A press hands in only what was seen (#716): answers another window stored meanwhile are shown first. A read that
   // fails or takes long changes nothing – the submission says what is wrong.
@@ -490,7 +499,7 @@ export function AttemptView({
     let readError: unknown;
     // Raced with the abort: also a request still waiting for its token holds nothing back.
     const fresh = await Promise.race([
-      getQuizAttempt(initial.attemptId, { signal: wait.signal }).catch((error: unknown) => {
+      io.read({ signal: wait.signal }).catch((error: unknown) => {
         readError = error;
         return null;
       }),
@@ -574,7 +583,7 @@ export function AttemptView({
       const at = playerClock.now();
       if (at - last < RESYNC_MIN_MS) return;
       last = at;
-      void getQuizAttempt(initial.attemptId).then(
+      void io.read().then(
         (fresh) => {
           if (doneRef.current || finishedRef.current) return;
           if (fresh.state !== 'in-progress') {
@@ -613,7 +622,7 @@ export function AttemptView({
       window.removeEventListener('blur', again);
       window.removeEventListener('online', onOnline);
     };
-  }, [initial.attemptId, countdown, closeWith, saver, noteRead]);
+  }, [io, countdown, closeWith, saver, noteRead]);
 
   // Back online, waiting saves and a waiting submission go at once (R65).
   useEffect(() => {
@@ -645,11 +654,11 @@ export function AttemptView({
   // Unsaved answers may not reach the server (the queue is a backup, R65): the browser asks before leaving.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!finishedRef.current && saver.pending) event.preventDefault();
+      if (!finishedRef.current && !trial && saver.pending) event.preventDefault();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [saver]);
+  }, [saver, trial]);
 
   // Signing out asks about an attempt that is not submitted (NAV-006). Answers the server does not have go with it,
   // also once the student has left the page: the saver goes on sending them, so the listener stays while it has some,
@@ -660,6 +669,11 @@ export function AttemptView({
   const [skewMs] = useState(() => Date.parse(initial.serverNow) - Date.now());
   useEffect(() => {
     onPageRef.current = true;
+    // A trial has no attempt that signing out could lose.
+    if (trial)
+      return () => {
+        onPageRef.current = false;
+      };
     const unsent = () => saver.unsaved().length > 0;
     const check = (event: Event) => {
       if (doneRef.current || (!onPageRef.current && !unsent())) return;
@@ -694,7 +708,7 @@ export function AttemptView({
         },
       });
     };
-  }, [saver, timed, skewMs, initial]);
+  }, [saver, timed, skewMs, initial, trial]);
 
   const questions = attempt.questions;
   const total = questions.length;
@@ -715,79 +729,88 @@ export function AttemptView({
   };
 
   // #999: the save state, by the time in the small bar of a phone, else under the question. One copy, so it is said once.
-  const saveState = current ? (
-    <p key={current.questionId} className={styles.saveState} aria-live="polite">
-      {saveText(t, saver.status(current.questionId))}
-    </p>
-  ) : null;
+  const saveState =
+    current && !trial ? (
+      <p key={current.questionId} className={styles.saveState} aria-live="polite">
+        {saveText(t, saver.status(current.questionId))}
+      </p>
+    ) : null;
+  // A trial has nothing to say about saving: in the small bar and in the foot its mark takes that place.
+  const status = trial ? trial.mark : saveState;
   const disabled = sending || !!ending;
 
   return (
     <Page
-      title={attempt.quizName}
+      title={title ?? attempt.quizName}
       sceneContent={(heading) => (
         <TimeWarningContext value={timeWarning}>
-          <AttemptColumns
-            bar={
-              <AttemptBar
-                heading={heading}
-                answered={answered}
-                total={total}
-                countdown={countdown}
-                lowWindow={lowWindow}
-                saveState={smallBar && !lowWindow ? saveState : null}
-              >
-                <StepNumbers questions={questions} step={step} isDone={counts} rowRef={numbersRef} onGo={goTo} />
-              </AttemptBar>
-            }
-            model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
-            quizModel={questions.some((q) => q.type === 'TEXTURE_CLICK')}
-            foot={
-              <StepButtons
-                step={step}
-                total={total}
-                lowWindow={lowWindow}
-                countdown={countdown}
-                saveState={saveState}
-                onGo={goTo}
-                sending={sending}
-                ended={!!ending}
-                failed={!!submitError}
-                missing={missing.length}
-                onSubmit={() => void handIn()}
-              />
-            }
-            messages={
-              <AttemptNotices
-                warning={{ up: warningUp, speak: warned === 'page' }}
-                offline={saver.offline ? { kept: !!queue?.healthy, pending: saver.pendingCount } : null}
-                stale={stale}
-                spoken={spoken}
-                refused={refused}
-                error={submitError}
-                unsure={unsure}
-                sending={sending}
-                putOff={putOff}
-                signedIn={signedIn}
-                timed={timed}
-                onSubmitAgain={() => void handIn()}
-              />
-            }
-          >
-            {current ? (
-              // By the model for a question on one: its scene stays for the next question on the same model.
-              <AttemptQuestion
-                key={current.type === 'TEXTURE_CLICK' ? `model ${current.model.fileId}` : current.questionId}
-                question={current}
-                total={total}
-                saver={saver}
-                disabled={disabled}
-                saveState={smallBar || lowWindow ? null : saveState}
-              />
-            ) : (
-              <AttemptSummary questions={questions} missing={missing} onGo={goTo} />
-            )}
-          </AttemptColumns>
+          <TrialContext value={!!trial}>
+            <AttemptColumns
+              bar={
+                <AttemptBar
+                  heading={heading}
+                  answered={answered}
+                  total={total}
+                  countdown={countdown}
+                  lowWindow={lowWindow}
+                  mark={smallBar || lowWindow ? null : trial?.mark}
+                  saveState={smallBar && !lowWindow ? status : null}
+                >
+                  <StepNumbers questions={questions} step={step} isDone={counts} rowRef={numbersRef} onGo={goTo} />
+                </AttemptBar>
+              }
+              model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
+              quizModel={questions.some((q) => q.type === 'TEXTURE_CLICK')}
+              foot={
+                <StepButtons
+                  step={step}
+                  total={total}
+                  lowWindow={lowWindow}
+                  countdown={countdown}
+                  saveState={status}
+                  onGo={goTo}
+                  sending={sending}
+                  ended={!!ending}
+                  failed={!!submitError}
+                  missing={missing.length}
+                  onSubmit={() => void handIn()}
+                />
+              }
+              messages={
+                <>
+                  {trial?.notice}
+                  <AttemptNotices
+                    warning={{ up: warningUp, speak: warned === 'page' }}
+                    offline={saver.offline ? { kept: !!queue?.healthy, pending: saver.pendingCount } : null}
+                    stale={stale}
+                    spoken={spoken}
+                    refused={refused}
+                    error={submitError}
+                    unsure={unsure}
+                    sending={sending}
+                    putOff={putOff}
+                    signedIn={signedIn}
+                    timed={timed}
+                    onSubmitAgain={() => void handIn()}
+                  />
+                </>
+              }
+            >
+              {current ? (
+                // By the model for a question on one: its scene stays for the next question on the same model.
+                <AttemptQuestion
+                  key={current.type === 'TEXTURE_CLICK' ? `model ${current.model.fileId}` : current.questionId}
+                  question={current}
+                  total={total}
+                  saver={saver}
+                  disabled={disabled}
+                  saveState={smallBar || lowWindow ? null : saveState}
+                />
+              ) : (
+                <AttemptSummary questions={questions} missing={missing} onGo={goTo} />
+              )}
+            </AttemptColumns>
+          </TrialContext>
           {ending ? (
             <LazySection floating fallback={null}>
               <EndingDialog ending={ending} onResult={onResult} />

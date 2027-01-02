@@ -18,12 +18,16 @@ import type { QuestionWithKey, QuizInput, QuizWithAnswers } from '@mish/api-clie
 export interface DraftItem {
   id: string;
   text: string;
+  /** What the row of the form is known by, where a save has since given the item another id (`rowKey`). */
+  key?: string;
 }
 
 /** One row of a matching question: the left item and the right item that belongs to it (the key, R41). */
 export interface DraftPair {
-  /** Row key; the same as `left.id`. */
+  /** The same as `left.id`. */
   id: string;
+  /** As `DraftItem.key`. */
+  key?: string;
   left: DraftItem;
   right: DraftItem;
 }
@@ -291,6 +295,9 @@ function canonical(quiz: QuizInput | QuizWithAnswers): string {
 /** Whether two bodies (or stored quizzes) hold the same quiz. */
 export const sameQuiz = (a: QuizInput | QuizWithAnswers, b: QuizInput): boolean => canonical(a) === canonical(b);
 
+/** A row keeps this one for as long as the form lives, so a save never takes the keyboard from its field. */
+export const rowKey = (row: { id: string; key?: string }): string => row.key ?? row.id;
+
 /** The form's data with the ids the server gave to the items of `sent` (QZ-037). */
 export function withStoredIds(draft: Draft, sent: QuizInput, stored: QuizWithAnswers): Draft {
   const ids = new Map<unknown, string>();
@@ -305,7 +312,12 @@ export function withStoredIds(draft: Draft, sent: QuizInput, stored: QuizWithAns
         });
     }
   });
-  return JSON.parse(JSON.stringify(draft), (_, value: unknown) => ids.get(value) ?? value) as Draft;
+  return JSON.parse(JSON.stringify(draft), function (this: { key?: unknown }, name, value: unknown) {
+    const id = ids.get(value);
+    if (id === undefined || id === value) return value;
+    if (name === 'id') this.key ??= value;
+    return id;
+  }) as Draft;
 }
 
 // ---- operations (pure; the form keeps the draft in state) ----

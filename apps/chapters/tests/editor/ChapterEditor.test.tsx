@@ -16,7 +16,7 @@ import { SEVERITY, type ChapterContent } from '@mish/content';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import {
   browserRemote,
@@ -62,6 +62,7 @@ const editor: {
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  closeToast: vi.fn(),
   showToast: vi.fn(),
 }));
 
@@ -287,13 +288,19 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       content: { blocks: [p('p1', 'Text.')] },
     });
   if (url.pathname === '/api/chapters/new1' && method === 'PUT')
-    return json({ ...(body as object), id: 'new1', version: 2, state: 'draft', ownerId: 'alice-sub' });
+    return json({
+      ...(body as object),
+      id: 'new1',
+      version: (body as { version: number }).version + 1,
+      state: 'draft',
+      ownerId: 'alice-sub',
+    });
   if (url.pathname === '/api/chapters/new1/access-grants') return json([]);
   if (url.pathname === '/api/chapters/c1' && method === 'PUT' && updateStatus === 429)
     return new Response(null, { status: 429 });
   if (url.pathname === '/api/chapters/c1' && method === 'PUT')
     return updateStatus === 200
-      ? json({ ...stored, version: 4 })
+      ? json({ ...stored, ...(body as object), version: (body as { version: number }).version + 1 })
       : problem(
           updateStatus,
           updateStatus === 413
@@ -566,7 +573,7 @@ describe('creating a chapter (#25, #50)', () => {
     });
     expect((post.body as { content: ChapterContent }).content.blocks).toHaveLength(6);
     expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(0);
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
   });
 
   it('one Idempotency-Key until the create is answered: a changed chapter is stored as its edit (#524, #646)', async () => {
@@ -595,7 +602,7 @@ describe('creating a chapter (#25, #50)', () => {
     await save(3);
     expect(keys()[2]).toBe(keys()[0]);
     expect(sent('POST', '/api/chapters')[2]!.body).toEqual(sent('POST', '/api/chapters')[0]!.body);
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
       expect.objectContaining({ name: 'Femur 2', version: 1 }),
     ]);
@@ -623,7 +630,7 @@ describe('creating a chapter (#25, #50)', () => {
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     await waitFor(() => expect(name().value).toBe('Femur dál'));
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     const posts = sent('POST', '/api/chapters');
     expect(posts).toHaveLength(2);
     expect(posts[1]!.headers.get('Idempotency-Key')).toBe(posts[0]!.headers.get('Idempotency-Key'));
@@ -658,7 +665,7 @@ describe('creating a chapter (#25, #50)', () => {
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     await waitFor(() => expect(name().value).toBe('Femur dál'));
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     expect(sent('POST', '/api/chapters')).toHaveLength(2);
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
       expect.objectContaining({ name: 'Femur dál', version: 1 }),
@@ -799,9 +806,9 @@ describe('creating a chapter (#25, #50)', () => {
     await screen.findByRole('alert');
     await user().type(name(), ' dál');
     await save();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(items()).toEqual([]);
+    await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await waitFor(() => expect(items()).toEqual([]));
   }, 30_000);
 
   it.each([
@@ -1415,7 +1422,7 @@ describe('editing a chapter', () => {
     await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
     expect(reloadAsks()).toBe(true);
     await act(async () => release());
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull());
     expect(reloadAsks()).toBe(false);
   });
 
@@ -2770,7 +2777,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     await openStored();
     vi.mocked(showToast).mockClear();
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('editor.toast.saved') }]]);
   });
 
@@ -3319,8 +3326,8 @@ describe('what the editor says after a publish that did not end well', () => {
       const writes = await stayAfterUnknown({ version: 4 });
       if (action === 'save') await saveDraft();
       else await deleteIt();
-      await waitFor(() => expect(currentLocation()).toBe(action === 'save' ? '/chapters/c1' : '/chapters'));
-      expect(writes).toEqual([{ method: action === 'save' ? 'PUT' : 'DELETE', version: 4 }]);
+      if (action === 'delete') await waitFor(() => expect(currentLocation()).toBe('/chapters'));
+      await waitFor(() => expect(writes).toEqual([{ method: action === 'save' ? 'PUT' : 'DELETE', version: 4 }]));
     },
   );
 
@@ -3759,7 +3766,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     const other = { baseVersion: what === 'a new chapter' ? null : 3, savedAt: Date.now(), body: { name: 'Druhé' } };
     await drafts.store!.put(at, other);
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toMatch(/\/chapters\/(c1|new1)$/));
+    await waitFor(() => expect(toasts()).toHaveLength(1));
     // Where it is: under its own address, or already set aside to be offered by an editor opened on the saved item.
     await waitFor(() =>
       expect([...drafts.store!.data.values()]).toEqual([expect.objectContaining({ body: other.body, kept: true })]),
@@ -3798,8 +3805,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     // The rich-text editor was not started again.
     expect(editor.props!.initial).toBe(editorProps);
     expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
+    const earlier = vi.mocked(showToast).mock.calls.at(-1)![0].id;
+    expect(earlier).toBeTruthy();
+    vi.mocked(closeToast).mockClear();
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(closeToast).toHaveBeenCalledWith(earlier);
+    await waitFor(() => expect(toasts().at(-1)).toBe(t('editor.toast.saved')));
     expect(puts()[1]).toMatchObject(
       what === 'name'
         ? { name: 'Stehenní kost jedna dvě', version: 4 }
@@ -3896,15 +3907,14 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
 
   it('a save without an answer that was stored is done', async () => {
     await loseSave('stored');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
-    expect(toasts()).toEqual([t('editor.toast.saved')]);
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.saved')]));
   });
 
   it('a save without an answer that was not stored says so', async () => {
     await loseSave('not stored');
     expect(await screen.findByText(t('editor.notSaved.text'))).toBeTruthy();
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.saved')]));
     expect(puts().map((body) => body['version'])).toEqual([3, 3]);
   });
 
@@ -3929,7 +3939,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     expect(screen.getByText(t('editor.left.saveUnknown'))).toBeTruthy();
     readStatus = 0;
     await press('editor.actions.saveDraft');
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.saved')]));
     expect(puts()[1]).toMatchObject({ version: 4 });
   });
 
@@ -4437,7 +4447,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await openStored();
     await chooseArea(rowName(1, 'Hlavice'));
     await saveDraft();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await waitFor(() => expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull());
   }, 30_000);
 
   it('a copy of a draft from the browser brings it back; one without the field keeps the stored ones', async () => {
@@ -5027,7 +5037,7 @@ describe('CH-033: a pasted picture that fails while a save waits for it stops th
     await user().type(nameField(), ' II');
     await press('editor.actions.saveDraft');
     await savedWithoutIt();
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
   });
 
   it('failed behind the open question about leaving: saving from it stops too', async () => {
@@ -5410,5 +5420,87 @@ describe('"Zrušit publikování" of a chapter', () => {
     await openStored({ state: 'published' });
     await confirm();
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+  });
+});
+
+describe('storing a draft keeps the author in the editor (CH-077)', () => {
+  const saveDraft = () => screen.getByRole('button', { name: t('editor.actions.saveDraft') });
+  const nameField = () => screen.getByRole('textbox', { name: new RegExp(`^${t('editor.basics.name')}`) });
+  const dirtyMark = () => screen.queryByText(`· ${t('editor.status.dirty')}`);
+  const toast = (title: string) => ({ tone: 'success', title: t(title) });
+
+  beforeEach(() => void vi.mocked(showToast).mockClear());
+
+  it('a new chapter takes its own address; the editor stays and the next save changes the same chapter', async () => {
+    await openNew();
+    await user().type(nameField(), 'Femur ');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.main'), 'Stehenní kost');
+    const box = screen.getByRole('textbox', { name: t('editor.content.label') });
+    const entries = window.history.length;
+
+    // A second press while the create is on its way sends nothing.
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    let answer!: () => void;
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await slow;
+      return usual(input, init);
+    });
+    await user().dblClick(saveDraft());
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(sent('POST', '/api/chapters')).toHaveLength(1);
+    expect(sent('PUT', '/api/chapters/new1')).toHaveLength(0);
+    expect(window.history.length).toBe(entries);
+    // The same editor, not one read again.
+    expect(screen.getByRole('textbox', { name: t('editor.content.label') })).toBe(box);
+    expect(sent('GET', '/api/chapters/new1')).toHaveLength(0);
+    expect(document.activeElement).toBe(saveDraft());
+    expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.created'));
+    // The space the save leaves out is no unsaved change.
+    expect(dirtyMark()).toBeNull();
+
+    await user().type(nameField(), '2');
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/new1')[0]!.body).toMatchObject({ name: 'Femur 2', version: 1 });
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.saved')));
+    expect(sent('POST', '/api/chapters')).toHaveLength(1);
+    await waitFor(() => expect(items()).toEqual([]));
+  });
+
+  it('a stored draft is saved again and again; nothing is asked on the way to its page', async () => {
+    await openStored();
+    await areasRead();
+    await user().type(nameField(), ' a');
+    await user().click(saveDraft());
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.saved')));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    expect(dirtyMark()).toBeNull();
+    await waitFor(() => expect(items()).toEqual([]));
+
+    await user().type(nameField(), 'b');
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(2));
+    expect(sent('PUT', '/api/chapters/c1')[1]!.body).toMatchObject({ name: 'Stehenní kost ab', version: 4 });
+    await waitFor(() => expect(dirtyMark()).toBeNull());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.show') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('the model of a deleted heading, which the save leaves out, is no unsaved change', async () => {
+    await openStored();
+    await areasRead();
+    const blocks = threeSubchapters().blocks.filter((b) => b.id !== 's2');
+    await type({ blocks });
+    await user().click(saveDraft());
+    await waitFor(() => expect(showToast).toHaveBeenLastCalledWith(toast('editor.toast.saved')));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ subchapterModels: [] });
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    expect(dirtyMark()).toBeNull();
   });
 });

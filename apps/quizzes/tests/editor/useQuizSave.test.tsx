@@ -299,7 +299,11 @@ describe('saving', () => {
     expect(current.form.draft.name).toBe('Psáno dál');
     expect(onStay).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
     expect(onCreated).not.toHaveBeenCalled();
-    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith({ tone: 'warning', title: t('toast.savedEarlier') });
+    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith({
+      id: 'quiz-saved-earlier',
+      tone: 'warning',
+      title: t('toast.savedEarlier'),
+    });
   });
 
   it('a failure is said until the next press, and the keyboard returns to the pressed button', async () => {

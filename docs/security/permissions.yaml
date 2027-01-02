@@ -880,6 +880,26 @@ objects:
           tedy mohou vyzkoušet; takový pokus se do přehledu kvízu ani analýzy otázek nepočítá (#383, ASM-060). Další
           kroky pokusu řídí akce attempt.*.
         change: Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly.
+      try-own:
+        operations: [startQuizTrial, scoreQuizTrial]
+        basis: ['#1059', QZ-080, ASM-090]
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'koncept i publikovaný' }
+          admin:   { effect: allow, when: [owner] }
+        note: >-
+          Zkouška kvízu: otázky ve studentském tvaru a jejich vyhodnocení, nic se neukládá (žádný pokus, výsledek ani
+          událost). Student žádnou buňku nemá (403).
+        change: Nové.
+      try-others:
+        operations: [startQuizTrial, scoreQuizTrial]
+        basis: ['#1060', QZ-080, ASM-091]
+        cells:
+          teacher:
+            effect: allow
+            when: [not-owner, published, chapter-access]
+            note: 'jako quiz.take; správné odpovědi jen, když je kvíz ukazuje studentům (klíč cizího kvízu nedostane)'
+          admin:   { effect: allow, when: [not-owner], note: 'D1: správce klíč čte (read-answer-key), zkusí i koncept' }
+        change: Nové.
       list-issues:
         operations: [listQuizzes]
         basis: ['#63', QZ-047, 'ADR 0007 R55']

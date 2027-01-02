@@ -15,6 +15,9 @@ export interface ChapterDraftBody {
   content: ChapterContent;
 }
 
+/** The fields a save sent, as the form held them then. */
+export type SentFields = Pick<ChapterDraft, 'name' | 'description' | 'mainModelId' | 'subModels' | 'mainAreas'>;
+
 export interface ChapterDraft {
   name: string;
   description: string;
@@ -28,6 +31,8 @@ export interface ChapterDraft {
   contentChanged: boolean;
   /** Titles of the subchapters seen (block id → text), so a deleted heading's model warning can still name it. */
   knownTitles: Record<string, string>;
+  /** Set by a save that left the editor open: what the fields are compared with from then on. */
+  sent?: SentFields;
 }
 
 /** The name an area has now, kept with an area a change of model takes away. */
@@ -55,7 +60,7 @@ export type ChapterDraftAction =
    * A save ended and the editor stays. `forgotten`: the drops that were kept out when the save started, so it left
    * their areas out for good.
    */
-  | { type: 'savedAndStayed'; editedSince: boolean; forgotten: ReadonlySet<HeldArea['dropped']> };
+  | { type: 'savedAndStayed'; editedSince: boolean; forgotten: ReadonlySet<HeldArea['dropped']>; sent: SentFields };
 
 /** The draft a form starts from: the stored chapter, or the restored local draft (which counts as changed). */
 export function startDraft({
@@ -83,13 +88,19 @@ const sameModels = (a: Readonly<Record<string, string>>, b: Readonly<Record<stri
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 
 /** The draft differs from what is stored (`start`). */
-export const draftChanged = (draft: ChapterDraft, start: ChapterDraftBody): boolean =>
-  draft.contentChanged ||
-  draft.name !== start.name ||
-  draft.description !== start.description ||
-  draft.mainModelId !== start.mainModelId ||
-  !sameModels(draft.subModels, start.subModels) ||
-  !sameContent(draft.mainAreas, start.mainAreas);
+export const draftChanged = (draft: ChapterDraft, start: ChapterDraftBody): boolean => {
+  // After a save that left the editor open: the fields as they were sent, not as the server keeps them (names trimmed,
+  // the models of deleted headings left out).
+  const stored = draft.sent ?? start;
+  return (
+    draft.contentChanged ||
+    draft.name !== stored.name ||
+    draft.description !== stored.description ||
+    draft.mainModelId !== stored.mainModelId ||
+    !sameModels(draft.subModels, stored.subModels) ||
+    !sameContent(draft.mainAreas, stored.mainAreas)
+  );
+};
 
 /** Areas of deleted headings are not listed: there is no row to give them back to. */
 export const droppedAreas = (mainAreas: MainAreas, rows: readonly { id: string }[]) =>
@@ -198,10 +209,12 @@ export function chapterDraftReducer(draft: ChapterDraft, action: ChapterDraftAct
     case 'olderCreateFound':
       return draft.contentChanged ? draft : { ...draft, contentChanged: true };
     case 'savedAndStayed': {
-      const mainAreas = Object.fromEntries(
-        Object.entries(draft.mainAreas).filter(([, area]) => !(area.dropped && action.forgotten.has(area.dropped))),
-      );
-      return { ...draft, mainAreas, contentChanged: action.editedSince };
+      const kept = (areas: MainAreas) =>
+        Object.fromEntries(
+          Object.entries(areas).filter(([, area]) => !(area.dropped && action.forgotten.has(area.dropped))),
+        );
+      const sent = { ...action.sent, mainAreas: kept(action.sent.mainAreas) };
+      return { ...draft, sent, mainAreas: kept(draft.mainAreas), contentChanged: action.editedSince };
     }
   }
 }

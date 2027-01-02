@@ -3,7 +3,12 @@ import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } fro
 import express, { type Express } from 'express';
 import type { Server } from 'node:http';
 import { LEARNING_EVENTS_BODY_LIMIT, LEARNING_EVENTS_PATH } from './modules/analytics';
-import { ATTEMPT_ANSWER_BODY_LIMIT, ATTEMPT_ANSWER_BODY_LIMIT_PATH } from './modules/assessment';
+import {
+  ATTEMPT_ANSWER_BODY_LIMIT,
+  ATTEMPT_ANSWER_BODY_LIMIT_PATH,
+  TRIAL_SCORE_BODY_LIMIT,
+  TRIAL_SCORE_BODY_LIMIT_PATH,
+} from './modules/assessment';
 import {
   CHAPTER_BODY_LIMIT,
   CHAPTER_BODY_LIMIT_PATH,
@@ -76,6 +81,8 @@ export function configureApp<T extends INestApplication>(app: T): T {
       },
       [`/${API_PREFIX}/models`]: { limit: MODELS_JSON_BODY_LIMIT, roles: rolesOf(MODEL_WRITE_OPERATIONS) },
       [ATTEMPT_ANSWER_BODY_LIMIT_PATH]: ATTEMPT_ANSWER_BODY_LIMIT,
+      // The score of a trial carries the whole of it in one body.
+      [TRIAL_SCORE_BODY_LIMIT_PATH]: { limit: TRIAL_SCORE_BODY_LIMIT, roles: rolesOf(['scoreQuizTrial']) },
       [QUIZ_BODY_LIMIT_PATH]: { limit: QUIZ_BODY_LIMIT, roles: rolesOf(QUIZ_WRITE_OPERATIONS) },
     },
   });

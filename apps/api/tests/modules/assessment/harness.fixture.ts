@@ -136,6 +136,7 @@ export interface FakeQuiz {
   ownerId: string | null;
   deleted: boolean;
   issues: QuizForAttempt['issues'];
+  version: number;
   models: Map<string, ModelRef>;
 }
 
@@ -152,6 +153,7 @@ export class FakeQuizzes extends QuizzesForAssessment {
       ownerId: 'alice',
       deleted: false,
       issues: [],
+      version: 1,
       models: new Map([['m1', MODEL]]),
       ...over,
     };
@@ -159,7 +161,11 @@ export class FakeQuizzes extends QuizzesForAssessment {
     return q;
   }
 
-  async getQuizForAttempt(quizId: string, principal: Principal): Promise<QuizForAttempt | null> {
+  async getQuizForAttempt(
+    quizId: string,
+    principal: Principal,
+    options: { anyModel?: boolean } = {},
+  ): Promise<QuizForAttempt | null> {
     this.calls += 1;
     const q = this.quizzes.get(quizId);
     if (q === undefined || q.deleted) return null;
@@ -176,8 +182,8 @@ export class FakeQuizzes extends QuizzesForAssessment {
       ownerId: q.ownerId,
       // Extra fields on the questions (a future server field) must not reach a student either.
       quiz: { ...q.quiz, questions: q.quiz.questions.map((x) => ({ ...x, explanation: K }) as unknown as typeof x) },
-      models: q.state === 'published' ? q.models : new Map(),
-      version: 1,
+      models: q.state === 'published' || options.anyModel === true ? q.models : new Map(),
+      version: q.version,
       issues: q.issues,
     };
   }
@@ -210,8 +216,9 @@ export const fakeModelsApi = {
   getPictureIds: async () => new Map(),
   getModelNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (realModels.has(id) ? [[id, `Model ${K}`] as const] : []))),
+  // Any state, as the real one: the caller decides publication (`getPublishedModels`).
   getModelForQuiz: async (id: string) =>
-    realModels.get(id)?.published
+    realModels.has(id)
       ? {
           modelId: id,
           version: 3,

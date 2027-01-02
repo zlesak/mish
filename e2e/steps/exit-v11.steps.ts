@@ -590,7 +590,7 @@ When('do kapitoly nahraje obrázek 3200 × 1800 px s polohou GPS v metadatech a 
   await dialog.getByRole('button', { name: ed.image.insert, exact: true }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: ed.actions.saveDraft, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/${exit.draft!.id}$`));
+  await expect(page.getByText(ed.toast.saved, { exact: true })).toBeVisible();
 });
 
 Then('kapitola nese obrázek jako soubor 2560 × 1440 px bez metadat a bez data URL', async ({ exit }) => {

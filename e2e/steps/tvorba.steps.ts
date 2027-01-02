@@ -151,10 +151,13 @@ When(
 
 When('uloží kapitolu jako koncept', async ({ page }) => saveDraft(page));
 
-Then('je na stránce nové kapitoly', async ({ page, editing }) => {
-  // The reader of the new chapter (not /chapters/new, where the save started).
-  await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/);
+Then('zůstane v editoru uložené kapitoly a přejde na její stránku', async ({ page, editing }) => {
+  // CH-077: the editor goes on under the new chapter's address, and its bar leads to the chapter.
+  await expect(page).toHaveURL(/\/chapters\/(?!new\/)[^/]+\/edit$/);
   editing.created.push(new URL(page.url()).pathname.split('/')[2]!);
+  await expect(page.getByText(t.toast.created, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t.actions.show }).click();
+  await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(editing.name);
 });
 
@@ -313,7 +316,7 @@ Then('učitelce {string} výběr modelu tento cizí koncept nenabídne', async (
 When('v prvním okně změní název a uloží koncept', async ({ page }) => {
   await nameField(page).fill(unique('První okno'));
   await saveDraft(page);
-  await expect(page).toHaveURL(/\/chapters\/[^/]+$/);
+  await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
 });
 
 When('ve druhém okně změní název a uloží koncept', async ({ editing }) => {

@@ -5,7 +5,8 @@
 // has put signing in off.
 import { failureOutcome, isApiError } from '@mish/api-client';
 import { createIdempotencyKey } from '@mish/api-client/idempotency';
-import { submitQuizAttempt, type AttemptSubmit, type QuizResult } from '@mish/api-client/assessment';
+import type { AttemptSubmit, QuizResult } from '@mish/api-client/assessment';
+import { apiSource, type AttemptSource } from './source';
 import { loginPutOff } from './loginPutOff';
 import { isTransient, retryDelay, type AnswerSaver } from './saves';
 
@@ -69,6 +70,7 @@ export class Submission {
   private constructor(
     private readonly attemptId: string,
     private readonly auto: boolean,
+    private readonly submit: AttemptSource['submit'],
   ) {}
 
   static running(attemptId: string): Submission | undefined {
@@ -81,8 +83,8 @@ export class Submission {
   }
 
   /** A new one, sent by `start`. A page joins a running one as it opens, so there is never a second beside it. */
-  static create(attemptId: string, auto: boolean): Submission {
-    const submission = new Submission(attemptId, auto);
+  static create(attemptId: string, auto: boolean, submit = apiSource(attemptId).submit): Submission {
+    const submission = new Submission(attemptId, auto, submit);
     running.set(attemptId, submission);
     ends.set(attemptId, new Promise((resolve) => (submission.ended = resolve)));
     return submission;
@@ -153,11 +155,7 @@ export class Submission {
     const answers = this.page?.saver.unsaved() ?? [];
     try {
       // The same key for the same body: a changed one would be refused as IDEMPOTENCY_KEY_MISMATCH.
-      const result = await submitQuizAttempt(
-        this.attemptId,
-        { answers },
-        { headers: { 'Idempotency-Key': this.key.keyFor(answers) } },
-      );
+      const result = await this.submit({ answers }, { headers: { 'Idempotency-Key': this.key.keyFor(answers) } });
       this.end({ kind: 'stored', result, answers, auto: this.auto });
     } catch (error) {
       if (isApiError(error) && error.status === 409) {

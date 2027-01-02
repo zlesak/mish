@@ -30,7 +30,8 @@ test('the footer on a phone is short and keeps every link', async ({ page }) => 
   await page.goto('/info');
   const footer = page.getByRole('contentinfo');
   await expect(footer.getByRole('link')).not.toHaveCount(0);
-  expect((await footer.boundingBox())!.height).toBeLessThanOrEqual(200);
+  // Read again while the page is redrawn: a footer being replaced has no box.
+  await expect.poll(async () => (await footer.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

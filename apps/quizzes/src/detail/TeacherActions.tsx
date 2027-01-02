@@ -123,6 +123,13 @@ export function TeacherActions({
       },
     );
 
+  // QZ-080: its stored state, draft or published; somebody else's only once published.
+  const tryIt = (
+    <Link key="trial" className={linkButtonClass('secondary')} to={hrefs.trial(basePath, id)}>
+      {t('detail.teacher.try')}
+    </Link>
+  );
+
   return (
     <>
       {/* NAV-028: the main action first, deleting last, also behind the change of the owner. */}
@@ -148,6 +155,7 @@ export function TeacherActions({
           <Link key="edit" className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
             {t('detail.teacher.edit')}
           </Link>
+          {tryIt}
           {quiz.state === 'published' ? (
             <Button
               key="publication"
@@ -160,6 +168,8 @@ export function TeacherActions({
             </Button>
           ) : null}
         </>
+      ) : viewer.isTeacher && quiz.state === 'published' ? (
+        tryIt
       ) : null}
       {viewer.isAdmin ? <ChangeOwner quiz={quiz} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
       {manage ? (
