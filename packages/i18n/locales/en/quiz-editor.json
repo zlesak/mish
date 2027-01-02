@@ -30,6 +30,7 @@
       "draft": "Draft"
     },
     "cancel": "Discard changes",
+    "show": "View quiz",
     "saveDraft": "Save draft",
     "publish": "Publish",
     "savePublished": "Save changes",

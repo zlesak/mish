@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Chapter } from '@mish/api-client/chapters';
 import type { AreaRef, ChapterContent } from '@mish/content';
-import { chapterDraftReducer, draftChanged, startDraft, type AreaName, type ChapterDraftBody } from './chapterDraft';
+import {
+  chapterDraftReducer,
+  draftChanged,
+  startDraft,
+  type AreaName,
+  type ChapterDraftBody,
+  type SentFields,
+} from './chapterDraft';
 import { mainAreasOf, type HeldArea } from './findings';
 
 const EMPTY: ChapterContent = { blocks: [] };
@@ -89,10 +96,10 @@ export function useChapterDraft({ chapter, restored, onRevised }: ChapterDraftIn
     removeMainArea: (key: string) => revise({ type: 'mainAreaRemoved', key }),
     findOlderCreate: () => dispatch({ type: 'olderCreateFound' }),
     /** A save is stored and the editor stays (useSaveMark). */
-    stayedAfterSave(editedSince: boolean, forgotten: ReadonlySet<HeldArea['dropped']>) {
+    stayedAfterSave(editedSince: boolean, forgotten: ReadonlySet<HeldArea['dropped']>, sent: SentFields) {
       // At once, so that a keystroke before the next render marks the content again.
       changedRef.current = editedSince;
-      dispatch({ type: 'savedAndStayed', editedSince, forgotten });
+      dispatch({ type: 'savedAndStayed', editedSince, forgotten, sent });
     },
     editsRef,
   };
@@ -114,11 +121,12 @@ export function useSaveMark({ draft, editsRef, stayedAfterSave }: ReturnType<typ
     // What a change of model kept out before this save is left out of it for good.
     const forgotten = new Set(Object.values(mainAreas).flatMap((area) => area.dropped ?? []));
     const contentEdited = () => editsRef.current !== edits;
+    const sent = { name, description, mainModelId, subModels, mainAreas };
     return {
       /** Anything was changed since. */
       edited: () => contentEdited() || fieldsRef.current.some((value, i) => value !== fields[i]),
       /** The save is stored and the editor stays: the rest is unsaved. */
-      stayed: () => stayedAfterSave(contentEdited(), forgotten),
+      stayed: () => stayedAfterSave(contentEdited(), forgotten, sent),
     };
   };
 }

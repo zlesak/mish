@@ -637,3 +637,29 @@ describe('the results of a colleague’s quiz stay with its owner', () => {
     expect(anyNote()).toBeNull();
   });
 });
+
+describe('QZ-080: the way to try a quiz', () => {
+  const tryLink = () => screen.queryByRole('link', { name: t('detail.teacher.try') });
+  const open = async (over: Record<string, unknown>) => {
+    quiz = { ...base, ...over };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+  };
+
+  it('the owner has it on a draft and on a published quiz', async () => {
+    for (const state of ['draft', 'published']) {
+      await open({ state });
+      expect(tryLink()!.getAttribute('href')).toBe('/quizzes/q1/trial');
+      cleanup();
+    }
+  });
+
+  it('another teacher has it on a published quiz only', async () => {
+    await open({ state: 'published', ownerId: 'dana-sub' });
+    expect(tryLink()).toBeTruthy();
+    cleanup();
+    await open({ state: 'draft', ownerId: 'dana-sub' });
+    expect(tryLink()).toBeNull();
+  });
+});

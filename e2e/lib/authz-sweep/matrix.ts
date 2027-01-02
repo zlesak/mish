@@ -147,6 +147,8 @@ export const ROWS: Readonly<Record<string, Row>> = {
   },
   // assessment.yaml
   startQuizAttempt: { kind: null, probe: 'invalid-body' },
+  startQuizTrial: { kind: null, probe: 'invalid-body' },
+  scoreQuizTrial: { kind: null, probe: 'invalid-body' },
   getQuizAttemptState: { kind: null, probe: 'read', query: (_o, f) => ({ quizId: f.params.anyQuiz }) },
   listMyAttempts: { kind: null, probe: 'read', query: () => ({ state: 'in-progress' }) },
   getQuizAttempt: { kind: 'attempt', probe: 'read' },

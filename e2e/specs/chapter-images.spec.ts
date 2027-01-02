@@ -74,7 +74,7 @@ test(
     await dialog.getByRole('button', { name: t.image.insert, exact: true }).click();
     await expect(dialog).toBeHidden();
     await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
 
     const alice = await apiAs('alice');
     const bart = await apiAs('bart');
@@ -146,7 +146,7 @@ test(
     // The picture that was a file on the teacher's disk is not kept and the teacher is told.
     await expect(page.getByText(t.imageDropped.text)).toBeVisible();
     await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
     const api = await apiAs('alice');
     try {
       const saved = JSON.stringify(
@@ -197,7 +197,7 @@ test(
     await toolbar(page).getByRole('button', { name: t.toolbar.link, exact: true }).click();
     await page.getByRole('dialog', { name: t.link.title }).getByRole('button', { name: t.link.remove }).click();
     await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    await expect(page.getByText(t.toast.saved, { exact: true })).toBeVisible();
 
     // Publish and read as a student: the link opens the other chapter through the router (no document load).
     const publisher = await apiAs('alice');

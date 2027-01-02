@@ -11,7 +11,7 @@ Požadavek: Tvorba kapitoly
     A propojí slovo "úpon" s první oblastí výchozího modelu
     A vybere výchozí model "hlavni" a pro podkapitolu 2 model "podkapitola"
     A uloží kapitolu jako koncept
-    Pak je na stránce nové kapitoly
+    Pak zůstane v editoru uložené kapitoly a přejde na její stránku
     Když ji v editoru publikuje přes dialog s upozorněními
     Pak student "bart" kapitolu otevře a odkaz "úpon" zvýrazní oblast
 

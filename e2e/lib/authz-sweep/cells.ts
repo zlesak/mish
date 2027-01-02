@@ -212,6 +212,7 @@ export function generateCells(
   }
   cells.push(...dimensionCells(ctx, fixture, cells.length));
   startAttemptCells(ctx, fixture, cells, skipped);
+  trialCells(ctx, fixture, cells);
   return { cells, skipped };
 }
 
@@ -464,6 +465,32 @@ function startAttemptCells(ctx: OracleContext, fixture: SweepFixture, cells: Swe
         expect: { status: e.status as number, alt: e.alt, code: e.code },
         why: e.why,
         ...(quiz.malformed ? {} : { d7: { key: `${op.operationId}|${name}|quizId`, reference: !!quiz.missing } }),
+      });
+    }
+  }
+}
+
+/** startQuizTrial with the quiz in the body: it writes nothing, so every cell is sent. */
+function trialCells(ctx: OracleContext, fixture: SweepFixture, cells: SweepCell[]) {
+  const op = ctx.operation('startQuizTrial');
+  for (const quiz of fixture.objects.quiz ?? []) {
+    for (const name of IDENTITIES) {
+      const e = evaluate(ctx, op, fixture.identities[name], quiz);
+      cells.push({
+        id: `c${cells.length}`,
+        operationId: op.operationId,
+        identity: name,
+        cls: `quiz:${quiz.cls}`,
+        dimension: 'quizId',
+        probe: e.status === 'allow' ? 'read' : 'deny-only',
+        request: {
+          method: 'POST',
+          url: op.path,
+          json: { quizId: quiz.malformed ? 'bad~id' : quiz.id },
+          idempotencyKey: false,
+        },
+        expect: e.status === 'allow' ? { status: 200 } : { status: e.status as number, alt: e.alt, code: e.code },
+        why: e.why,
       });
     }
   }
