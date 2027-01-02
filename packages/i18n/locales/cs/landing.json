@@ -105,5 +105,9 @@
     "without": "Bez účtu si vyzkoušíte ukázku na této stránce. S dotazem se obraťte na provozovatele uvedeného na stránce {contact}.",
     "teachers": "Učíte a chcete tvořit obsah? Požádejte správce o zařazení do skupiny učitelů v univerzitním přihlašovacím systému a potom se znovu přihlaste.",
     "contact": "Kontakt"
+  },
+  "sample": {
+    "text": "Jednu kapitolu si přečtete i bez účtu.",
+    "link": "Prohlédnout ukázku"
   }
 }

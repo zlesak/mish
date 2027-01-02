@@ -302,6 +302,40 @@ public:
       - jen příznaky s web true, jen hodnoty – žádná pravidla cílení ani nic o uživateli
       - stejná odpověď pro každého volajícího (token se ignoruje), Cache-Control public, max-age=60
     note: Vypínač RUM a další příznaky platí i před přihlášením; web dostane hodnoty od app (R22).
+  getPublicSampleStatus:
+    method: GET
+    path: /public-sample/status
+    basis: ['#1056', CH-077]
+    mitigations:
+      - jen ano/ne, zda je veřejná ukázka
+      - limit po IP (limit_req zone=sample v nginx), Cache-Control no-store
+    note: Úvodní stránka podle ní ukáže odkaz na ukázku.
+  getPublicSample:
+    method: GET
+    path: /public-sample
+    basis: ['#1056', CH-077]
+    mitigations:
+      - jen kapitola označená správcem a právě publikovaná, rozhoduje se při každém požadavku
+      - vlastní úzký tvar odpovědi bez id lidí, stavu, verzí a dat; bez kvízů, konceptů a zpřístupnění
+      - bez ukázky 404; limit po IP (zone=sample), Cache-Control no-store
+    note: Obsah veřejné ukázkové kapitoly.
+  downloadPublicSampleImage:
+    method: GET
+    path: /public-sample/images/{imageId}
+    basis: ['#1056', CH-077]
+    mitigations:
+      - jen obrázek, který obsah ukázky právě používá; jiný i neexistující id 404
+      - limit po IP (zone=sample), Cache-Control no-store
+    note: Obrázky ukázky.
+  downloadPublicSampleModelFile:
+    method: GET
+    path: /public-sample/models/{modelId}/files/{fileId}
+    basis: ['#1056', CH-077]
+    mitigations:
+      - jen publikovaný model, který ukázka právě ukazuje, a jen soubor modelu pro prohlížeč a jeho textury
+      - starší stromy, originál převedeného modelu, CSV soubory a cizí id 404
+      - limit po IP (zone=sample), Cache-Control no-store
+    note: Soubory modelů ukázky.
 
 # Objekty a akce. operations = operationId z docs/api/*.yaml; prázdný seznam = operace v kontraktu
 # zatím není (contractGap říká proč). Buňky: allow | deny | undecided; chybějící role = deny.
@@ -392,6 +426,20 @@ objects:
         cells:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }
+      publish-sample:
+        operations: [setChapterPublicSample, deleteChapterPublicSample]
+        basis: ['#1056', CH-077]
+        cells:
+          admin: { effect: allow }
+        note: >-
+          Jediná publikovaná kapitola čitelná bez přihlášení (veřejná ukázka) i s obrázky a modely, které ukazuje.
+          Označit ji i zrušit smí jen správce, s potvrzením práv k materiálu; zapisuje se do auditu.
+      read-sample-mark:
+        operations: [getChapterPublicSample]
+        basis: ['#1056', CH-077]
+        cells:
+          teacher: { effect: allow }
+          admin: { effect: allow }
       change-owner:
         operations: [changeChapterOwner]
         basis: ['#113', '#45', 'ADR 0005 R32']

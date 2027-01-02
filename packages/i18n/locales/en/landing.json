@@ -105,5 +105,9 @@
     "without": "Without an account you can try the sample on this page. For questions, turn to the operator named on the {contact}.",
     "teachers": "Do you teach and want to create content? Ask an administrator to add you to the group of teachers in the university sign-in system, then sign in again.",
     "contact": "Contact"
+  },
+  "sample": {
+    "text": "One chapter can be read without an account.",
+    "link": "See the sample"
   }
 }

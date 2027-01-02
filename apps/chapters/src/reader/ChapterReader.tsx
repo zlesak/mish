@@ -61,6 +61,7 @@ const QuizAhead = lazy(() =>
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
 const ReachPanel = lazyRetry(() => import('./ReachPanel')); // AN-5, same audience
 const CollaboratorsPanel = lazyRetry(() => import('./CollaboratorsPanel')); // ADR 0010 R103, same audience
+const PublicSampleControl = lazyRetry(() => import('./PublicSampleControl')); // CH-077, teachers and the admin
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -582,6 +583,11 @@ function Reading({
         {actions}
       </div>
       <Whose chapter={chapter} viewer={viewer} />
+      {(viewer.isAdmin || viewer.isTeacher) && chapter.id && chapter.state === 'published' ? (
+        <LazySection name={t('publicSample.part')}>
+          <PublicSampleControl chapter={chapter} isAdmin={viewer.isAdmin} />
+        </LazySection>
+      ) : null}
       {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
       {viewer.canManage(chapter) && chapter.id && chapter.state === 'published' ? (
         <NoReaderNote chapterId={chapter.id} />

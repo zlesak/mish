@@ -2,6 +2,7 @@
 export { ModelsModule } from './models.module';
 export { ModelAreaNames } from './area-names';
 export { ModelOwnerSource } from './owner-source';
+export { PublicModels, type PublicFile, type PublicModel, type PublicTexture } from './public-models';
 export { ModelsPublicApi, type ModelAreas, type ModelForQuiz, type PublishedModelRef } from './public-api';
 export {
   AttemptSnapshotFiles,

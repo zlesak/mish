@@ -895,5 +895,50 @@
       "leave": "Leave",
       "close": "Close"
     }
+  },
+  "sample": {
+    "title": "Sample chapter",
+    "loading": "Loading the sample",
+    "error": "The sample could not be loaded",
+    "home": "To the home page",
+    "note": {
+      "title": "Public sample",
+      "text": "You can read this chapter without signing in. Other chapters, models and quizzes need a sign-in. Nothing about what you read here is recorded."
+    }
+  },
+  "publicSample": {
+    "part": "Public sample",
+    "close": "Close",
+    "cancel": "Cancel",
+    "pending": "Saving…",
+    "is": {
+      "title": "Public sample",
+      "text": "Anyone can read this chapter without signing in, with its pictures and models. Changes are public as soon as they are saved."
+    },
+    "set": {
+      "button": "Make it the public sample",
+      "title": "Make “{name}” readable without signing in?",
+      "text": "Anyone on the internet will be able to read, without signing in:",
+      "chapter": "the name, description and text of the chapter",
+      "pictures": "{count, plural, =0 {no pictures (the chapter has none)} one {# picture from the text} other {# pictures from the text}}",
+      "models": "the 3D models and the files they are shown from (model and textures): {names}",
+      "names": "the names of models, textures and areas, and the authors, sources and licences given",
+      "later": "This also holds for later changes of the chapter and its models. Quizzes, other chapters and information about people are not made public.",
+      "replaces": "The current sample “{name}” stops being public.",
+      "rights": "I confirm that the rights to the text, pictures and models allow publishing them.",
+      "confirm": "Make public",
+      "done": "The chapter is the public sample"
+    },
+    "remove": {
+      "button": "Remove the public sample",
+      "title": "Remove the public sample “{name}”?",
+      "text": "From then on nobody opens it without signing in, and the link on the home page disappears.",
+      "done": "The public sample was removed"
+    },
+    "uncredited": {
+      "title": "An author or a licence is missing",
+      "model": "Model {name}",
+      "picture": "Picture “{name}”"
+    }
   }
 }

@@ -46,4 +46,5 @@ export const routeList = listedRoutes(
  */
 export const notSwept: Record<string, string> = {
   [paths.signIn]: 'starts the Keycloak sign-in (no page of its own on the stack): features/prihlaseni.feature',
+  [`${remotes.chapters.basePath}/sample`]: 'the 404 page until the admin marks a sample: specs/public-sample.spec.ts',
 };

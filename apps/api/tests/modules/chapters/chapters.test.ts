@@ -1392,6 +1392,10 @@ const CHAPTER_OPS = [
   'getChapterCollaboratorImpact',
   // CH-070 (#1060): asked about linked chapters by teachers and the admin.
   'getChapterLinkReach',
+  // CH-077 (#1056): the public sample's mark; its public reads are in public-sample.test.ts (no matrix cell).
+  'getChapterPublicSample',
+  'setChapterPublicSample',
+  'deleteChapterPublicSample',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1597,6 +1601,17 @@ async function callCase(c: CellCase) {
         return http().get(`${base}/collaborators/dana/impact`).set(headers);
       case 'getChapterLinkReach':
         return http().get('/api/chapters/link-reach?chapterId=ch-1&everybody=true').set(headers);
+      case 'getChapterPublicSample':
+        return http().get(`${base}/public-sample`).set(headers);
+      case 'setChapterPublicSample':
+        // Only a published chapter can be marked; a refused call must find the chapter as it was seeded.
+        return (
+          c.expected.allowed
+            ? chapters().updateOne({ _id: 'ch-1' }, { $set: { state: 'published' } })
+            : Promise.resolve()
+        ).then(() => http().put(`${base}/public-sample`).set(headers).send({ version: 1, rightsConfirmed: true }));
+      case 'deleteChapterPublicSample':
+        return http().delete(`${base}/public-sample`).set(headers);
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1689,12 +1704,12 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
 
   it('the generated cases cover every chapter operation of the contract that has a route (not planned)', () => {
     const contract = parse(fs.readFileSync(path.join(repoRoot, 'docs/api/chapter.yaml'), 'utf8')) as {
-      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string }>>;
+      paths: Record<string, Record<string, { operationId?: string; 'x-mish-status'?: string; 'x-mish-public'?: true }>>;
     };
     // x-mish-status: planned = no route yet (ADR 0007); app.test.ts pins that no route serves a planned operation.
     const ids = Object.values(contract.paths).flatMap((p) =>
       Object.values(p)
-        .filter((o) => o['x-mish-status'] !== 'planned')
+        .filter((o) => o['x-mish-status'] !== 'planned' && o['x-mish-public'] !== true)
         .map((o) => o.operationId)
         // The image operations have their own generated cells (images/images.test.ts, V11-5).
         .filter((id): id is string => typeof id === 'string' && id !== 'importChapterFromMoodle' && !IMAGE_OPS.has(id)),
