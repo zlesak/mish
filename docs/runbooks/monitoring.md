@@ -13,17 +13,9 @@ kontejnerech a dostupnosti webu měří sběrač, všechno ostatní se čte z lo
 
 ## Než to spustíte
 
-1. **Logy aplikace musí nést jméno služby.** Sběrač čte soubory logů kontejnerů a jméno služby bere z řádku
-   samotného. Docker ho tam zapíše, když má služba ve stacku aplikace tuto volbu:
-
-   ```yaml
-   logging:
-     driver: json-file
-     options:
-       labels: com.docker.compose.service,com.docker.compose.project
-   ```
-
-   Bez ní monitoring funguje, jen štítek `service` je u všech řádků `unknown` (upozornění na něm nezávisí).
+1. **Logy aplikace nesou jméno služby.** Stack aplikace to má nastavené (`x-logging` v `infra/compose.yaml`, volba
+   `labels`) a platí to pro kontejnery vytvořené s tímto nastavením; starší je potřeba vytvořit znovu běžným nasazením.
+   Bez ní monitoring funguje, jen štítek `service` je u řádků `unknown` (upozornění na něm nezávisí).
 2. **Konfigurace:** `cp infra/monitoring/monitoring.env.example infra/monitoring/monitoring.env` a doplnit
    `MONITORING_GRAFANA_ADMIN_PASSWORD` (bez něj se Grafana nespustí) a `MONITORING_SITE_URL`.
 3. **Log zálohy:** upozornění na zálohu čte soubor `backup*.log` v `MONITORING_BACKUP_LOG_DIR` (výchozí

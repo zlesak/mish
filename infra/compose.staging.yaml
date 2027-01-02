@@ -19,6 +19,7 @@ x-logging: &logging
   options:
     max-size: ${LOG_MAX_SIZE:-100m}
     max-file: "${LOG_MAX_FILE:-10}"
+    labels: com.docker.compose.service,com.docker.compose.project
 
 services:
   # apps/api, replacing the stand-in of compose.yaml. Image tag = release version (`<date>-<sha7>`), never `latest`.

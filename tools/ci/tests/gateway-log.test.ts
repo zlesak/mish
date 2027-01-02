@@ -28,7 +28,11 @@ const base = compose('infra/compose.yaml');
 const staging = compose('infra/compose.staging.yaml');
 const bounded: Logging = {
   driver: 'json-file',
-  options: { 'max-size': '${LOG_MAX_SIZE:-100m}', 'max-file': '${LOG_MAX_FILE:-10}' },
+  options: {
+    'max-size': '${LOG_MAX_SIZE:-100m}',
+    'max-file': '${LOG_MAX_FILE:-10}',
+    labels: 'com.docker.compose.service,com.docker.compose.project',
+  },
 };
 
 describe('container logs have a size limit', () => {
