@@ -1,11 +1,12 @@
 {
   "title": "Souhrn užívání",
   "period": "Anonymní počty za období {from} až {to}. Spočítáno {at}.",
-  "limit": "Počty lidí a pokusů jsou zaokrouhlené na desítky a úspěšnost na 5 %, aby z nich nešlo přesně vyčíst malé skupiny.",
+  "limit": "Počty lidí a pokusů jsou zaokrouhlené na desítky a úspěšnost na 5 %, aby z nich nešlo přesně vyčíst malé skupiny. „Méně než {min}“ může být i nula.",
   "download": "Stáhnout CSV",
   "loading": "Počítám souhrn",
   "fileName": "souhrn-uzivani",
   "fewer": "méně než {min}",
+  "fewerPeople": "méně než {min} lidí",
   "fewerStudents": "méně než {min} studentů",
   "content": {
     "title": "Obsah",
@@ -22,7 +23,7 @@
     "month": "Měsíc",
     "lastRequest": "Lidé podle posledního požadavku",
     "quizStudents": "Studenti s dokončeným kvízem",
-    "hint": "Každý člověk se počítá jen v měsíci svého posledního požadavku po přihlášení. Nejsou to aktivní uživatelé po měsících: kdo se vrátil později, v dřívějším měsíci chybí. Studenti s dokončeným kvízem se počítají v každém měsíci zvlášť."
+    "hint": "Každý člověk se počítá jen v měsíci svého posledního požadavku po přihlášení. Nejsou to aktivní uživatelé po měsících: kdo se vrátil později, v dřívějším měsíci chybí. Studenti s dokončeným kvízem se počítají v každém měsíci zvlášť. Lidé zahrnují i učitele a správce."
   },
   "attempts": {
     "title": "Dokončené pokusy o kvízy za období"

@@ -1,11 +1,12 @@
 {
   "title": "Summary of use",
   "period": "Anonymous counts from {from} to {to}. Counted {at}.",
-  "limit": "Numbers of people and attempts are rounded to tens, and success to 5 %, so that small groups cannot be read from them exactly.",
+  "limit": "Numbers of people and attempts are rounded to tens, and success to 5 %, so that small groups cannot be read from them exactly. “Fewer than {min}” can also mean none.",
   "download": "Download CSV",
   "loading": "Counting the summary",
   "fileName": "summary-of-use",
   "fewer": "fewer than {min}",
+  "fewerPeople": "fewer than {min} people",
   "fewerStudents": "fewer than {min} students",
   "content": {
     "title": "Content",
@@ -22,7 +23,7 @@
     "month": "Month",
     "lastRequest": "People by their last request",
     "quizStudents": "Students with a finished quiz",
-    "hint": "Each person counts only in the month of their last signed-in request. These are not active users by month: whoever came back later is missing from the earlier month. Students with a finished quiz count in every month on its own."
+    "hint": "Each person counts only in the month of their last signed-in request. These are not active users by month: whoever came back later is missing from the earlier month. Students with a finished quiz count in every month on its own. People include teachers and administrators."
   },
   "attempts": {
     "title": "Finished quiz attempts in the period"

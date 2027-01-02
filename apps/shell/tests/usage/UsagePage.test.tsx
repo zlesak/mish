@@ -14,7 +14,11 @@ let UsagePage: ComponentType;
 let fail = false;
 let empty = false;
 
-const month = (m: string, quizStudents: number | null) => ({ month: m, lastRequestPeople: 30, quizStudents });
+const month = (m: string, lastRequestPeople: number | null, quizStudents: number | null) => ({
+  month: m,
+  lastRequestPeople,
+  quizStudents,
+});
 const count = { published: 3, drafts: 1 };
 const summary = () => ({
   computedAt: '2027-01-02T09:00:00Z',
@@ -22,7 +26,7 @@ const summary = () => ({
   toMonth: '2027-01',
   minStudents: 10,
   content: { chapters: count, models: count, quizzes: count, courses: count },
-  months: [month('2026-12', null), month('2027-01', 20)],
+  months: [month('2026-11', null, 20), month('2026-12', 30, null), month('2027-01', 30, 20)],
   attempts: empty ? null : 40,
   readChapters: {
     recording: !empty,
@@ -69,14 +73,16 @@ const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`usage:$
 const rowOf = (name: string) => screen.getByRole('rowheader', { name }).closest('tr')!;
 
 describe('the summary of use', () => {
-  it('has one h1, says that the numbers are rounded and "fewer than 10" instead of a small one', async () => {
+  it('has one h1, says that the numbers are rounded and "fewer than 10", none included, for a small one', async () => {
     show();
     expect(screen.getByText(t('loading'))).toBeTruthy();
     await screen.findByRole('rowheader', { name: 'Anatomie' });
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(within(rowOf('@Seminář')).getByRole('cell').textContent).toBe(t('fewerStudents', { min: 10 }));
-    expect(screen.getAllByRole('cell', { name: t('fewer', { min: 10 }) })).toHaveLength(1);
-    expect(screen.getAllByText(t('limit'))).toHaveLength(1);
+    expect(screen.getAllByRole('cell', { name: t('fewer', { min: 10 }) })).toHaveLength(2);
+    expect(screen.getAllByText(t('limit', { min: 10 }))).toHaveLength(1);
+    expect(t('limit', { min: 10 })).toMatch(/nula|none/);
+    expect(t('months.hint')).toMatch(/učitele a správce|teachers and administrators/);
   });
 
   it('downloads the same numbers and limits as a CSV for Czech Excel, formulas made harmless', async () => {
@@ -96,12 +102,18 @@ describe('the summary of use', () => {
     const bytes = new Uint8Array(await blob!.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const lines = new TextDecoder().decode(bytes).split('\r\n');
-    const few = t('fewer', { min: 10 });
+    const few = t('fewerStudents', { min: 10 });
+    const fewPeople = t('fewerPeople', { min: 10 });
+    // Never a bare "fewer than 10", which a column of success or attempts would turn into 10 % or 10 attempts.
+    expect(lines.flatMap((line) => line.split(';'))).not.toContain(t('fewer', { min: 10 }));
     expect(lines).toContain(`@Seminář;${few};${few};${few}`.replace('@', "'@"));
     expect(lines).toContain('Anatomie;10;20;70');
     expect(lines).toContain(`"'=HYPERLINK(""x"");Lebka";10`);
-    expect(lines).toContain(t('limit'));
+    const text = lines.map((line) => line.replace(/^"|"$/g, '').replaceAll('""', '"'));
+    for (const explanation of ['months.hint', 'chapters.hint', 'courses.hint']) expect(text).toContain(t(explanation));
+    expect(text).toContain(t('limit', { min: 10 }));
     expect(lines).toContain(`${t('attempts.title')};40`);
+    expect(lines.some((line) => line.endsWith(`;${fewPeople};20`))).toBe(true);
     expect(lines.some((line) => line.endsWith(`;30;${few}`))).toBe(true);
     expect(lines.some((line) => line.endsWith(';30;20'))).toBe(true);
   });

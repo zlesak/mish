@@ -20,8 +20,10 @@
   border-collapse: collapse;
 }
 
+/* Words stay whole on a phone and with large text: the table scrolls in its own box if it must. */
 .table th,
 .table td {
+  overflow-wrap: break-word;
   padding: var(--mish-space-2);
   border-block-end: var(--mish-border-width) solid var(--mish-color-border);
   text-align: start;
@@ -36,7 +38,6 @@
 
 .table tbody th {
   font-weight: 400;
-  overflow-wrap: anywhere;
 }
 
 .table .number {
