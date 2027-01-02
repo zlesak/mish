@@ -7,7 +7,6 @@ import type {
   AnswerSaved,
   Attempt,
   AttemptSubmit,
-  QuizResult,
   SavedAnswer,
   StudentAnswer,
 } from '@mish/api-client/assessment';
@@ -21,7 +20,7 @@ import {
   type SessionOptions,
 } from '../../src/player/AttemptSession';
 import type { AttemptQueue } from '../../src/player/localQueue';
-import type { AttemptSource } from '../../src/player/source';
+import type { AttemptSource, SubmitResult } from '../../src/player/source';
 import { leftPages, pendingPresses, Submission } from '../../src/player/submission';
 import { attempt, questions, result, timing } from './fakeApi';
 
@@ -69,7 +68,7 @@ const sessions: AttemptSession[] = [];
 function open(over: Partial<SessionOptions> = {}, opened: Partial<Attempt> = {}) {
   const reads = requests<[RequestInit?], Attempt>();
   const saves = requests<[string, AnswerSave], AnswerSaved>();
-  const submits = requests<[AttemptSubmit, RequestInit], QuizResult>();
+  const submits = requests<[AttemptSubmit, RequestInit], SubmitResult>();
   const source: AttemptSource = { read: reads.ask, save: saves.ask, submit: submits.ask };
   const queue = { write: vi.fn(), setTiming: vi.fn(), markClosed: vi.fn(), clear: vi.fn(async () => undefined) };
   const said = { onResult: vi.fn(), onLeft: vi.fn(), onWarning: vi.fn() };
@@ -429,8 +428,26 @@ describe('the time', () => {
     page.session.goTo(2);
     page.saver.set('q3', text('tibia'));
     await vi.advanceTimersByTimeAsync(3000);
-    await page.submits[0]!.answer(result({ completion: 'expired' }));
+    await page.submits[0]!.answer({ ...result({ completion: 'expired' }), notCounted: ['q3'] });
     expect(page.phase()).toMatchObject({ ending: { kind: 'expired', uncounted: [3] } });
+  });
+
+  it('too late, and the server does not say which answers it left out: the result is compared', async () => {
+    const page = started({}, timing(3));
+    page.saver.set('q3', text('tibia'));
+    await vi.advanceTimersByTimeAsync(3000);
+    await page.submits[0]!.answer(result({ completion: 'expired' }));
+    expect(page.phase()).toMatchObject({ ending: { kind: 'expired', uncounted: [3], reason: 'time' } });
+  });
+
+  it('an answer the server had refused is named too: it went with no submission', async () => {
+    const page = started({}, timing(3));
+    page.saver.set('q2', { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] });
+    await page.saves[0]!.refuse(refusal(422));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(page.submits[0]!.args[0].answers).toEqual([]);
+    await page.submits[0]!.answer(result());
+    expect(page.phase()).toMatchObject({ ending: { kind: 'expired', uncounted: [2], reason: 'refused' } });
   });
 
   it('a save brings the server’s time', async () => {
@@ -491,6 +508,51 @@ describe('closed without this page', () => {
   });
 });
 
+describe('handed in from another window', () => {
+  const theirs = { ...result(), notCounted: ['q3', 'q1'] };
+
+  it('a press: the answers written here that the result does not hold are named, not skipped over', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    page.saver.draft('q3', text('tibia'));
+    await pressed(page);
+    await page.submits[0]!.answer(theirs);
+    expect(page.phase()).toEqual({
+      kind: 'ended',
+      ending: { kind: 'closed', resultId: 'r1', uncounted: [1, 3], reason: 'elsewhere' },
+      sending: false,
+    });
+    expect(page.onResult).not.toHaveBeenCalled();
+  });
+
+  it('a press with nothing lost goes to the result', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await pressed(page);
+    await page.submits[0]!.answer({ ...result(), notCounted: [] });
+    expect(page.onResult.mock.calls).toEqual([['r1']]);
+  });
+
+  it('the end of the time: the same, not that everything was included', async () => {
+    const page = started({}, timing(3));
+    page.saver.set('q1', choice('a1'));
+    await vi.advanceTimersByTimeAsync(3000);
+    await page.submits[0]!.answer({ ...result(), notCounted: ['q1'] });
+    expect(page.phase()).toMatchObject({ ending: { kind: 'closed', uncounted: [1], reason: 'elsewhere' } });
+  });
+
+  it('after leaving: a message names them, and nothing waits for the next visit', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await pressed(page);
+    page.session.stop();
+    page.onLeft.mockClear();
+    await page.submits[0]!.answer({ ...result(), notCounted: ['q1'] });
+    expect(page.onLeft.mock.calls).toEqual([[{ kind: 'uncounted', numbers: [1] }]]);
+    expect(leftPages.size).toBe(0);
+  });
+});
+
 describe('another window', () => {
   const theirs = attempt({ savedAnswers: [stored(choice('a2'), 7)] });
 
@@ -538,6 +600,23 @@ describe('another window', () => {
     await other.reads[1]!.answer(attempt());
     expect(other.state().stale).toBe('replaced');
     expect(other.submits).toHaveLength(0);
+  });
+
+  it('the read after a save that finds the attempt closed ends it, with what it does not hold', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await page.saves[0]!.answer(saved({ savedSeq: 7, stored: false }));
+    await page.reads[0]!.answer(attempt({ state: 'submitted', resultId: 'r1' }));
+    expect(page.phase()).toMatchObject({ kind: 'ended', ending: { kind: 'closed', resultId: 'r1' } });
+    expect(page.reads).toHaveLength(1);
+  });
+
+  it('the read after a save brings the server’s time', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await page.saves[0]!.answer(saved({ savedSeq: 7, stored: false }));
+    await page.reads[0]!.answer(attempt({ ...timing(20), savedAnswers: [stored(choice('a2'), 7)] }));
+    expect(page.session.countdown.left(Date.now())).toBe(20);
   });
 
   it('on coming back its answers are shown; a stronger notice stays', async () => {
@@ -724,6 +803,59 @@ describe('leaving the page', () => {
     expect(page.signOut()).toBeUndefined();
   });
 
+  it('a save that finds the attempt closed after leaving: a message names what was lost, once', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    page.session.stop();
+    await page.saves[0]!.refuse(closedElsewhere());
+    expect(page.queue.clear).not.toHaveBeenCalled();
+    await page.reads[0]!.answer(attempt({ state: 'closed', resultId: 'r1' }));
+    expect(page.onLeft.mock.calls).toEqual([[{ kind: 'uncounted', numbers: [1] }]]);
+    expect(page.queue.clear).toHaveBeenCalledTimes(1);
+    expect(leftPages.size).toBe(0);
+  });
+
+  it('the closed attempt cannot be read after leaving: what was written waits for the next visit', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    page.session.stop();
+    await page.saves[0]!.refuse(closedElsewhere());
+    await page.reads[0]!.refuse(offline());
+    expect(page.onLeft).not.toHaveBeenCalled();
+    expect(leftPages.get('a1')?.saver.unsaved()).toEqual([{ questionId: 'q1', answer: choice('a1') }]);
+  });
+
+  it('a submission that ends after the newer page said what was lost says it no second time', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await pressed(page);
+    page.session.stop();
+    leftPages.get('a1')!.retire();
+    page.onLeft.mockClear();
+    await page.submits[0]!.answer({ ...result(), notCounted: ['q1'] });
+    expect(page.onLeft).not.toHaveBeenCalled();
+    expect(page.onResult).not.toHaveBeenCalled();
+  });
+
+  it('taken over while it reads the closed attempt: the newer page says it, not this one', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    page.session.stop();
+    await page.saves[0]!.refuse(closedElsewhere());
+    leftPages.get('a1')!.retire();
+    await page.reads[0]!.answer(attempt({ state: 'closed', resultId: 'r1' }));
+    expect(page.onLeft).not.toHaveBeenCalled();
+  });
+
+  it('once the dialog has named what was lost, nothing waits for the next visit', async () => {
+    const page = started();
+    page.saver.set('q1', choice('a1'));
+    await page.saves[0]!.refuse(closedElsewhere());
+    await page.reads[0]!.answer(attempt({ state: 'closed', resultId: 'r1' }));
+    page.session.stop();
+    expect(leftPages.size).toBe(0);
+  });
+
   it('opened again: the new page takes over what is unsent, and the earlier one is silent', async () => {
     const earlier = started();
     earlier.saver.set('q1', choice('a1'));
@@ -739,11 +871,11 @@ describe('leaving the page', () => {
   });
 
   it.each([
-    ['in time', 'submitted', []],
-    ['too late', 'expired', [1]],
+    ['in time', 'submitted', [], []],
+    ['too late', 'expired', ['q1'], [1]],
   ] as const)(
     'opened again with the time up, %s: what was unsent is handed in',
-    async (_when, completion, uncounted) => {
+    async (_when, completion, notCounted, uncounted) => {
       const earlier = started();
       earlier.saver.set('q1', choice('a2'));
       await earlier.saves[0]!.refuse(offline());
@@ -752,7 +884,7 @@ describe('leaving the page', () => {
       expect(later.submits.map((s) => s.args[0].answers)).toEqual([[{ questionId: 'q1', answer: choice('a2') }]]);
       // The save beside it comes after the closing: the submission says the end.
       await later.saves[0]!.refuse(closedElsewhere());
-      await later.submits[0]!.answer(result({ completion }));
+      await later.submits[0]!.answer({ ...result({ completion }), notCounted: [...notCounted] });
       expect(later.phase()).toMatchObject({ ending: { kind: 'expired', uncounted } });
     },
   );

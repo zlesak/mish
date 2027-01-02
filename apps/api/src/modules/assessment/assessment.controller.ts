@@ -193,7 +193,7 @@ export class AttemptsController {
       });
     }
     const attempt = attemptOf(resource);
-    const { result, created } = unwrap(await this.attempts.submit(attempt, body));
+    const { result, created, notCounted } = unwrap(await this.attempts.submit(attempt, body));
     // 201 only for a result this submission made; an attempt that was closed already – or that this very request
     // found past the tolerance and closed from its saved answers – answers 200 with `completion: expired` (ASM-018).
     if (created && result.completion === 'submitted') {
@@ -202,7 +202,8 @@ export class AttemptsController {
     } else {
       res.status(200);
     }
-    return this.places.add(attempt.quizId, await this.results.submitted(result, principal), principal);
+    const view = await this.places.add(attempt.quizId, await this.results.submitted(result, principal), principal);
+    return { ...view, ...(notCounted && { notCounted }) };
   }
 }
 

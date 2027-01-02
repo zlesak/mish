@@ -22,6 +22,7 @@ export {
   type Score,
 } from './pass/index.js';
 export { isEmptyAnswer } from './answer/empty.js';
+export { sameAnswer } from './answer/same.js';
 export { withoutInvisible } from './shared/text.js';
 export { newQuestion } from './normalize/new-question.js';
 export {

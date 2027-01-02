@@ -7,7 +7,7 @@
 // at that moment, and takes them over), only the student's own answers
 // (never a token, the key or a result), deleted after the submission, the closing, the sign-out (@mish/auth
 // LOCAL_DATABASES) and at the latest after the deadline + tolerance or 24 h (ASM-064, S9). Nothing here is ever logged.
-import { isEmptyAnswer } from '@mish/quiz-core';
+import { sameAnswer } from '@mish/quiz-core';
 import {
   describeError,
   isQueueExpired,
@@ -73,23 +73,7 @@ export function mergeEntries(records: readonly Pick<QueueRecord, 'entries'>[]): 
 
 export const isExpired = isQueueExpired;
 
-/** Same answer, whatever the order of object keys (the server copies answers with its own key order). */
-export function sameAnswer(a: StudentAnswer | null | undefined, b: StudentAnswer | null | undefined): boolean {
-  return canonical(a) === canonical(b);
-}
-
-function canonical(value: unknown): string {
-  if (value === null || value === undefined) return 'null';
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (typeof value === 'object') {
-    const obj = value as Record<string, unknown>;
-    return `{${Object.keys(obj)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonical(obj[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
+export { sameAnswer };
 
 /**
  * ASM-062: what to send again when the attempt is open – a local answer newer than the server's (`seq` > `savedSeq`).
@@ -115,12 +99,7 @@ export function notCounted(
   serverAnswers: readonly { questionId: string; answer: StudentAnswer | null }[],
 ): string[] {
   const server = new Map(serverAnswers.map((s) => [s.questionId, s.answer]));
-  const held = (l: { questionId: string; answer: StudentAnswer }) => {
-    const s = server.get(l.questionId);
-    if (isEmptyAnswer(l.answer)) return s === null || s === undefined || isEmptyAnswer(s);
-    return sameAnswer(l.answer, s);
-  };
-  return local.filter((l) => !held(l)).map((l) => l.questionId);
+  return local.filter((l) => !sameAnswer(l.answer, server.get(l.questionId))).map((l) => l.questionId);
 }
 
 export const entriesList = (entries: QueuedAnswers) =>

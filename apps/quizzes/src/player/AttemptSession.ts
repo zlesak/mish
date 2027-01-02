@@ -144,6 +144,10 @@ export class AttemptSession {
   /** The student has left the page. What is on its way goes on, and its end is said in a message. */
   private left = false;
   private restored = false;
+  /** A newer page of the attempt has taken over what this one held, and says what becomes of it. */
+  private retired = false;
+  /** It is known, and said, which of the answers were counted: nothing of them waits for the next visit. */
+  private settled = false;
   private signedIn: boolean;
   /**
    * A press whose read has not ended. When the time ends or the attempt closes first, the phase `reading` is over before
@@ -295,10 +299,12 @@ export class AttemptSession {
     if (this.source.trial) return;
     // Answers the server does not have go with the sign-out, also once the student has left the page: the session
     // speaks for them until the attempt is opened again.
-    if (!this.unsent) return this.silence();
+    if (this.settled || !this.unsent) return this.silence();
     leftPages.set(this.initial.attemptId, {
+      quizId: this.initial.quizId,
       saver: this.saver,
       retire: () => {
+        this.retired = true;
         this.saver.stop();
         this.end(null);
         this.silence();
@@ -316,6 +322,13 @@ export class AttemptSession {
     }
     leftPages.delete(attemptId);
     this.stopSignOutCheck ??= this.options.onSignOutCheck((found) => this.signOutCheck(found));
+  }
+
+  private settle(): void {
+    this.settled = true;
+    if (!this.left) return;
+    if (leftPages.get(this.initial.attemptId)?.saver === this.saver) leftPages.delete(this.initial.attemptId);
+    this.silence();
   }
 
   private silence(): void {
@@ -501,9 +514,13 @@ export class AttemptSession {
       case 'stored': {
         const { result, auto } = state;
         this.saver.stop();
+        this.settle();
         void this.queue?.clear();
-        if (auto || result.completion === 'expired')
-          return this.end({ kind: 'expired', resultId: result.id, uncounted: this.uncountedOf(state) });
+        const uncounted = this.uncountedOf(state);
+        // Another window had handed it in: the result is not of what was written here.
+        if (result.completion !== 'expired' && uncounted.length > 0)
+          return this.end({ kind: 'closed', resultId: result.id, uncounted, reason: 'elsewhere' });
+        if (auto || result.completion === 'expired') return this.end(this.timeUpEnding(result.id, uncounted));
         this.end(null);
         if (result.id) this.handlers.onResult(result.id);
       }
@@ -517,7 +534,8 @@ export class AttemptSession {
 
   /** The same, once the page is gone: a message says it. After a failure nothing is handed in from here any more. */
   private sayLeft(state: SubmissionState): void {
-    const tell = this.handlers.onLeft;
+    // The newer page has said what became of the answers; only a success is news.
+    const tell = (message: LeftSubmission) => (this.retired ? undefined : this.handlers.onLeft(message));
     switch (state.kind) {
       case 'sending':
         return;
@@ -540,6 +558,7 @@ export class AttemptSession {
         this.saver.stop();
         this.end(null);
         void this.queue?.clear();
+        this.settle();
         const numbers = this.uncountedOf(state);
         if (numbers.length > 0) tell({ kind: 'uncounted', numbers });
         else if (state.result.id) this.handlers.onResult(state.result.id);
@@ -618,7 +637,7 @@ export class AttemptSession {
    * The attempt closed without this page's submission (409 ATTEMPT_CLOSED, or a read found it closed): the end dialog,
    * and which local answers the server does not hold (ASM-063) – from the closed attempt's saved answers, read now if
    * not given; `submitted` = another tab submitted it, so time is not the reason. The local record goes once that is
-   * known; if the read fails it stays and the next visit says it.
+   * known; if the read fails it stays and the next visit says it. A page that was left says it in a message.
    */
   private close(resultId: string | undefined, closed?: Pick<Attempt, 'state' | 'savedAnswers'>): void {
     this.saver.stop();
@@ -628,10 +647,12 @@ export class AttemptSession {
     if (local.length === 0) return void this.queue?.clear();
     this.queue?.markClosed();
     const finish = ({ state, savedAnswers }: Pick<Attempt, 'state' | 'savedAnswers'>) => {
-      void this.queue?.clear();
       const { phase } = this.snapshot;
-      if (phase.kind !== 'ended') return;
+      if (phase.kind !== 'ended' || this.retired) return;
+      void this.queue?.clear();
       const uncounted = this.numbersOf(notCounted(local, savedAnswers));
+      this.settle();
+      if (this.left && uncounted.length > 0) this.handlers.onLeft({ kind: 'uncounted', numbers: uncounted });
       this.set({ phase: { ...phase, ending: { kind: 'closed', resultId, uncounted, reason: reasonOf(state) } } });
     };
     if (closed) return finish(closed);
@@ -647,13 +668,20 @@ export class AttemptSession {
     return this.initial.questions.filter((q) => questionIds.includes(q.questionId)).map((q) => q.number);
   }
 
-  /**
-   * Past deadline + 15 s the server closed the attempt from its saved answers and dropped the submission's (ASM-063):
-   * the ones its result does not hold were not counted.
-   */
+  /** The sent answers the result does not hold: the server says it; else a late submission's are compared (ASM-063). */
   private uncountedOf({ result, answers }: Extract<SubmissionState, { kind: 'stored' }>): number[] {
-    if (result.completion !== 'expired') return [];
-    const held = result.items.map((i) => ({ questionId: i.questionId, answer: i.answer }));
-    return this.numbersOf(notCounted(answers, held));
+    if (result.notCounted) return this.numbersOf(result.notCounted);
+    return result.completion === 'expired' ? this.numbersOf(notCounted(answers, result.items)) : [];
+  }
+
+  /**
+   * The time is up. An answer the server had refused went with no submission, so it is named as well: the dialog says
+   * that everything was included only when it was.
+   */
+  private timeUpEnding(resultId: string | undefined, late: number[]): Ending {
+    const { questions } = this.initial;
+    const refused = questions.filter((q) => this.saver.isRefused(q.questionId)).map((q) => q.number);
+    const uncounted = questions.map((q) => q.number).filter((n) => late.includes(n) || refused.includes(n));
+    return { kind: 'expired', resultId, uncounted, reason: late.length > 0 ? 'time' : 'refused' };
   }
 }

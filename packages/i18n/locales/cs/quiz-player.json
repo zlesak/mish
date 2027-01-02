@@ -159,7 +159,8 @@
     "lost": {
       "title": "Některé odpovědi se nezapočítaly",
       "closed": "Pokus se uzavřel z odpovědí uložených na serveru. Odpovědi, které server nedostal do konce času a 15 sekund tolerance, se nezapočítávají.",
-      "submitted": "Pokus byl mezitím odevzdán jinde (třeba v jiné kartě). Odpovědi z tohoto prohlížeče, které server do té doby nedostal, v něm nejsou.",
+      "submitted": "Pokus už byl mezitím odevzdaný, třeba z jiného okna nebo zařízení. Odpovědi z tohoto prohlížeče, které server do té doby nedostal, v něm nejsou.",
+      "refused": "Kvíz byl odeslán po vypršení časového limitu, ale bez odpovědí, které server předtím nepřijal.",
       "list": "{count, plural, one {Nezapočítala se odpověď na otázku {numbers}.} few {Nezapočítaly se odpovědi na otázky {numbers}.} other {Nezapočítaly se odpovědi na otázky {numbers}.}}",
       "show": "Zobrazit výsledek"
     },

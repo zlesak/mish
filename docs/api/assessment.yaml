@@ -347,7 +347,8 @@ paths:
         a v jedné transakci zapíše výsledek (ASM-020, ASM-021). Přijímá se do `deadline` + 15 s; pokus, který
         už je uzavřený (odevzdaný, nebo uzavřený serverem po termínu), vrátí `200` s existujícím výsledkem
         (`completion` říká jak; R44 „`params.closed`“) a nové odpovědi zahodí; prošlý pokus odevzdání samo
-        uzavře z uložených odpovědí (líné uzavření, ASM-048). Pokus ani odpovědi se nikdy
+        uzavře z uložených odpovědí (líné uzavření, ASM-048). Které z poslaných odpovědí výsledek neobsahuje, řekne
+        `notCounted` (ASM-097). Pokus ani odpovědi se nikdy
         nesmažou. Povinný `Idempotency-Key` (#123). Cizí pokus `404`.
 
         **Fáze 3 (implementuje AN-3, [ADR 0008](../adr/0008-analytika-uceni.md) R72, R79; ASM-066):** zápis výsledku
@@ -366,11 +367,11 @@ paths:
               $ref: '#/components/schemas/AttemptSubmit'
       responses:
         '200':
-          description: Pokus už byl uzavřený; vrací jeho výsledek.
+          description: Pokus už byl uzavřený; vrací jeho výsledek a otázky, jejichž poslaná odpověď v něm není.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QuizResult'
+                $ref: '#/components/schemas/SubmittedResult'
         '201':
           description: Pokus odevzdán a ohodnocen.
           headers:
@@ -1458,6 +1459,24 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/QuizResultItem'
+
+    SubmittedResult:
+      description: Výsledek pokusu, který uzavřel někdo jiný než toto odevzdání (jiné okno, konec času).
+      allOf:
+        - $ref: '#/components/schemas/QuizResult'
+        - type: object
+          required: [notCounted]
+          properties:
+            notCounted:
+              type: array
+              maxItems: 100
+              description: |
+                Otázky z `answers`, jejichž poslaná odpověď ve výsledku není (ASM-097). Stejná odpověď zapsaná jinak
+                (mezery okolo, pořadí zaškrtnutí) se neuvádí, jiná velikost písmen ano; opakované odevzdání najde své odpovědi
+                ve výsledku, takže vrátí prázdné pole.
+              items:
+                $ref: './quiz.yaml#/components/schemas/QuestionId'
+              example: [q3]
 
     QuizResultItem:
       type: object

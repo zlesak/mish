@@ -28,7 +28,7 @@ it('the answer goes with the automatic submission, and is named when it came too
   const source = {
     read: vi.fn<AttemptSource['read']>(async () => attempt()),
     save: vi.fn<AttemptSource['save']>(() => Promise.reject(new TypeError('Failed to fetch'))),
-    submit: vi.fn<AttemptSource['submit']>(async () => result({ completion: 'expired' })),
+    submit: vi.fn<AttemptSource['submit']>(async () => ({ ...result({ completion: 'expired' }), notCounted: ['q1'] })),
   };
   const view = (opened: Attempt) => (
     <I18nextProvider i18n={i18n}>

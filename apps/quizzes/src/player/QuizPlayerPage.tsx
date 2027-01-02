@@ -31,7 +31,7 @@ import { reasonOf, type LeftSubmission } from './AttemptSession';
 import { AttemptView } from './AttemptView';
 import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
-import { pendingPresses } from './submission';
+import { leftPages, pendingPresses } from './submission';
 import { StartView } from './StartView';
 import { hrefs, START_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
@@ -98,29 +98,44 @@ const EndingDialog = lazyRetry(() => import('./EndingDialog'));
 export const questionNumbers = (attempt: Pick<Attempt, 'questions'>, questionIds: readonly string[]) =>
   attempt.questions.filter((q) => questionIds.includes(q.questionId)).map((q) => q.number);
 
+const lostPhase = (closed: Attempt, questionIds: readonly string[]): Extract<Phase, { kind: 'lost' }> => ({
+  kind: 'lost',
+  numbers: questionNumbers(closed, questionIds),
+  resultId: closed.resultId ?? undefined,
+  reason: reasonOf(closed.state),
+});
+
 /**
  * ASM-063: the local record of an attempt that is closed now – the numbers of its answers the server does not hold.
- * The record is deleted once that is known (read failed: kept, the next visit asks again).
+ * The record is deleted once that is known (read failed: kept, the next visit asks again), and only when the page is still
+ * there to say it (`isShown`).
  */
 async function lostOf(
   store: QueueStore,
   records: readonly QueueRecord[],
+  isShown: () => boolean,
   closed?: Attempt,
 ): Promise<Extract<Phase, { kind: 'lost' }> | null> {
   const attempt = closed ?? (await getQuizAttempt(records[0]!.attemptId));
-  if (attempt.state === 'in-progress') return null;
+  if (attempt.state === 'in-progress' || !isShown()) return null;
   // Every tab's record of the attempt counts (#234).
   const lost = notCounted(entriesList(mergeEntries(records)), attempt.savedAnswers);
   // eslint-disable-next-line mish/no-dropped-rejection -- a record left over is read and removed at the next visit
   for (const record of records) await store.delete(record.key).catch(() => undefined);
-  return lost.length === 0
-    ? null
-    : {
-        kind: 'lost',
-        numbers: questionNumbers(attempt, lost),
-        resultId: attempt.resultId ?? undefined,
-        reason: reasonOf(attempt.state),
-      };
+  return lost.length === 0 ? null : lostPhase(attempt, lost);
+}
+
+/**
+ * The same for the answers that a page of the attempt left before still holds in memory: all there is of them in a browser
+ * that keeps none. Said here, so that page says it no more.
+ */
+function lostWithPage(closed: Attempt): Extract<Phase, { kind: 'lost' }> | null {
+  const page = leftPages.get(closed.attemptId);
+  if (!page) return null;
+  const lost = notCounted(page.saver.unsaved(), closed.savedAnswers);
+  page.retire();
+  leftPages.delete(closed.attemptId);
+  return lost.length === 0 ? null : lostPhase(closed, lost);
 }
 
 /** One message about the submission of an attempt at a time: a later one replaces it, this id takes it back. */
@@ -197,7 +212,10 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         takeBack(attempt.quizId);
         // Closed while the answers waited in this browser: say which were not counted (ASM-063) before the result.
         // eslint-disable-next-line mish/no-dropped-rejection -- without it the lost card is left out and the result is shown
-        const lost = store && own.length > 0 ? await lostOf(store, own, attempt).catch(() => null) : null;
+        const kept = store && own.length > 0 ? await lostOf(store, own, isOpen, attempt).catch(() => null) : null;
+        // Left meanwhile: what a page before holds waits for the next visit.
+        const held = isOpen() ? lostWithPage(attempt) : null;
+        const lost = kept ?? held;
         if (lost) return setPhase(takesFocus() ? { ...lost, focus: true } : lost);
         // #384: the student expected to continue, but the server closed it past the deadline: say so, as the player
         // does (ASM-047), and lead to the result from the dialog.
@@ -262,7 +280,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         for (const attemptId of new Set(others.map((r) => r.attemptId))) {
           const own = others.filter((r) => r.attemptId === attemptId);
           const lost = store
-            ? await lostOf(store, own).catch(async () => {
+            ? await lostOf(store, own, () => !cancelled).catch(async () => {
                 // The attempt cannot be read, but it does not run: the record waits, and a sign-out asks nobody (NAV-006).
                 // eslint-disable-next-line mish/no-dropped-rejection -- the record stays as it was; only a sign-out asks about it
                 for (const r of own) await store.put({ ...r, closed: true }).catch(() => undefined);
@@ -270,6 +288,18 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
               })
             : null;
           if (cancelled) return;
+          if (lost) {
+            leftPages.get(attemptId)?.retire();
+            leftPages.delete(attemptId);
+            return setPhase(lost);
+          }
+        }
+        const leftBefore = [...leftPages].filter(([id, p]) => p.quizId === quizId && id !== state.running?.attemptId);
+        for (const [attemptId] of leftBefore) {
+          // eslint-disable-next-line mish/no-dropped-rejection -- the page that was left still holds them for the next visit
+          const closed = await getQuizAttempt(attemptId).catch(() => null);
+          if (cancelled) return;
+          const lost = closed && closed.state !== 'in-progress' ? lostWithPage(closed) : null;
           if (lost) return setPhase(lost);
         }
         if (cancelled) return;

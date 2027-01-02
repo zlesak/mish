@@ -777,11 +777,38 @@ describe('submission (ASM-013, ASM-018…021, ASM-041, R45)', () => {
     const late = await submit(b, [{ questionId: 'q1', answer: { type: 'SINGLE_CHOICE', itemId: 'o1-2' } }]);
     expect(late.status).toBe(200);
     expect(late.body.completion).toBe('expired');
+    expect(late.body.notCounted).toEqual(['q1']);
     const outcome = Object.fromEntries(
       late.body.items.map((i: { questionId: string; outcome: string }) => [i.questionId, i.outcome]),
     );
     expect(outcome).toMatchObject({ q1: 'unanswered', q3: 'correct' });
     expect(await attempts().findOne({ _id: b })).toMatchObject({ state: 'closed' });
+  });
+
+  it('ASM-097: a submission of an attempt another window handed in names its answers the result does not hold', async () => {
+    const id = await startId();
+    const open = (text: string) => ({ questionId: 'q3', answer: { type: 'OPEN_TEXT', text } });
+    const many = (...itemIds: string[]) => ({ questionId: 'q2', answer: { type: 'MULTIPLE_CHOICE', itemIds } });
+    const one = (itemId: string) => ({ questionId: 'q1', answer: { type: 'SINGLE_CHOICE', itemId } });
+    const first = await submit(id, [many('o2-3', 'o2-1'), open('  Femur ')]);
+    expect(first.status).toBe(201);
+    expect(first.body).not.toHaveProperty('notCounted');
+    const other = await submit(id, [one('o1-2'), many('o2-1'), open('tibia')]);
+    expect(other.status).toBe(200);
+    expect(other.body).toMatchObject({ id: first.body.id, completion: 'submitted', notCounted: ['q1', 'q2', 'q3'] });
+    expectShape('SubmittedResult', other.body);
+    // The same answers written another way, an empty one, and one of a question that is not in the attempt.
+    const same = await submit(id, [
+      many('o2-1', 'o2-3'),
+      open('Femur'),
+      { questionId: 'q5', answer: { type: 'ORDERING', order: [] } },
+      { questionId: 'q-gone', answer: { type: 'OPEN_TEXT', text: 'x' } },
+    ]);
+    expect(same.body.notCounted).toEqual([]);
+    // Case may be scored (`exactMatch`), so it is another answer.
+    expect((await submit(id, [open('femur')])).body.notCounted).toEqual(['q3']);
+    // An answer that could not be counted anywhere is not in the result either.
+    expect((await submit(id, [one('nowhere')])).body.notCounted).toEqual(['q1']);
   });
 
   it('ASM-019: an attempt without a limit can be submitted days later', async () => {

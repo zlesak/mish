@@ -982,9 +982,12 @@ describe('#616: a submission that ends after the student left', () => {
 
   it('stored with an answer left out: says which question', async () => {
     const held = gate();
-    const fake = server(() => held.then(() => json(result({ completion: 'expired', items: [] }), 201)), {
-      'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
-    });
+    const fake = server(
+      () => held.then(() => json({ ...result({ completion: 'expired', items: [] }), notCounted: ['q1'] })),
+      {
+        'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
+      },
+    );
     const user = await open();
     await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
     await submitByHand(user);
@@ -1252,11 +1255,14 @@ describe('#616: a submission that ends after the student left', () => {
     let start = () => problem(422, 'ATTEMPT_LIMIT_REACHED', { params: { maxAttempts: 1 } });
     const held = gate();
     let started = false;
-    const fake = server(() => held.then(() => json(result({ completion: 'expired', items: [] }), 201)), {
-      'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
-      'GET /api/attempts': () => attempts(null),
-      'POST /api/attempts': () => (started ? start() : ((started = true), json(attempt(), 201))),
-    });
+    const fake = server(
+      () => held.then(() => json({ ...result({ completion: 'expired', items: [] }), notCounted: ['q1'] })),
+      {
+        'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
+        'GET /api/attempts': () => attempts(null),
+        'POST /api/attempts': () => (started ? start() : ((started = true), json(attempt(), 201))),
+      },
+    );
     const user = await open();
     await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
     await submitByHand(user);
@@ -2659,15 +2665,16 @@ describe('offline queue (R65, #137)', () => {
       // past deadline + 15 s the server closes from the saved answers: q1 is not in the result
       'POST /api/attempts/a1/submit': () =>
         online
-          ? json(
-              result({
+          ? json({
+              ...result({
                 id: 'r6',
                 completion: 'expired',
                 items: result().items.map((i) =>
                   i.questionId === 'q1' ? { ...i, outcome: 'unanswered', points: 0, answer: null } : i,
                 ),
               }),
-            )
+              notCounted: ['q1'],
+            })
           : offline(),
     });
     vi.stubGlobal('fetch', fake.api);
