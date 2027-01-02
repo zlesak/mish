@@ -139,7 +139,7 @@ function Trial({
         broken: problemText(new ApiError({ type: 'about:blank', title: '', status: 422, code: 'QUIZ_NEEDS_REPAIR' })),
       };
       return (
-        <Page title={phase.kind === 'changed' ? title : phase.trial.quizName}>
+        <Page title={t('trial.named', { name: phase.trial.quizName })}>
           <section className={styles.card} data-tone="warning">
             <TrialMark />
             <h2 id="quiz-step" tabIndex={-1} className={styles.prompt}>
@@ -164,6 +164,7 @@ function Trial({
         <AttemptView
           Page={Page}
           attempt={phase.attempt}
+          title={t('trial.named', { name: phase.trial.quizName })}
           source={phase.source}
           onResult={() => {
             const result = scoredRef.current;
@@ -177,7 +178,7 @@ function Trial({
       return (
         <ResultScreen
           Page={Page}
-          title={t('result.heading', { name: trial.quizName })}
+          title={t('trial.named', { name: trial.quizName })}
           resultKey="trial"
           result={{ ...result, showsCorrectAnswers: true, chapterId: trial.chapterId, chapterName: trial.chapterName }}
           note={<TrialMark />}

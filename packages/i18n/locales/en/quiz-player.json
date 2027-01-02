@@ -253,6 +253,7 @@
     "leftOutTitle": "The trial is not complete",
     "leftOut": "{count, plural, one {The trial left out question No. {numbers} of the quiz: it is not complete or its model is missing. The questions of the trial are numbered from 1 without it.} other {The trial left out questions No. {numbers} of the quiz: they are not complete or their model is missing. The questions of the trial are numbered from 1 without them.}}",
     "hiddenFromStudents": "Students are not shown the correct answers of this quiz.",
-    "gone": "The quiz no longer exists."
+    "gone": "The quiz no longer exists.",
+    "named": "Trial: {name}"
   }
 }

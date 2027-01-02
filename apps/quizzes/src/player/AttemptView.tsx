@@ -76,6 +76,8 @@ export interface AttemptViewProps {
    * navigation put it (the main content).
    */
   focusStep?: boolean;
+  /** The page's title where it is not the quiz's name. */
+  title?: string;
   /** Absent: the student's attempt in the API. */
   source?: AttemptSource;
 }
@@ -171,6 +173,7 @@ export function AttemptView({
   queued,
   focusStep = false,
   source,
+  title,
 }: AttemptViewProps) {
   const { t } = useTranslation('quiz-player');
   const [io] = useState(() => source ?? apiSource(initial.attemptId));
@@ -738,7 +741,7 @@ export function AttemptView({
 
   return (
     <Page
-      title={attempt.quizName}
+      title={title ?? attempt.quizName}
       sceneContent={(heading) => (
         <TimeWarningContext value={timeWarning}>
           <TrialContext value={!!trial}>

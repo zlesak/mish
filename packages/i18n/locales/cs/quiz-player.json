@@ -253,6 +253,7 @@
     "leftOutTitle": "Zkouška není úplná",
     "leftOut": "{count, plural, one {Zkouška vynechala v kvízu otázku č. {numbers}, protože není hotová nebo jí chybí model. Otázky ve zkoušce jsou číslované od 1 bez ní.} few {Zkouška vynechala v kvízu otázky č. {numbers}, protože nejsou hotové nebo jim chybí model. Otázky ve zkoušce jsou číslované od 1 bez nich.} other {Zkouška vynechala v kvízu otázky č. {numbers}, protože nejsou hotové nebo jim chybí model. Otázky ve zkoušce jsou číslované od 1 bez nich.}}",
     "hiddenFromStudents": "Studentům se správné odpovědi u tohoto kvízu neukazují.",
-    "gone": "Kvíz už neexistuje."
+    "gone": "Kvíz už neexistuje.",
+    "named": "Zkouška: {name}"
   }
 }

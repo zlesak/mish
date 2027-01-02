@@ -169,6 +169,7 @@ describe('a trial of a quiz', () => {
     await handIn();
     await screen.findByRole('button', { name: t('trial.again') });
     await waitFor(() => expect(focused()).toBe(t('trial.unscored')));
+    expect(titled()).toBe(own());
     expect(screen.getByText(t('trial.mark'))).toBeTruthy();
     expect(screen.queryByRole('heading', { name: t('result.score') })).toBeNull();
     expect(fake.callsTo('POST', '/api/attempts/trials/score')).toHaveLength(0);
@@ -190,6 +191,29 @@ describe('a trial of a quiz', () => {
     expect(screen.queryByText(t('player.submit.confirm'))).toBeNull();
   });
 
+  // Its own title in every state: the sweep wants none shared with the page of the quiz.
+  const titled = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const own = () => t('trial.named', { name: 'Kosti stehna' });
+
+  it('has its own title while loading, with the questions, the result and with nothing to try', async () => {
+    let answer: (response: Response) => void = () => {};
+    api({ 'POST /api/attempts/trials': () => new Promise<Response>((resolve) => (answer = resolve)) });
+    render(remote(i18n, PATH));
+    await waitFor(() => expect(titled()).toBe(t('trial.title')));
+    await act(async () => answer(json(trial())));
+    await screen.findByRole('radio', { name: 'Tibia' });
+    expect(titled()).toBe(own());
+    await handIn();
+    await screen.findByRole('heading', { name: t('result.score') });
+    expect(titled()).toBe(own());
+    cleanup();
+
+    api({ 'POST /api/attempts/trials': () => json(trial({ questions: [], leftOut: [1] })) });
+    render(remote(i18n, PATH));
+    await screen.findByText(t('trial.empty'));
+    expect(titled()).toBe(own());
+  });
+
   const focused = () => document.activeElement?.textContent;
 
   it('a 403 while the trial is still scored is not taken for one without an evaluation', async () => {
@@ -207,6 +231,7 @@ describe('a trial of a quiz', () => {
     render(remote(i18n, PATH));
     await handIn();
     await waitFor(() => expect(focused()).toBe(t('trial.gone')));
+    expect(titled()).toBe(own());
     expect(screen.getByRole('link', { name: t('common.toList') }).getAttribute('href')).toBe('/quizzes');
     expect(screen.queryByRole('link', { name: t('common.backToQuiz') })).toBeNull();
     expect(screen.queryByRole('button', { name: t('trial.again') })).toBeNull();
@@ -252,6 +277,7 @@ describe('a trial of a quiz', () => {
     render(remote(i18n, PATH));
     await handIn();
     await waitFor(() => expect(focused()).toBe(t('trial.changed')));
+    expect(titled()).toBe(own());
     fireEvent.click(screen.getByRole('button', { name: t('trial.again') }));
     await screen.findByRole('radio', { name: 'Tibia' });
     expect(fake.callsTo('POST', '/api/attempts/trials')).toHaveLength(2);
