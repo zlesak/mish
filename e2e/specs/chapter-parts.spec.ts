@@ -1,9 +1,9 @@
 // Editing a chapter by subchapter (#866, CH-060) on the compose stack: switching with unsaved text and keeping the
 // place, the list and Previous/Next, undo across subchapters, a finding, a version conflict and a restored local draft,
 // on a desktop and on a phone. Every test has a chapter of its own and deletes it.
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
+import { axeOn } from '../lib/axe';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { useSession } from '../lib/session';
@@ -70,9 +70,24 @@ async function switchTo(page: Page, choice: Locator) {
 }
 /** axe finds nothing on the page as it is. */
 async function accessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  const { violations } = await (await axeOn(page)).withTags(AXE_TAGS).analyze();
   expect(violations).toEqual([]);
 }
+/** The page has come to rest: Firefox glides to the line just written, and what is on the screen slides with it. */
+const atRest = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let [top, frames] = [window.scrollY, 0];
+        const look = () => {
+          frames = window.scrollY === top ? frames + 1 : 0;
+          top = window.scrollY;
+          if (frames < 15) requestAnimationFrame(look);
+          else done();
+        };
+        look();
+      }),
+  );
 /** Types at the end of the line with `text`. */
 async function typeAfter(page: Page, text: string, added: string) {
   await line(page, text).click();
@@ -81,7 +96,7 @@ async function typeAfter(page: Page, text: string, added: string) {
 }
 
 for (const { name, width, height } of SIZES) {
-  test(`switches with unsaved text and walks the subchapters (${name})`, tags, async ({ page, browserName }) => {
+  test(`switches with unsaved text and walks the subchapters (${name})`, tags, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openEditor(page, `/chapters/${own.id}/edit`);
     await typeAfter(page, 'Tělo je prohnuté', ' Nepsáno.');
@@ -89,6 +104,7 @@ for (const { name, width, height } of SIZES) {
     // the button is brought up above it and pressed where it stands (a locator's click may scroll the page first).
     if (width < 1024) {
       const toggle = page.locator('[data-outline-toggle]');
+      await atRest(page);
       await toggle.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120));
       await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeInViewport();
       const box = (await toggle.boundingBox())!;
@@ -137,10 +153,7 @@ for (const { name, width, height } of SIZES) {
       .toBeLessThanOrEqual(0);
     // axe looks at the page's end, where the bar covers nothing.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    // Firefox's page process crashes while axe reads this one state, the narrow window with the panel closed (the same
-    // steps without axe do not crash it). Leaving single rules or parts of the page out does not help; the other
-    // engines check this state, and Firefox checks the wide window and the open panel.
-    if (browserName !== 'firefox' || width >= 1024) await accessible(page);
+    await accessible(page);
     // The panel of a narrow window hides the page behind it: looked at apart. A wide window has no panel.
     if (await page.locator('[data-outline-toggle]').isVisible()) {
       await outline(page);
