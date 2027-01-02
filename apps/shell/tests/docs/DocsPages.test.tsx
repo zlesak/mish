@@ -1078,13 +1078,16 @@ describe('a guide while the application is in English (#1056)', () => {
   afterEach(() => i18n.changeLanguage('cs'));
 
   it.each([
-    ['/help/chapter-find', ['student']],
-    ['/help/chapter-edit', ['teacher']],
-  ])('%s says that the guides are in Czech', async (address, as) => {
+    ['/help/chapter-find', ['student'], 'dva'],
+    ['/help/chapter-edit', ['teacher'], 'Postup úprav'],
+  ])('%s says that the guides are in Czech', async (address, as, ofGuide) => {
     await i18n.changeLanguage('en');
     await page(address, as);
     expect(await screen.findByText(i18n.t('czechOnly', { ns: 'docs', lng: 'en' }))).toBeTruthy();
     expect(screen.getByText(/in Czech only/)).toBeTruthy();
+    // The text of the guide is marked as Czech, the sentence about it is not.
+    expect((await screen.findByText(ofGuide)).closest('[lang]')?.getAttribute('lang')).toBe('cs');
+    expect(screen.getByText(/in Czech only/).closest('[lang="cs"]')).toBeNull();
   });
 
   it('says nothing of the kind in Czech', async () => {
