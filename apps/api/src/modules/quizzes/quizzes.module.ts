@@ -45,6 +45,7 @@ import { QuizUseSource, QuizUseSourceImpl } from './use-source';
         grantableGroup: (principal, groupId) => courses.grantableGroup(principal, groupId),
         grantedGroups: (ids) => courses.grantedGroups(ids),
         groupIdsOf: (sub) => courses.groupIdsOf(sub),
+        holdGroup: (groupId, session) => courses.holdGroup(groupId, session),
         isStudent: async (sub) => (await users.profiles([sub])).get(sub)?.student === true,
         displayNames: (ids) => users.displayNames(ids),
       }),

@@ -2,10 +2,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, testQueryClient } from '../render';
-import TimeExceptions from '../../src/editor/TimeExceptions';
+import { MoreTime } from '../../src/editor/BasicsSection';
 
 // QZ-095: who has more time at a stored quiz.
 let i18n: I18n;
@@ -14,10 +15,12 @@ const entries = [
   { id: 'e2', target: { type: 'group', groupId: 'g1' }, allowance: 'unlimited', groupName: null },
 ];
 let stored = entries;
+let refusal: object | null = null;
 const calls: string[] = [];
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-editor:${key}`, options);
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-time:${key}`, options);
+const opener = (limit: number) => i18n.t(`quiz-editor:moreTime.${limit > 0 ? 'open' : 'kept'}`);
 
 beforeAll(async () => {
   i18n = await loadI18n();
@@ -25,6 +28,9 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(String(input), 'https://app');
     calls.push(`${init?.method ?? 'GET'} ${pathname}`);
+    const query = new URL(String(input), 'https://app').searchParams;
+    if (pathname.endsWith('/students')) return json([{ id: 'cyril-sub', name: 'Cyril Malý', login: query.get('q') }]);
+    if (init?.method === 'PUT') return refusal ? json(refusal, 422) : json({ elements: stored });
     if (init?.method === 'DELETE') {
       stored = stored.filter((e) => !pathname.endsWith(`/${e.id}`));
       return new Response(null, { status: 204 });
@@ -34,36 +40,107 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   stored = entries;
+  refusal = null;
   calls.length = 0;
 });
 afterEach(cleanup);
 
-const show = () =>
+const render_ = (limit: number) =>
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={testQueryClient()}>
-        <TimeExceptions quizId="q1" />
+        <MoreTime quizId="q1" limit={limit} />
       </QueryClientProvider>
     </I18nextProvider>,
   );
 
+/** The section, opened as the teacher opens it. */
+const show = async (limit = 10) => {
+  const view = render_(limit);
+  fireEvent.click(await screen.findByRole('button', { name: opener(limit) }));
+  return view;
+};
+
 describe('extra time in the editor', () => {
-  it('names who has it, also a group that is gone, and removes an entry', async () => {
-    show();
+  it('loads nothing of the list until the teacher opens it', async () => {
+    render_(10);
+    const open = screen.getByRole('button', { name: opener(10) });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    expect(calls).toEqual([]);
+    fireEvent.click(open);
     expect(await screen.findByText(/Bart Student/)).toBeTruthy();
-    expect(screen.getByText(new RegExp(t('moreTime.target.groupGone')))).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole('button', { name: t('moreTime.remove.label', { target: t('moreTime.target.groupGone') }) }),
+    expect(open.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('a row says the resulting time with the allowance', async () => {
+    await show();
+    const row = (await screen.findByText(/Bart Student/)).textContent;
+    expect(row).toContain(`${t('allowance.x150')} ${t('minutes', { minutes: 15 })}`);
+    expect(screen.getByText(new RegExp(t('target.groupGone'))).textContent).toMatch(
+      new RegExp(`${t('allowance.unlimited')}$`),
     );
-    await waitFor(() => expect(screen.queryByText(new RegExp(t('moreTime.target.groupGone')))).toBeNull());
+  });
+
+  it.each(['pick', 'cancel'])(
+    'after a choice by mouse (%s) the focus is back on the button that opened it',
+    async (end) => {
+      const user = userEvent.setup();
+      await show();
+      await screen.findByText(/Bart Student/);
+      const opener = screen.getByRole('button', { name: t('add.user.choose') });
+      await user.click(opener);
+      await user.type(await screen.findByRole('searchbox'), 'Cyril');
+      await user.click(await screen.findByRole('button', { name: /Cyril Malý/ }));
+      await user.click(screen.getByRole('button', { name: t(`picker.${end}`) }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    },
+  );
+
+  it('names who has it, also a group that is gone, and removes an entry', async () => {
+    await show();
+    expect(await screen.findByText(/Bart Student/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('target.groupGone')))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t('remove.label', { target: t('target.groupGone') }) }));
+    await waitFor(() => expect(screen.queryByText(new RegExp(t('target.groupGone')))).toBeNull());
     expect(calls).toContain('DELETE /api/quizzes/q1/time-exceptions/e2');
   });
 
-  it('asks whom before it sends anything', async () => {
-    show();
+  const choose = async () => {
+    await show();
     await screen.findByText(/Bart Student/);
-    fireEvent.click(screen.getByRole('button', { name: t('moreTime.add.submit') }));
-    expect(screen.getByRole('alert').textContent).toBe(t('moreTime.add.user.required'));
-    expect(calls.filter((c) => c.startsWith('PUT'))).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: t('add.user.choose') }));
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'Cyril' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Cyril Malý/ }));
+    fireEvent.click(screen.getByRole('button', { name: t('picker.pick') }));
+  };
+
+  it('the choice in the picker saves it: nothing chosen waits for another press', async () => {
+    await choose();
+    await waitFor(() => expect(calls).toContain('PUT /api/quizzes/q1/time-exceptions'));
+  });
+
+  it.each([
+    ['STUDENT_NOT_FOUND', 'add.studentGone'],
+    ['GROUP_NOT_FOUND', 'add.groupGone'],
+    ['TIME_EXCEPTION_LIMIT', 'add.full'],
+  ])('says the refusal %s in words of its own', async (code, text) => {
+    refusal = { type: 'about:blank', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors: [{ code }] };
+    await choose();
+    expect((await screen.findByRole('alert')).textContent).toBe(t(text));
+  });
+
+  it('without a limit: says that what was set before is kept, and offers nothing new', async () => {
+    await show(0);
+    expect(await screen.findByText(t('waiting'))).toBeTruthy();
+    expect(screen.getByText(/Bart Student/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('add.user.choose') })).toBeNull();
+  });
+
+  it('without a limit and without entries there is nothing', async () => {
+    stored = [];
+    const { container } = render_(0);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(container.textContent).toBe(''));
   });
 });

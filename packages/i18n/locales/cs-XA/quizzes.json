@@ -97,7 +97,9 @@
       }
     },
     "lastPassed": "⟦Ňáápóšlěěďý šplňěěňó, {percent}⟧",
-    "lastFailed": "⟦Ňáápóšlěěďý ňěěšplňěňóó, {percent}⟧"
+    "lastFailed": "⟦Ňáápóšlěěďý ňěěšplňěňóó, {percent}⟧",
+    "ownTimed": "⟦Vááš čáš: {minutes} mííň⟧",
+    "ownNoTime": "⟦Vááš čáš: běěž límííťů⟧"
   },
   "detail": {
     "title": "⟦Kvííž⟧",
@@ -266,7 +268,9 @@
       "attemptsUsed": "⟦výýůžííťó {used, number}⟧",
       "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧",
       "ownTime": "⟦Vááš čáš: {minutes} mííň⟧",
-      "ownNoTime": "⟦Vááš čáš: běěž čášóóvéhóó límííťů⟧"
+      "ownNoTime": "⟦Vááš čáš: běěž čášóóvéhóó límííťů⟧",
+      "attemptTime": "⟦Čááš ťóhóóťó póókůšůů: {minutes} mííň⟧",
+      "attemptNoTime": "⟦Ťěěňťó póókůš jěě běž čáášóvééhó líímíťůů⟧"
     }
   },
   "attempt": {

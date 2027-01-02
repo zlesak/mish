@@ -249,6 +249,12 @@ export type QuickQuiz = EntityBase & {
    */
   timeLimit: number;
   /**
+   * Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka
+   * (QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.
+   * @minimum 0
+   */
+  readonly ownTimeLimit?: number;
+  /**
    * Nejvyšší počet pokusů jednoho studenta; `null` = bez omezení (R44, ASM-049).
    * @minimum 1
    * @maximum 20

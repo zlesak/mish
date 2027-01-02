@@ -1,0 +1,74 @@
+{
+  "intro": "You can give a student or a group more time at this quiz. It is saved at once and applies to attempts started afterwards; a running attempt does not change. If a student is listed alone and in a group, the more generous value counts. An attempt with extra time started before the closing date may finish after it; the result is then marked “Late”.",
+  "loading": "Loading extra time…",
+  "error": "Extra time could not be loaded",
+  "empty": "Nobody has extra time.",
+  "list": "Who has extra time",
+  "allowance": {
+    "x125": "1.25× the limit",
+    "x150": "1.5× the limit",
+    "x200": "2× the limit",
+    "unlimited": "no limit"
+  },
+  "target": {
+    "user": "{name}",
+    "userUnknown": "Unknown student (…{tail})",
+    "group": "Group {name}",
+    "groupOwned": "Group {name} ({owner})",
+    "groupGone": "Deleted group"
+  },
+  "add": {
+    "kind": "For whom",
+    "allowance": "How much time",
+    "pending": "Saving…",
+    "done": "Extra time saved.",
+    "noLimit": "The saved quiz has no time limit.",
+    "user": {
+      "kind": "A student",
+      "choose": "Choose a student and add"
+    },
+    "group": {
+      "kind": "A group",
+      "choose": "Choose a group and add"
+    },
+    "studentGone": "Extra time cannot be given to this person: the student search does not offer them.",
+    "groupGone": "This group no longer exists or you have no access to it.",
+    "full": "The quiz already has the most exceptions it can (500). Remove one first."
+  },
+  "remove": {
+    "button": "Remove",
+    "label": "Remove extra time: {target}",
+    "pending": "Removing…",
+    "done": "Extra time removed."
+  },
+  "picker": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "pick": "Add extra time",
+    "error": "The search failed",
+    "empty": "Nothing found",
+    "ownedBy": "{name} ({owner})",
+    "count": "{count, plural, one {# result} other {# results}}",
+    "short": {
+      "title": "Type at least 3 characters",
+      "text": "Searched by name or login."
+    },
+    "user": {
+      "title": "Choose a student",
+      "search": "Name or login",
+      "list": "Students found",
+      "emptyText": "A student appears after signing in at least once.",
+      "hint": "Choose one student."
+    },
+    "group": {
+      "title": "Choose a group",
+      "search": "Group name",
+      "list": "Groups",
+      "emptyText": "You create a group on the Groups page.",
+      "hint": "Choose one group."
+    }
+  },
+  "retry": "Reload extra time",
+  "waiting": "The quiz has no time limit now. Extra time set before is kept and applies again once you give the quiz a limit.",
+  "minutes": "({minutes, plural, one {# minute} other {# minutes}})"
+}

@@ -184,7 +184,9 @@
       "due": "⟦ťěěřmíň {date}⟧",
       "pastDue": "⟦ťěěřmíň ůůplýňůůl {date}⟧",
       "closes": "⟦žáávířáá šě {date}⟧",
-      "closed": "⟦ůůžávřěěň {date}⟧"
+      "closed": "⟦ůůžávřěěň {date}⟧",
+      "ownLimit": "⟦vááš čáš {minutes, number} mííň⟧",
+      "ownNoLimit": "⟦vááš čáš: běěž límííťů⟧"
     },
     "imageFailed": "⟦ÓÓbřážěěk šě ňěěpóďáářílóó ňáčííšť.⟧",
     "gone": {

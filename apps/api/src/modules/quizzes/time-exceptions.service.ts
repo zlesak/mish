@@ -6,6 +6,7 @@ import {
   KIT_MONGO,
   ok,
   transact,
+  TransactionAbort,
   type AppError,
   type AuditLog,
   type Principal,
@@ -13,7 +14,7 @@ import {
 } from '@mish/service-kit';
 import { grantGroupFields, otherGroupOwners } from '../../shared/grant-group';
 import { QuizTargets } from './ports';
-import type { QuizDocument } from './quiz';
+import { QUIZZES_COLLECTION, type QuizDocument } from './quiz';
 import {
   allowanceFor,
   allowedMinutes,
@@ -87,6 +88,7 @@ export class TimeExceptionsService {
     const refused = await this.refusedTarget(input.target, principal);
     if (refused !== null) return err(refused);
     const written = await transact(this.mongo, async (session) => {
+      await this.hold(quiz._id, input.target, session);
       const entries = [...((await this.collection.findOne({ _id: quiz._id }, { session }))?.entries ?? [])];
       const at = entries.findIndex((e) => sameTarget(e.target, input.target));
       if (at < 0 && entries.length >= MAX_TIME_EXCEPTIONS) return null;
@@ -101,6 +103,21 @@ export class TimeExceptionsService {
     if (written.value === null) return err(invalid('', 'TIME_EXCEPTION_LIMIT', { max: MAX_TIME_EXCEPTIONS }));
     if (written.value.changed) this.audited('time-exception-set', quiz._id, input.target);
     return ok(undefined);
+  }
+
+  /**
+   * Both the quiz and a named group are written in the transaction of `set`, so a deletion of either conflicts with it:
+   * no entry is left of a quiz or a group that went meanwhile. The quiz's version stays.
+   */
+  private async hold(quizId: string, target: TimeTarget, session: ClientSession): Promise<void> {
+    const quiz = await this.mongo
+      .db()
+      .collection<QuizDocument>(QUIZZES_COLLECTION)
+      .updateOne({ _id: quizId }, { $inc: { exceptionWrites: 1 } as never }, { session });
+    if (quiz.matchedCount === 0) throw new TransactionAbort({ code: 'NOT_FOUND' });
+    if (target.type === 'group' && !(await this.targets.holdGroup(target.groupId, session))) {
+      throw new TransactionAbort(invalid('/target/groupId', 'GROUP_NOT_FOUND'));
+    }
   }
 
   async remove(quizId: string, id: string): Promise<Result<void, AppError>> {
@@ -122,6 +139,25 @@ export class TimeExceptionsService {
     if (entries.length === 0) return timeLimit;
     const groups = entries.some((e) => e.target.type === 'group') ? await this.targets.groupIdsOf(sub) : [];
     return allowedMinutes(timeLimit, allowanceFor(entries, sub, groups));
+  }
+
+  /** quiz id → the limit `sub` has at it, only where it differs from the quiz's: one read for a page of quizzes. */
+  async ownLimits(
+    quizzes: readonly Pick<QuizDocument, '_id' | 'timeLimit'>[],
+    sub: string,
+  ): Promise<ReadonlyMap<string, number>> {
+    const limits = new Map(quizzes.filter((q) => q.timeLimit > 0).map((q) => [q._id, q.timeLimit]));
+    const own = new Map<string, number>();
+    if (limits.size === 0) return own;
+    const docs = await this.collection.find({ _id: { $in: [...limits.keys()] } }).toArray();
+    const named = docs.some((d) => d.entries.some((e) => e.target.type === 'group'));
+    const groups = named ? await this.targets.groupIdsOf(sub) : [];
+    for (const { _id, entries } of docs) {
+      const limit = limits.get(_id)!;
+      const minutes = allowedMinutes(limit, allowanceFor(entries, sub, groups));
+      if (minutes !== limit) own.set(_id, minutes);
+    }
+    return own;
   }
 
   /** In the transaction that deletes the quiz. */

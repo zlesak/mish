@@ -1,3 +1,4 @@
+import type { ClientSession } from 'mongodb';
 import { Injectable } from '@nestjs/common';
 import type { Principal } from '@mish/service-kit';
 import type { LossCount, LossTarget } from '../../shared/access-loss';
@@ -16,6 +17,11 @@ export type { CourseStudentScope };
 export abstract class CoursesPublicApi {
   /** Ids of the groups `sub` is a member of now (index on memberIds). A deleted group has no members (CRS-020). */
   abstract groupIdsOf(sub: string): Promise<readonly string[]>;
+  /**
+   * Writes the group's document in the caller's transaction, so that transaction and deleteGroup conflict and whichever
+   * comes second sees the first (CRS-020, as a course grant does). False = the group is gone. No authorization.
+   */
+  abstract holdGroup(groupId: string, session: ClientSession): Promise<boolean>;
   /**
    * The group a chapter may be granted to by `principal` (createChapterAccessGrant): it exists and the caller owns it,
    * or the caller is an admin (CRS-019). null otherwise, so a foreign group looks like a missing one.
@@ -70,6 +76,10 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
     private readonly courses: CoursesService,
   ) {
     super();
+  }
+
+  holdGroup(groupId: string, session: ClientSession): Promise<boolean> {
+    return this.groups.holdForGrant(groupId, session);
   }
 
   async memberIdsOf(groupId: string, viewer: Principal): Promise<readonly string[] | null> {

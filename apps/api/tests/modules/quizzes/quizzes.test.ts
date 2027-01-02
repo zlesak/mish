@@ -114,6 +114,7 @@ const owners = { allow: true };
 const anyTargets: QuizTargets = {
   grantableGroup: async (_p, id) => ({ id }),
   grantedGroups: async () => new Map(),
+  holdGroup: async () => true,
   groupIdsOf: async () => [],
   isStudent: async () => true,
   displayNames: async () => new Map(),

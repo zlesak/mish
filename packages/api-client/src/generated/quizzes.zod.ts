@@ -226,6 +226,8 @@ export const listQuizzesResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-
 export const listQuizzesResponseTwoElementsItemTwoTimeLimitMin = 0;
 export const listQuizzesResponseTwoElementsItemTwoTimeLimitMax = 600;
 
+export const listQuizzesResponseTwoElementsItemTwoOwnTimeLimitMin = 0;
+
 export const listQuizzesResponseTwoElementsItemTwoMaxAttemptsMax = 20;
 
 export const listQuizzesResponseTwoElementsItemTwoPassPercentMax = 100;
@@ -323,6 +325,13 @@ export const ListQuizzesResponse = zod
                 .min(listQuizzesResponseTwoElementsItemTwoTimeLimitMin)
                 .max(listQuizzesResponseTwoElementsItemTwoTimeLimitMax)
                 .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+              ownTimeLimit: zod
+                .int()
+                .min(listQuizzesResponseTwoElementsItemTwoOwnTimeLimitMin)
+                .optional()
+                .describe(
+                  'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+                ),
               maxAttempts: zod
                 .int()
                 .min(1)
@@ -1064,6 +1073,8 @@ export const createQuizResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createQuizResponseOneTwoTimeLimitMin = 0;
 export const createQuizResponseOneTwoTimeLimitMax = 600;
 
+export const createQuizResponseOneTwoOwnTimeLimitMin = 0;
+
 export const createQuizResponseOneTwoMaxAttemptsMax = 20;
 
 export const createQuizResponseOneTwoPassPercentMax = 100;
@@ -1237,6 +1248,13 @@ export const CreateQuizResponse = zod
         .min(createQuizResponseOneTwoTimeLimitMin)
         .max(createQuizResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(createQuizResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -1850,6 +1868,8 @@ export const getQuizResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getQuizResponseOneTwoTimeLimitMin = 0;
 export const getQuizResponseOneTwoTimeLimitMax = 600;
 
+export const getQuizResponseOneTwoOwnTimeLimitMin = 0;
+
 export const getQuizResponseOneTwoMaxAttemptsMax = 20;
 
 export const getQuizResponseOneTwoPassPercentMax = 100;
@@ -2006,6 +2026,13 @@ export const GetQuizResponse = zod
         .min(getQuizResponseOneTwoTimeLimitMin)
         .max(getQuizResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(getQuizResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -3143,6 +3170,8 @@ export const updateQuizResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateQuizResponseOneTwoTimeLimitMin = 0;
 export const updateQuizResponseOneTwoTimeLimitMax = 600;
 
+export const updateQuizResponseOneTwoOwnTimeLimitMin = 0;
+
 export const updateQuizResponseOneTwoMaxAttemptsMax = 20;
 
 export const updateQuizResponseOneTwoPassPercentMax = 100;
@@ -3316,6 +3345,13 @@ export const UpdateQuizResponse = zod
         .min(updateQuizResponseOneTwoTimeLimitMin)
         .max(updateQuizResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(updateQuizResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -3956,6 +3992,8 @@ export const getQuizSummaryResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getQuizSummaryResponseTwoTimeLimitMin = 0;
 export const getQuizSummaryResponseTwoTimeLimitMax = 600;
 
+export const getQuizSummaryResponseTwoOwnTimeLimitMin = 0;
+
 export const getQuizSummaryResponseTwoMaxAttemptsMax = 20;
 
 export const getQuizSummaryResponseTwoPassPercentMax = 100;
@@ -4042,6 +4080,13 @@ export const GetQuizSummaryResponse = zod
         .min(getQuizSummaryResponseTwoTimeLimitMin)
         .max(getQuizSummaryResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(getQuizSummaryResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -4103,6 +4148,8 @@ export const getQuizWithAnswersResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_
 
 export const getQuizWithAnswersResponseOneTwoTimeLimitMin = 0;
 export const getQuizWithAnswersResponseOneTwoTimeLimitMax = 600;
+
+export const getQuizWithAnswersResponseOneTwoOwnTimeLimitMin = 0;
 
 export const getQuizWithAnswersResponseOneTwoMaxAttemptsMax = 20;
 
@@ -4305,6 +4352,13 @@ export const GetQuizWithAnswersResponse = zod
         .min(getQuizWithAnswersResponseOneTwoTimeLimitMin)
         .max(getQuizWithAnswersResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(getQuizWithAnswersResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -4930,6 +4984,8 @@ export const publishQuizResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const publishQuizResponseTwoTimeLimitMin = 0;
 export const publishQuizResponseTwoTimeLimitMax = 600;
 
+export const publishQuizResponseTwoOwnTimeLimitMin = 0;
+
 export const publishQuizResponseTwoMaxAttemptsMax = 20;
 
 export const publishQuizResponseTwoPassPercentMax = 100;
@@ -5016,6 +5072,13 @@ export const PublishQuizResponse = zod
         .min(publishQuizResponseTwoTimeLimitMin)
         .max(publishQuizResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(publishQuizResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -5089,6 +5152,8 @@ export const unpublishQuizResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const unpublishQuizResponseTwoTimeLimitMin = 0;
 export const unpublishQuizResponseTwoTimeLimitMax = 600;
+
+export const unpublishQuizResponseTwoOwnTimeLimitMin = 0;
 
 export const unpublishQuizResponseTwoMaxAttemptsMax = 20;
 
@@ -5176,6 +5241,13 @@ export const UnpublishQuizResponse = zod
         .min(unpublishQuizResponseTwoTimeLimitMin)
         .max(unpublishQuizResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(unpublishQuizResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -5259,6 +5331,8 @@ export const changeQuizOwnerResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$')
 
 export const changeQuizOwnerResponseTwoTimeLimitMin = 0;
 export const changeQuizOwnerResponseTwoTimeLimitMax = 600;
+
+export const changeQuizOwnerResponseTwoOwnTimeLimitMin = 0;
 
 export const changeQuizOwnerResponseTwoMaxAttemptsMax = 20;
 
@@ -5346,6 +5420,13 @@ export const ChangeQuizOwnerResponse = zod
         .min(changeQuizOwnerResponseTwoTimeLimitMin)
         .max(changeQuizOwnerResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(changeQuizOwnerResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)

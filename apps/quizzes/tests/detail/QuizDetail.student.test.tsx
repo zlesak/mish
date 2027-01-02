@@ -54,6 +54,16 @@ afterEach(() => {
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, options);
 
 describe('quiz detail for a student (#40)', () => {
+  it('says the limit of a running attempt as the attempt’s, not as hers', async () => {
+    const before = attempts;
+    onTestFinished(() => void (attempts = before));
+    const running = { attemptId: 'a1', answeredCount: 0, questionCount: 6, timeLimit: 30, remainingSeconds: 1000 };
+    attempts = { quizId: 'q1', attemptsUsed: 1, running };
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.facts.attemptTime', { minutes: 30 }))).toBeTruthy();
+    expect(screen.queryByText(t('detail.facts.ownTime', { minutes: 30 }))).toBeNull();
+  });
+
   it.each([
     [30, 'detail.facts.ownTime', 'detail.start.hint'],
     [0, 'detail.facts.ownNoTime', null],

@@ -97,7 +97,9 @@
       }
     },
     "lastPassed": "Naposledy splněno, {percent}",
-    "lastFailed": "Naposledy nesplněno, {percent}"
+    "lastFailed": "Naposledy nesplněno, {percent}",
+    "ownTimed": "Váš čas: {minutes} min",
+    "ownNoTime": "Váš čas: bez limitu"
   },
   "detail": {
     "title": "Kvíz",
@@ -266,7 +268,9 @@
       "attemptsUsed": "využito {used, number}",
       "points": "{count, plural, one {# bod} few {# body} other {# bodů}}",
       "ownTime": "Váš čas: {minutes} min",
-      "ownNoTime": "Váš čas: bez časového limitu"
+      "ownNoTime": "Váš čas: bez časového limitu",
+      "attemptTime": "Čas tohoto pokusu: {minutes} min",
+      "attemptNoTime": "Tento pokus je bez časového limitu"
     }
   },
   "attempt": {

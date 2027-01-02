@@ -15,7 +15,13 @@ import { FlagsModule } from '../../../src/modules/flags';
 import { QuizzesModule, QuizzesPublicApi } from '../../../src/modules/quizzes/index';
 import { GroupDeletedConsumer } from '../../../src/modules/quizzes/group-deleted.consumer';
 import { QuizTargets } from '../../../src/modules/quizzes/ports';
-import { allowanceFor, allowedMinutes, TIME_EXCEPTIONS_COLLECTION } from '../../../src/modules/quizzes/time-exceptions';
+import {
+  allowanceFor,
+  allowedMinutes,
+  MAX_TIME_EXCEPTIONS,
+  sameTarget,
+  TIME_EXCEPTIONS_COLLECTION,
+} from '../../../src/modules/quizzes/time-exceptions';
 import { QUIZZES_COLLECTION } from '../../../src/modules/quizzes/quiz';
 
 // QZ-095 (#1013): more time at one quiz. The routes and their matrix cells are also generated in quizzes.test.ts.
@@ -35,11 +41,21 @@ const names = new Map([
   ['cyril', 'Cyril Malý'],
   ['alice', 'Alice'],
 ]);
+/** What happens between the check of a target and the transaction that writes it. */
+let meanwhile: () => Promise<unknown> = async () => {};
+const deletedGroups = new Set<string>();
 const targets: QuizTargets = {
-  grantableGroup: async (p, id) => (p.sub === 'alice' && id === 'g-1' ? { id } : null),
+  grantableGroup: async (p, id) => {
+    await meanwhile();
+    return p.sub === 'alice' && id === 'g-1' ? { id } : null;
+  },
+  holdGroup: async (id) => !deletedGroups.has(id),
   grantedGroups: async (ids) => new Map(ids.map((id) => [id, { name: `Skupina ${id}`, ownerId: 'alice' }])),
   groupIdsOf: async (sub) => (sub === 'bart' ? ['g-1', 'g-2'] : []),
-  isStudent: async (sub) => sub === 'bart' || sub === 'cyril',
+  isStudent: async (sub) => {
+    await meanwhile();
+    return sub === 'bart' || sub === 'cyril';
+  },
   displayNames: async (ids) => new Map(ids.flatMap((id) => (names.has(id) ? [[id, names.get(id)!] as const] : []))),
 };
 
@@ -84,6 +100,8 @@ afterAll(async () => {
   await t.close();
 });
 beforeEach(async () => {
+  meanwhile = async () => {};
+  deletedGroups.clear();
   for (const c of [QUIZZES_COLLECTION, TIME_EXCEPTIONS_COLLECTION]) await t.db.collection(c).deleteMany({});
 });
 
@@ -154,8 +172,15 @@ describe('the rules of the limit', () => {
     expect(allowanceFor([entry(group('bart'), 'x2')], 'bart', [])).toBeNull();
   });
 
+  it('a student and a group with the same id are two targets', () => {
+    expect(sameTarget(user('bart') as never, group('bart') as never)).toBe(false);
+    expect(sameTarget(user('bart') as never, user('bart') as never)).toBe(true);
+  });
+
   it('a started minute counts; no limit stays no limit', () => {
     expect(allowedMinutes(10, 'x1.25')).toBe(13);
+    // 6.25: up, not to the nearest.
+    expect(allowedMinutes(5, 'x1.25')).toBe(7);
     expect(allowedMinutes(10, 'x1.5')).toBe(15);
     expect(allowedMinutes(10, 'x2')).toBe(20);
     expect(allowedMinutes(10, 'unlimited')).toBe(0);
@@ -232,6 +257,8 @@ describe('time exceptions (QZ-095)', () => {
   it('own limit: only the caller, only where it differs', async () => {
     const quiz = await createQuiz();
     await put(quiz.id, group('g-1'), 'x1.5');
+    // A draft is not hers to see: nothing of its exceptions either.
+    expect(await api().ownTimeLimit(quiz.id, principal('bart'))).toBeNull();
     await http()
       .post(`/api/quizzes/${quiz.id}/publish`)
       .set(await alice())
@@ -240,6 +267,69 @@ describe('time exceptions (QZ-095)', () => {
     expect(await api().ownTimeLimit(quiz.id, principal('bart'))).toBe(15);
     expect(await api().timeLimitFor(quiz.id, 'cyril', 10)).toBe(10);
     expect(await api().ownTimeLimit(quiz.id, principal('cyril'))).toBeNull();
+  });
+
+  const listed = async (sub: string, roles: string[]) => {
+    const res = await http()
+      .get('/api/quizzes')
+      .set(await auth(sub, roles));
+    expect(res.status).toBe(200);
+    return res.body.elements as { ownTimeLimit?: number }[];
+  };
+
+  it('the list says the own limit of the caller and nothing of anybody else', async () => {
+    const quiz = await createQuiz();
+    await put(quiz.id, user('bart'), 'unlimited');
+    await http()
+      .post(`/api/quizzes/${quiz.id}/publish`)
+      .set(await alice())
+      .send({ version: quiz.version });
+    expect(await listed('bart', ['student'])).toMatchObject([{ timeLimit: 10, ownTimeLimit: 0 }]);
+    const [other] = await listed('cyril', ['student']);
+    expect(other).not.toHaveProperty('ownTimeLimit');
+    expect((await listed('alice', ['teacher']))[0]).not.toHaveProperty('ownTimeLimit');
+  });
+
+  it('an entry is removed only through its own quiz', async () => {
+    const mine = await createQuiz();
+    const other = await createQuiz({ name: 'Druhý' });
+    await put(other.id, user('bart'), 'x2');
+    const [entry] = await list(other.id);
+    const res = await http()
+      .delete(`${url(mine.id)}/${entry!.id}`)
+      .set(await alice());
+    expect(res.status).toBe(404);
+    expect(await list(other.id)).toHaveLength(1);
+  });
+
+  it(`at most ${MAX_TIME_EXCEPTIONS} entries; one that is there still changes`, async () => {
+    const quiz = await createQuiz();
+    const entries = Array.from({ length: MAX_TIME_EXCEPTIONS }, (_, i) => ({
+      id: String(i).padStart(24, '0'),
+      target: user(i === 0 ? 'cyril' : `student-${i}`),
+      allowance: 'x2',
+    }));
+    await t.db.collection(TIME_EXCEPTIONS_COLLECTION).insertOne({ _id: quiz.id as never, entries });
+    const res = await put(quiz.id, user('bart'), 'x2');
+    expect([res.status, res.body.errors?.[0]?.code]).toEqual([422, 'TIME_EXCEPTION_LIMIT']);
+    expect((await put(quiz.id, user('cyril'), 'x1.5')).status).toBe(200);
+  });
+
+  it('a quiz or a group deleted while an entry is set leaves nothing behind', async () => {
+    const stored = () => t.db.collection(TIME_EXCEPTIONS_COLLECTION).countDocuments();
+    const grouped = await createQuiz();
+    deletedGroups.add('g-1');
+    const refused = await put(grouped.id, group('g-1'), 'x2');
+    expect([refused.status, refused.body.errors?.[0]?.code]).toEqual([422, 'GROUP_NOT_FOUND']);
+    expect(await stored()).toBe(0);
+
+    const quiz = await createQuiz();
+    meanwhile = async () =>
+      http()
+        .delete(`/api/quizzes/${quiz.id}?version=${quiz.version}`)
+        .set(await alice());
+    expect((await put(quiz.id, user('bart'), 'x2')).status).toBe(404);
+    expect(await stored()).toBe(0);
   });
 
   it('nothing is left of a deleted group, an erased person or a deleted quiz', async () => {

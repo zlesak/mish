@@ -677,6 +677,14 @@ components:
               minimum: 0
               maximum: 600
               description: Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).
+            ownTimeLimit:
+              type: integer
+              format: int32
+              minimum: 0
+              readOnly: true
+              description: |
+                Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka
+                (QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.
             maxAttempts:
               type: [integer, 'null']
               format: int32

@@ -146,7 +146,14 @@ export class QuizzesService {
         .toArray(),
       this.collection.countDocuments(where),
     ]);
-    return { total, page: query.page, elements: docs.map((doc) => ({ ...toQuickView(doc), ...findingsOf(doc) })) };
+    // QZ-095: only the caller's own limit, never anybody's exceptions.
+    const own = await this.exceptions.ownLimits(docs, principal.sub);
+    const elements = docs.map((doc) => ({
+      ...toQuickView(doc),
+      ...findingsOf(doc),
+      ...(own.has(doc._id) && { ownTimeLimit: own.get(doc._id)! }),
+    }));
+    return { total, page: query.page, elements };
   }
 
   /** Chapters of published quizzes the caller may read (chapter-access in lists, one filterReadable call). */

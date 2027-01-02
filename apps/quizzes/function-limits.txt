@@ -10,7 +10,6 @@ src/editor/TextureBody.tsx: TextureBody: lines 167
 src/editor/findingText.ts: findingText: lines 105
 src/editor/useEditorFocus.ts: useEditorFocus: lines 155
 src/editor/useQuizCheck.ts: useQuizCheck: complexity 30
-src/list/QuizList.tsx: QuizRow: complexity 21
 src/overview/QuizOverviewPage.tsx: Overview: lines 179
 src/overview/QuizOverviewPage.tsx: QuizOverviewPage: complexity 28
 src/player/AttemptView.tsx: AttemptView: lines 156

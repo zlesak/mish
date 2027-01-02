@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
-import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
+import { useGetQuizAttemptState, useListQuizResults, type QuizAttemptState } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation, type TFunction } from '@mish/i18n';
 import { passPercentOf } from '@mish/quiz-core';
@@ -330,10 +330,16 @@ function Repair({ quiz, issues }: { quiz: DetailQuiz; issues: readonly ProblemFi
   );
 }
 
-/** QZ-095: the reader's own time where it differs from the quiz's, said as hers, without a reason. */
-function timeFact(t: TFunction<'quizzes'>, limit: number, own: number | undefined): string {
-  if (own === undefined || own === limit)
-    return limit > 0 ? t('detail.facts.time', { minutes: limit }) : t('detail.facts.noTime');
+/**
+ * The time in the line of facts. A running attempt that started with another limit than the quiz has now (an exception,
+ * or the quiz changed since) is said as the attempt's; before a start, the reader's own time (QZ-095) as hers.
+ */
+function timeFact(t: TFunction<'quizzes'>, limit: number, data: QuizAttemptState | undefined): string {
+  const attempt = data?.running?.timeLimit;
+  if (attempt !== undefined && attempt !== limit)
+    return attempt > 0 ? t('detail.facts.attemptTime', { minutes: attempt }) : t('detail.facts.attemptNoTime');
+  const own = data?.running ? undefined : data?.ownTimeLimit;
+  if (own === undefined) return limit > 0 ? t('detail.facts.time', { minutes: limit }) : t('detail.facts.noTime');
   return own > 0 ? t('detail.facts.ownTime', { minutes: own }) : t('detail.facts.ownNoTime');
 }
 
@@ -357,7 +363,7 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
     <ul className={styles.facts}>
       <li>{t('detail.facts.questions', { count: quiz.questionCount })}</li>
       <li>{t('detail.facts.points', { count: quiz.maxScore })}</li>
-      <li>{timeFact(t, quiz.timeLimit, data?.running?.timeLimit ?? data?.ownTimeLimit)}</li>
+      <li>{timeFact(t, quiz.timeLimit, data)}</li>
       <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
       <li>
         {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(pass) })}

@@ -1,5 +1,5 @@
 import { useListMyAttempts, useListQuizResults } from '@mish/api-client/assessment';
-import { useListQuizzes } from '@mish/api-client/quizzes';
+import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, usePartialNote, useTranslation, type TFunction } from '@mish/i18n';
 import { useRef, useState } from 'react';
 import { Button } from '@mish/ui/button';
@@ -117,10 +117,7 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   {quiz.name ?? t('reader.quizzes.unnamed')}
                 </a>
                 <span className={styles.meta}>
-                  {t('reader.quizzes.questions', { count: quiz.questionCount })} ·{' '}
-                  {quiz.timeLimit > 0
-                    ? t('reader.quizzes.limit', { minutes: quiz.timeLimit })
-                    : t('reader.quizzes.noLimit')}
+                  {t('reader.quizzes.questions', { count: quiz.questionCount })} · {limitText(t, quiz)}
                   {quiz.dueAt ? (
                     <>
                       {' · '}
@@ -208,4 +205,11 @@ export function QuizAhead({ chapterId }: { chapterId: string }) {
       </Button>
     </p>
   );
+}
+
+/** The limit of a quiz under the text; the reader's own (QZ-095) is said as hers. */
+function limitText(t: TFunction<'chapters'>, { timeLimit, ownTimeLimit }: QuickQuiz): string {
+  if (ownTimeLimit === undefined)
+    return timeLimit > 0 ? t('reader.quizzes.limit', { minutes: timeLimit }) : t('reader.quizzes.noLimit');
+  return ownTimeLimit > 0 ? t('reader.quizzes.ownLimit', { minutes: ownTimeLimit }) : t('reader.quizzes.ownNoLimit');
 }

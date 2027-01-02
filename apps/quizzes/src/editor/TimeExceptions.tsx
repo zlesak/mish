@@ -1,6 +1,6 @@
-// QZ-095 (#1013): more time at this quiz for a student or a group, under the basics of a stored quiz with a time limit.
-// It is not part of the quiz's draft: each change is saved at once and makes no new version of the quiz.
-import { useId, useState } from 'react';
+// QZ-095 (#1013): the list of who has more time at a quiz and the adding, loaded when the teacher opens the section
+// (BasicsSection). It is not part of the quiz's draft: each change is saved at once and makes no new version.
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useListFocus, useGroupSearch, useStudentSearch } from '@mish/access';
 import { isApiError, useAction } from '@mish/api-client';
@@ -23,42 +23,39 @@ import { useProblemText } from '../common/problem';
 import styles from './Editor.module.css';
 
 const ALLOWANCES = ['x1.25', 'x1.5', 'x2', 'unlimited'] as const;
+const FACTORS = { 'x1.25': 1.25, 'x1.5': 1.5, x2: 2 } as const;
 const isAllowance = (key: unknown): key is TimeAllowance => ALLOWANCES.some((a) => a === key);
 
 function useAllowanceLabel(): (allowance: TimeAllowance) => string {
-  const { t } = useTranslation('quiz-editor');
+  const { t } = useTranslation('quiz-time');
   return (allowance) =>
     ({
-      'x1.25': t('moreTime.allowance.x125'),
-      'x1.5': t('moreTime.allowance.x150'),
-      x2: t('moreTime.allowance.x200'),
-      unlimited: t('moreTime.allowance.unlimited'),
+      'x1.25': t('allowance.x125'),
+      'x1.5': t('allowance.x150'),
+      x2: t('allowance.x200'),
+      unlimited: t('allowance.unlimited'),
     })[allowance];
 }
 
 /** The texts that differ between a student and a group. */
 function useKindTexts(kind: Kind) {
-  const { t } = useTranslation('quiz-editor');
+  const { t } = useTranslation('quiz-time');
   return kind === 'user'
     ? {
-        choose: t('moreTime.add.user.choose'),
-        none: t('moreTime.add.user.none'),
-        required: t('moreTime.add.user.required'),
-        title: t('moreTime.picker.user.title'),
-        search: t('moreTime.picker.user.search'),
-        list: t('moreTime.picker.user.list'),
-        emptyText: t('moreTime.picker.user.emptyText'),
-        hint: t('moreTime.picker.user.hint'),
+        choose: t('add.user.choose'),
+        title: t('picker.user.title'),
+        search: t('picker.user.search'),
+        list: t('picker.user.list'),
+        emptyText: t('picker.user.emptyText'),
+        hint: t('picker.user.hint'),
       }
     : {
-        choose: t('moreTime.add.group.choose'),
-        none: t('moreTime.add.group.none'),
-        required: t('moreTime.add.group.required'),
-        title: t('moreTime.picker.group.title'),
-        search: t('moreTime.picker.group.search'),
-        list: t('moreTime.picker.group.list'),
-        emptyText: t('moreTime.picker.group.emptyText'),
-        hint: t('moreTime.picker.group.hint'),
+        choose: t('add.group.choose'),
+        title: t('picker.group.title'),
+        search: t('picker.group.search'),
+        list: t('picker.group.list'),
+        emptyText: t('picker.group.emptyText'),
+        hint: t('picker.group.hint'),
       };
 }
 
@@ -73,22 +70,22 @@ const removeId = (id: string) => `time-exception-remove-${id}`;
 const idOf = (entry: TimeException) => entry.id;
 
 function useTargetLabel() {
-  const { t } = useTranslation('quiz-editor');
+  const { t } = useTranslation('quiz-time');
   return ({ target, userName, groupName, groupOwnerName }: TimeException) => {
     if (target.type === 'user')
       return userName
-        ? t('moreTime.target.user', { name: userName })
-        : t('moreTime.target.userUnknown', { tail: (target.userId ?? '').slice(-6) });
-    if (!groupName) return t('moreTime.target.groupGone');
+        ? t('target.user', { name: userName })
+        : t('target.userUnknown', { tail: (target.userId ?? '').slice(-6) });
+    if (!groupName) return t('target.groupGone');
     return groupOwnerName
-      ? t('moreTime.target.groupOwned', { name: groupName, owner: groupOwnerName })
-      : t('moreTime.target.group', { name: groupName });
+      ? t('target.groupOwned', { name: groupName, owner: groupOwnerName })
+      : t('target.group', { name: groupName });
   };
 }
 
 /** The picker of a student (by name or login, as for a chapter) or of a group. */
 function Picker({ kind, onPick, onClose }: { kind: Kind; onPick: (chosen: Chosen) => void; onClose: () => void }) {
-  const { t } = useTranslation('quiz-editor');
+  const { t } = useTranslation('quiz-time');
   const problemText = useProblemText('quiz-editor');
   const texts = useKindTexts(kind);
   const [query, setQuery] = useState('');
@@ -104,9 +101,7 @@ function Picker({ kind, onPick, onClose }: { kind: Kind; onPick: (chosen: Chosen
             ? [
                 {
                   id: g.id,
-                  label: g.ownerName
-                    ? t('moreTime.picker.ownedBy', { name: g.name ?? '', owner: g.ownerName })
-                    : (g.name ?? ''),
+                  label: g.ownerName ? t('picker.ownedBy', { name: g.name ?? '', owner: g.ownerName }) : (g.name ?? ''),
                 },
               ]
             : [],
@@ -116,7 +111,7 @@ function Picker({ kind, onPick, onClose }: { kind: Kind; onPick: (chosen: Chosen
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title={texts.title}
-      closeLabel={t('moreTime.picker.close')}
+      closeLabel={t('picker.close')}
       searchLabel={texts.search}
       items={items}
       onSelect={(id) => {
@@ -125,47 +120,65 @@ function Picker({ kind, onPick, onClose }: { kind: Kind; onPick: (chosen: Chosen
         onClose();
       }}
       onSearchChange={setQuery}
-      cancelLabel={t('moreTime.picker.cancel')}
-      confirmLabel={t('moreTime.picker.pick')}
+      cancelLabel={t('picker.cancel')}
+      confirmLabel={t('picker.pick')}
       listLabel={texts.list}
-      resultCount={(count) => t('moreTime.picker.count', { count })}
+      resultCount={(count) => t('picker.count', { count })}
       empty={
         short
-          ? { title: t('moreTime.picker.short.title'), description: t('moreTime.picker.short.text') }
+          ? { title: t('picker.short.title'), description: t('picker.short.text') }
           : search.isError
-            ? { title: t('moreTime.picker.error'), description: problemText(search.error) }
-            : { title: t('moreTime.picker.empty'), description: texts.emptyText }
+            ? { title: t('picker.error'), description: problemText(search.error) }
+            : { title: t('picker.empty'), description: texts.emptyText }
       }
       hint={texts.hint}
     />
   );
 }
 
-/** Whom, how much, "Přidat". Setting a person or a group that has more time already changes it. */
-function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<void> }) {
-  const { t } = useTranslation('quiz-editor');
+/** The server's refusals of a choice, said for what they are: the section marks no field. */
+function useRefusalText(): (failed: unknown) => string {
+  const { t } = useTranslation('quiz-time');
   const problemText = useProblemText('quiz-editor');
+  return (failed) => {
+    const texts: Record<string, string> = {
+      QUIZ_WITHOUT_TIME_LIMIT: t('add.noLimit'),
+      STUDENT_NOT_FOUND: t('add.studentGone'),
+      GROUP_NOT_FOUND: t('add.groupGone'),
+      TIME_EXCEPTION_LIMIT: t('add.full'),
+    };
+    const code = isApiError(failed) ? failed.errors?.[0]?.code : undefined;
+    return (code && texts[code]) || problemText(failed);
+  };
+}
+
+/** Whom and how much; the choice in the picker saves it, so nothing chosen waits to be lost. */
+function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<void> }) {
+  const { t } = useTranslation('quiz-time');
   const [kind, setKind] = useState<Kind>('user');
-  const [chosen, setChosen] = useState<Chosen | null>(null);
   const [allowance, setAllowance] = useState<TimeAllowance>('x1.5');
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const adding = useAction();
   const texts = useKindTexts(kind);
   const allowanceLabel = useAllowanceLabel();
+  const refusalText = useRefusalText();
 
-  const add = () => {
-    if (!chosen) return setError(texts.required);
+  // The dialog gives the focus back by itself only to a button that had it, which a mouse press need not give.
+  const close = () => {
+    setPicking(false);
+    requestAnimationFrame(() => document.getElementById(ADD_ID)?.focus());
+  };
+
+  const add = ({ id }: Chosen) => {
     setError('');
-    const target = kind === 'user' ? { type: kind, userId: chosen.id } : { type: kind, groupId: chosen.id };
+    const target = kind === 'user' ? { type: kind, userId: id } : { type: kind, groupId: id };
     void adding.run(async () => {
       try {
         await setQuizTimeException(quizId, { target, allowance });
-        showToast({ tone: 'success', title: t('moreTime.add.done') });
-        setChosen(null);
+        showToast({ tone: 'success', title: t('add.done') });
       } catch (failed) {
-        const limit = isApiError(failed) && failed.errors?.some((e) => e.code === 'QUIZ_WITHOUT_TIME_LIMIT');
-        setError(limit ? t('moreTime.add.noLimit') : problemText(failed));
+        setError(refusalText(failed));
       }
       await onSaved();
     });
@@ -175,34 +188,35 @@ function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<v
     <>
       <div className={styles.grid2}>
         <Select
-          label={t('moreTime.add.kind')}
-          placeholder={t('moreTime.add.kind')}
+          label={t('add.kind')}
+          placeholder={t('add.kind')}
           options={[
-            { id: 'user', label: t('moreTime.add.user.kind') },
-            { id: 'group', label: t('moreTime.add.group.kind') },
+            { id: 'user', label: t('add.user.kind') },
+            { id: 'group', label: t('add.group.kind') },
           ]}
           value={kind}
           onChange={(key) => {
             setKind(key === 'group' ? 'group' : 'user');
-            setChosen(null);
             setError('');
           }}
         />
         <Select
-          label={t('moreTime.add.allowance')}
-          placeholder={t('moreTime.add.allowance')}
+          label={t('add.allowance')}
+          placeholder={t('add.allowance')}
           options={ALLOWANCES.map((id) => ({ id, label: allowanceLabel(id) }))}
           value={allowance}
           onChange={(key) => isAllowance(key) && setAllowance(key)}
         />
       </div>
       <div className={styles.exceptionActions}>
-        <Button variant="secondary" onPress={() => setPicking(true)}>
+        <Button
+          id={ADD_ID}
+          variant="secondary"
+          isPending={adding.pending !== null}
+          pendingLabel={t('add.pending')}
+          onPress={() => setPicking(true)}
+        >
           {texts.choose}
-        </Button>
-        <span>{chosen ? t('moreTime.add.chosen', { name: chosen.label }) : texts.none}</span>
-        <Button id={ADD_ID} isPending={adding.pending !== null} pendingLabel={t('moreTime.add.pending')} onPress={add}>
-          {t('moreTime.add.submit')}
         </Button>
       </div>
       {error ? (
@@ -210,17 +224,21 @@ function AddForm({ quizId, onSaved }: { quizId: string; onSaved: () => Promise<v
           {error}
         </p>
       ) : null}
-      {picking ? <Picker kind={kind} onPick={setChosen} onClose={() => setPicking(false)} /> : null}
+      {picking ? <Picker kind={kind} onPick={add} onClose={close} /> : null}
     </>
   );
 }
 
-export default function TimeExceptions({ quizId }: { quizId: string }) {
-  const { t } = useTranslation('quiz-editor');
+export default function TimeExceptions({ quizId, limit }: { quizId: string; limit: number }) {
+  const { t } = useTranslation('quiz-time');
   const problemText = useProblemText('quiz-editor');
-  const titleId = useId();
   const targetLabel = useTargetLabel();
   const allowanceLabel = useAllowanceLabel();
+  // The limit an attempt gets with it, as the server counts it: a started minute counts.
+  const minutesText = (allowance: TimeAllowance) =>
+    limit > 0 && allowance !== 'unlimited'
+      ? ` ${t('minutes', { minutes: Math.ceil(limit * FACTORS[allowance]) })}`
+      : '';
   const queryClient = useQueryClient();
   const list = useListQuizTimeExceptions(quizId, { query: { refetchOnMount: 'always' } });
   const removing = useAction<string>();
@@ -239,48 +257,46 @@ export default function TimeExceptions({ quizId }: { quizId: string }) {
         if (!isApiError(failed) || failed.status !== 404) return setError(problemText(failed));
       }
       markRemoved({ id, at });
-      showToast({ tone: 'success', title: t('moreTime.remove.done') });
+      showToast({ tone: 'success', title: t('remove.done') });
       await reload();
     }, id);
 
   return (
-    <section className={styles.panel} aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.panelTitle}>
-        {t('moreTime.title')}
-      </h2>
-      <p className={styles.hint}>{t('moreTime.intro')}</p>
+    <>
+      <p className={styles.hint}>{limit > 0 ? t('intro') : t('waiting')}</p>
       {list.isPending ? (
-        <Skeleton label={t('moreTime.loading')} rows={2} />
+        <Skeleton label={t('loading')} rows={2} />
       ) : !entries ? (
         <Notification
           tone="warning"
-          title={t('moreTime.error')}
+          title={t('error')}
           action={
             <Button variant="secondary" onPress={() => void list.refetch()}>
-              {t('moreTime.retry')}
+              {t('retry')}
             </Button>
           }
         >
           {problemText(list.error)}
         </Notification>
       ) : entries.length === 0 ? (
-        <p className={styles.hint}>{t('moreTime.empty')}</p>
+        <p className={styles.hint}>{t('empty')}</p>
       ) : (
-        <ul className={styles.rows} aria-label={t('moreTime.list')}>
+        <ul className={styles.rows} aria-label={t('list')}>
           {entries.map((entry, at) => (
             <li key={entry.id} className={styles.exceptionRow}>
               <span>
                 {targetLabel(entry)} · {allowanceLabel(entry.allowance)}
+                {minutesText(entry.allowance)}
               </span>
               <Button
                 id={removeId(entry.id)}
                 variant="quiet"
-                aria-label={t('moreTime.remove.label', { target: targetLabel(entry) })}
+                aria-label={t('remove.label', { target: targetLabel(entry) })}
                 isPending={removing.pending === entry.id}
-                pendingLabel={t('moreTime.remove.pending')}
+                pendingLabel={t('remove.pending')}
                 onPress={() => remove(entry.id, at)}
               >
-                {t('moreTime.remove.button')}
+                {t('remove.button')}
               </Button>
             </li>
           ))}
@@ -291,7 +307,7 @@ export default function TimeExceptions({ quizId }: { quizId: string }) {
           {error}
         </p>
       ) : null}
-      <AddForm quizId={quizId} onSaved={reload} />
-    </section>
+      {limit > 0 ? <AddForm quizId={quizId} onSaved={reload} /> : null}
+    </>
   );
 }

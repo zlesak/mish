@@ -37,7 +37,9 @@
     "emptyRunning": "⟦Ňěěmáťěě žáďňýý řóžěěpšáňýý kvíž.⟧",
     "due": "⟦ťěěřmíň {date}⟧",
     "pastDue": "⟦ťěěřmíň ůůplýňůůl {date}⟧",
-    "closes": "⟦žáávířáá šě {date}⟧"
+    "closes": "⟦žáávířáá šě {date}⟧",
+    "metaOwnTime": "⟦vááš čáš {minutes} mííň⟧",
+    "ownNoLimit": "⟦vááš čáš: běěž límííťů⟧"
   },
   "results": {
     "title": "⟦Póóšlěďňíí výšlěěďký⟧",
