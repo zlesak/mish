@@ -163,7 +163,7 @@
             "items": []
           },
           {
-            "content": "Vyberte <b>Cíl odkazu</b> (kapitola, model nebo kvíz), najděte ho podle názvu a zvolte <b>Použít</b>. Studentům se odkaz otevře přímo v aplikaci.",
+            "content": "Vyberte <b>Cíl odkazu</b> (kapitola, model nebo kvíz), najděte ho podle názvu a zvolte <b>Použít</b>. Studentům se odkaz otevře přímo v aplikaci; u odkazu na stránku mimo MISH se jim nejdřív ukáže celá adresa s otázkou, zda ji otevřít v novém okně.",
             "meta": {},
             "items": []
           },

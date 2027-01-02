@@ -106,3 +106,15 @@ it('leaves the focus on the link of the pre-rendered page that had it', async ()
   await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
   expect(document.activeElement).toBe(document.querySelector('a'));
 }, 30_000);
+
+// NAV-031: the links are watched from the start-up on, one already in the page included.
+it('catches a link out of MISH from the start', async () => {
+  vi.resetModules();
+  render.mockClear();
+  window.history.replaceState(null, '', '/');
+  document.body.innerHTML = '<div id="root"><a href="https://www.example.org/">odkaz</a></div>';
+  await import('../src/bootstrap');
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+  document.querySelector('a')!.dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(true);
+}, 30_000);
