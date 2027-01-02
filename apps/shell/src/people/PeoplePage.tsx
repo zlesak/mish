@@ -1,5 +1,6 @@
 import { keepPreviousData } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
+import { searchWords } from '@mish/content';
 import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchPeople, type PersonSummary } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
@@ -29,7 +30,7 @@ export function PeoplePage() {
   const { text: wanted, shortened } = shortenQuery(q, MAX_USER_QUERY);
   const shortenedText = useSearchShortenedText();
   // As the API counts it: different words without the spaces.
-  const ready = [...new Set(wanted.toLocaleLowerCase().split(/\s+/u))].join('').length >= MIN;
+  const ready = [...[...new Set(searchWords(wanted))].join('')].length >= MIN;
   const people = useSearchPeople(
     { q: wanted, page: page - 1, size: SIZE },
     { query: { enabled: ready, retry: false, placeholderData: keepPreviousData } },
@@ -78,7 +79,13 @@ export function PeoplePage() {
             pageSize={SIZE}
             pageHref={address}
             // Nothing is asked below the API's shortest search.
-            instead={ready ? undefined : <p className={styles.text}>{t('people:list.short')}</p>}
+            instead={
+              ready ? undefined : (
+                <p className={styles.text}>
+                  {[...wanted].length < MIN ? t('people:list.short') : t('people:list.repeated')}
+                </p>
+              )
+            }
             error={{
               title: t('people:error.searchTitle'),
               retry: t('people:error.retry'),

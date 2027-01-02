@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useGetPersonAccess, type AccessItem, type AccessList, type AccessSource } from '@mish/api-client/users';
+import { normalizeSearchText, searchWords } from '@mish/content';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
@@ -11,9 +12,6 @@ import actions from '../layout/actions.module.css';
 import styles from './People.module.css';
 
 const STEP = 20;
-
-/** A name as it is searched: without diacritics and case. */
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 
 /**
  * What the person can open and why (#1061, AUTH-029): published chapters and quizzes with the source of the access, never
@@ -29,11 +27,17 @@ export function PersonAccess({ personId }: { personId: string }) {
   });
   const retry = useRetryFocus(access.data !== undefined, access.isError, headingRef);
   const data = access.data;
-  const wanted = plain(query.trim());
+  // As the people search: every word in the name, in any order, without case and diacritics.
+  const words = searchWords(query);
+  const searching = words.length > 0;
   const matching = (list: AccessList) =>
-    wanted === '' ? list.elements : list.elements.filter((item) => plain(item.name).includes(wanted));
+    list.elements.filter((item) => {
+      const name = normalizeSearchText(item.name);
+      return words.every((word) => name.includes(word));
+    });
   const cut = (list: AccessList) => list.openTotal + list.otherTotal > list.elements.length;
   const found = data ? matching(data.chapters).length + matching(data.quizzes).length : 0;
+  const someCut = data !== undefined && (cut(data.chapters) || cut(data.quizzes));
   return (
     <>
       <section className={styles.section} aria-labelledby={headingId}>
@@ -67,15 +71,16 @@ export function PersonAccess({ personId }: { personId: string }) {
             ) : (
               <>
                 <TextField type="search" label={t('access.search')} value={query} onChange={setQuery} />
+                {data.publicSample === null ? null : (
+                  <p className={styles.text}>{t('access.publicSample', { name: data.publicSample })}</p>
+                )}
                 <div role="status">
-                  {wanted === '' ? null : found > 0 ? (
+                  {!searching ? null : found > 0 ? (
                     <p className={styles.text}>{t('access.found', { count: found })}</p>
-                  ) : (
+                  ) : someCut ? null : (
                     <p className={styles.text}>{t('access.notFound')}</p>
                   )}
-                  {wanted !== '' && (cut(data.chapters) || cut(data.quizzes)) ? (
-                    <p className={styles.text}>{t('access.searchCut')}</p>
-                  ) : null}
+                  {searching && someCut ? <p className={styles.text}>{t('access.searchCut')}</p> : null}
                 </div>
               </>
             )}
@@ -84,8 +89,8 @@ export function PersonAccess({ personId }: { personId: string }) {
       </section>
       {data && !data.byRole ? (
         <>
-          <Items kind="chapters" list={data.chapters} items={matching(data.chapters)} searching={wanted !== ''} />
-          <Items kind="quizzes" list={data.quizzes} items={matching(data.quizzes)} searching={wanted !== ''} />
+          <Items kind="chapters" list={data.chapters} items={matching(data.chapters)} searching={searching} />
+          <Items kind="quizzes" list={data.quizzes} items={matching(data.quizzes)} searching={searching} />
         </>
       ) : null}
     </>
@@ -120,8 +125,9 @@ function Items({
       <h2 id={headingId}>{title}</h2>
       <p className={styles.text}>{t('access.open', { count: list.openTotal })}</p>
       {items.length === 0 ? (
-        searching || list.elements.length === 0 ? (
-          <p className={styles.text}>{t('empty')}</p>
+        // The count above says when there is nothing; a search of a cut list that finds nothing says nothing.
+        searching && list.elements.length > 0 && list.openTotal + list.otherTotal <= list.elements.length ? (
+          <p className={styles.text}>{t('access.noneHere')}</p>
         ) : null
       ) : (
         <EntityList aria-label={title}>
@@ -139,9 +145,12 @@ function Items({
                   />
                 ),
               ]}
-              meta={item.sources.map((source) => ({
-                value: <Source key={JSON.stringify(source)} source={source} status={item.status} />,
-              }))}
+              meta={[
+                ...item.sources.map((source) => ({
+                  value: <Source key={JSON.stringify(source)} source={source} status={item.status} />,
+                })),
+                item.againFrom === null ? null : { value: <Again key="again" from={item.againFrom} /> },
+              ]}
             />
           ))}
         </EntityList>
@@ -168,10 +177,17 @@ function Items({
   );
 }
 
+function Again({ from }: { from: string }) {
+  const { t } = useTranslation('people');
+  const format = useFormat();
+  return <span>{t('access.again', { date: format.date(from) })}</span>;
+}
+
 /** One source in words: the course it comes from, whom it is for, and the day that matters. */
 function Source({ source, status }: { source: AccessSource; status: AccessItem['status'] }) {
   const { t } = useTranslation('people');
   const format = useFormat();
+  const [now] = useState(() => Date.now());
   const day = status === 'upcoming' ? source.validFrom : source.validTo;
   const dated = {
     open: (date: string) => t('access.day.open', { date }),
@@ -183,6 +199,7 @@ function Source({ source, status }: { source: AccessSource; status: AccessItem['
       {source.courseId ? (
         <>
           {t('access.course')} <a href={links.course(source.courseId)}>{source.courseName ?? t('access.unnamed')}</a>
+          {source.courseDraft ? ` (${t('access.draftCourse')})` : ''}
           {': '}
         </>
       ) : null}
@@ -201,6 +218,10 @@ function Source({ source, status }: { source: AccessSource; status: AccessItem['
       ) : (
         t('access.noChapter')
       )}
+      {/* A grant that takes over later says from when. */}
+      {status === 'open' && source.validFrom !== null && Date.parse(source.validFrom) > now
+        ? ` (${t('access.day.upcoming', { date: format.date(source.validFrom) })})`
+        : ''}
       {day === null ? null : ` (${dated[status](format.date(day))})`}
     </span>
   );

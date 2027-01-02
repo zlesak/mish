@@ -73,7 +73,8 @@
       "chip": {
         "search": "Hledá se „{text}“"
       }
-    }
+    },
+    "repeated": "Napište aspoň 3 znaky; opakovaná slova se počítají jednou."
   },
   "access": {
     "title": "Co může otevřít",
@@ -83,10 +84,10 @@
     "failed": "Nepodařilo se načíst, co může otevřít",
     "search": "Najít kapitolu nebo kvíz podle názvu",
     "found": "{count, plural, one {Nalezena # položka.} few {Nalezeny # položky.} many {Nalezeno # položky.} other {Nalezeno # položek.}}",
-    "notFound": "Nic s tímto názvem tu není: teď to otevřít nemůže. Zpřístupnit to může vlastník kapitoly nebo správce na stránce kapitoly, případně přes kurz nebo skupinu; kvíz se řídí svou kapitolou. Nepublikovanou kapitolu ani kvíz student neotevře.",
-    "searchCut": "Seznam je zkrácený, hledá se jen v zobrazených položkách.",
-    "chapters": "Kapitoly, které může otevřít",
-    "quizzes": "Kvízy, které může otevřít",
+    "notFound": "Žádná kapitola ani kvíz v seznamu tohle v názvu nemá. Zkontrolujte název. Přístup dává vlastník kapitoly nebo správce na stránce kapitoly, případně přes kurz nebo skupinu.",
+    "searchCut": "Seznam je zkrácený a hledá se jen v zobrazených položkách, takže z hledání nelze nic usoudit o ostatních.",
+    "chapters": "Kapitoly",
+    "quizzes": "Kvízy",
     "open": "{count, plural, =0 {Teď nemůže otevřít nic.} one {Teď může otevřít # položku.} few {Teď může otevřít # položky.} many {Teď může otevřít # položky.} other {Teď může otevřít # položek.}}",
     "status": {
       "upcoming": "Teprve začne",
@@ -103,6 +104,10 @@
       "open": "do {date}",
       "upcoming": "od {date}",
       "ended": "skončilo {date}"
-    }
+    },
+    "publicSample": "Kapitolu „{name}“ si může přečíst i bez zpřístupnění jako veřejnou ukázku na úvodní stránce.",
+    "draftCourse": "koncept kurzu",
+    "again": "Znovu od {date}",
+    "noneHere": "Hledání tu nic nenašlo."
   }
 }

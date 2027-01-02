@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { searchWords } from '@mish/content';
 import type { Collection, Filter, MongoClient } from 'mongodb';
-import { isDuplicateKey, KIT_MONGO } from '@mish/service-kit';
+import { isDuplicateKey, KIT_MONGO, type Role } from '@mish/service-kit';
 import { literalRegex } from '../../shared/query-text';
 import {
   LAST_SEEN_INTERVAL_MS,
@@ -10,7 +11,6 @@ import {
   type ListQuery,
   PEOPLE_WORDS_MAX,
   type PeopleQuery,
-  searchWords,
   type SeenUser,
   type StudentQuery,
 } from './user';
@@ -143,7 +143,7 @@ export class UsersService {
    * name or login, in any order (surname first is usual in Czech), sorted by name. A person the directory no longer knows (never signed in, or erased) is not found.
    */
   async people(query: PeopleQuery): Promise<{ total: number; page: number; elements: KnownUserDocument[] }> {
-    const words = searchWords(query.q);
+    const words = [...new Set(searchWords(query.q))];
     const where: Filter<KnownUserDocument> = {
       $and: words.slice(0, PEOPLE_WORDS_MAX).map((word) => {
         const q = literalRegex(word);
@@ -165,6 +165,12 @@ export class UsersService {
   /** getPerson (#1061, admin): the record of one known user, null when there is none. */
   person(id: string): Promise<KnownUserDocument | null> {
     return this.collection.findOne({ _id: { $eq: id } });
+  }
+
+  /** The realm roles of a known user's last token, null when there is no such user. */
+  async rolesOf(id: string): Promise<readonly Role[] | null> {
+    const doc = await this.collection.findOne({ _id: { $eq: id } }, { projection: { roles: 1 } });
+    return doc === null ? null : doc.roles;
   }
 
   /**

@@ -1204,6 +1204,8 @@ export interface AccessSource {
   courseId: string | null;
   /** @nullable */
   courseName: string | null;
+  /** Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře. */
+  courseDraft: boolean;
   /** @nullable */
   validFrom: string | null;
   /** @nullable */
@@ -1214,6 +1216,12 @@ export interface AccessItem {
   id: string;
   name: string;
   status: AccessItemStatus;
+  /**
+   * U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji
+   * drží otevřenou bez přerušení.
+   * @nullable
+   */
+  againFrom: string | null;
   sources: AccessSource[];
 }
 
@@ -1239,6 +1247,11 @@ export interface AccessList {
  * Co osoba může otevřít (AUTH-029).
  */
 export interface PersonAccess {
+  /**
+   * Název kapitoly veřejné ukázky, když ji osoba nemá mezi otevřenými: přečte si ji jako ukázku i tak.
+   * @nullable
+   */
+  publicSample: string | null;
   /** Učitel nebo správce; vidí víc díky roli a seznamy jsou prázdné. */
   byRole: boolean;
   chapters: AccessList;

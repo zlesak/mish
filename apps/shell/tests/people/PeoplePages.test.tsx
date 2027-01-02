@@ -87,7 +87,13 @@ const region = (key: string) => screen.getByRole('region', { name: i18n.t(`peopl
 describe('search for a person', () => {
   it('“a a” is no search: spaces and repeats do not make the minimum', async () => {
     show('/people?q=a%20a');
-    expect(await screen.findByText(i18n.t('people:list.short'))).toBeTruthy();
+    expect(await screen.findByText(i18n.t('people:list.repeated'))).toBeTruthy();
+    expect(api.requests('/api/users/people')).toHaveLength(0);
+  });
+
+  it('counts as the API does: “aé ae” is one word of two letters', async () => {
+    show('/people?q=a%C3%A9%20ae');
+    expect(await screen.findByText(i18n.t('people:list.repeated'))).toBeTruthy();
     expect(api.requests('/api/users/people')).toHaveLength(0);
   });
 

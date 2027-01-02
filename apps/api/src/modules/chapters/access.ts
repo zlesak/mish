@@ -11,7 +11,7 @@ import {
 import { actionFilter } from '../../shared/action-filter';
 import { compileFilter, filterUses } from '../../shared/compile-filter';
 import { grantActive } from '../../shared/grant-input';
-import type { AccessGrantDocument, ChapterDocument } from './chapter';
+import type { AccessGrantDocument, AccessTarget, ChapterDocument } from './chapter';
 
 /**
  * Read access to chapters (ADR 0003, D5, D7, ADR 0005 R35, CRS-001/002/003). One definition of the matrix condition
@@ -39,27 +39,53 @@ export function grantApplies(
   return grantTargets(grant, principal, groupIds) && grantActive(grant, now);
 }
 
+/**
+ * Whom a grant can be for: per kind of target, the field that names somebody and the values that mean the caller
+ * (`null` = every signed-in user). The one place of the rule for its three forms below; a new kind does not compile
+ * without a line here.
+ */
+function callerTargets(
+  principal: Principal,
+  groupIds: readonly string[],
+): Record<AccessTarget['type'], { field: 'userId' | 'groupId'; values: string[] } | null> {
+  return {
+    'all-authenticated': null,
+    user: { field: 'userId', values: [principal.sub] },
+    group: { field: 'groupId', values: [...groupIds] },
+  };
+}
+
 /** Whom the grant is for, whenever it holds: the caller, a group of theirs, or every signed-in user. */
 export function grantTargets(
   { target }: AccessGrantDocument,
   principal: Principal,
   groupIds: readonly string[],
 ): boolean {
-  return (
-    target.type === 'all-authenticated' ||
-    (target.type === 'user' && target.userId !== undefined && target.userId === principal.sub) ||
-    (target.type === 'group' && target.groupId !== undefined && groupIds.includes(target.groupId))
-  );
+  const named = callerTargets(principal, groupIds)[target.type];
+  if (named === null) return true;
+  const value = named === undefined ? undefined : target[named.field];
+  return value !== undefined && named.values.includes(value);
 }
 
 /** `grantTargets` as a condition on one element of `accessGrants`. */
 export function grantTargetFilter(principal: Principal, groupIds: readonly string[]) {
   return {
-    $or: [
-      { 'target.type': 'all-authenticated' },
-      { 'target.type': 'user', 'target.userId': principal.sub },
-      { 'target.type': 'group', 'target.groupId': { $in: [...groupIds] } },
-    ],
+    $or: Object.entries(callerTargets(principal, groupIds)).map(([type, named]) => ({
+      'target.type': type,
+      ...(named === null ? {} : { [`target.${named.field}`]: { $in: named.values } }),
+    })),
+  };
+}
+
+/** `grantTargets` as an aggregation expression over the variable `grant` (a projection of `accessGrants`). */
+export function grantTargetExpression(grant: string, principal: Principal, groupIds: readonly string[]) {
+  return {
+    $or: Object.entries(callerTargets(principal, groupIds)).map(([type, named]) => ({
+      $and: [
+        { $eq: [`${grant}.target.type`, type] },
+        ...(named === null ? [] : [{ $in: [`${grant}.target.${named.field}`, { $literal: named.values }] }]),
+      ],
+    })),
   };
 }
 

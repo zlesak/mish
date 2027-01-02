@@ -2,7 +2,7 @@
 // What a person can open and why, on their page (#1061, AUTH-029).
 import type { ComponentType } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
@@ -18,6 +18,7 @@ const source = (kind: string, over: Record<string, unknown> = {}) => ({
   groupName: null,
   courseId: null,
   courseName: null,
+  courseDraft: false,
   validFrom: null,
   validTo: null,
   ...over,
@@ -26,6 +27,7 @@ const item = (id: string, name: string, over: Record<string, unknown> = {}) => (
   id,
   name,
   status: 'open',
+  againFrom: null,
   sources: [source('everyone')],
   ...over,
 });
@@ -65,6 +67,7 @@ describe('AUTH-029: what a person can open', () => {
     answer = () =>
       json({
         byRole: false,
+        publicSample: null,
         chapters: list(
           [
             item('c1', 'Lebka', {
@@ -95,7 +98,7 @@ describe('AUTH-029: what a person can open', () => {
   });
 
   it('the search by name and "show more" ask the server nothing more', async () => {
-    answer = () => json({ byRole: false, chapters: list(many), quizzes: list([]) });
+    answer = () => json({ byRole: false, publicSample: null, chapters: list(many), quizzes: list([]) });
     show();
     const chapters = await region('chapters');
     expect(within(chapters).getAllByRole('heading', { level: 3 })).toHaveLength(20);
@@ -110,17 +113,81 @@ describe('AUTH-029: what a person can open', () => {
     expect(api.requests('/api/users/people/bart/access')).toHaveLength(1);
   });
 
-  it('a cut list says so', async () => {
-    answer = () => json({ byRole: false, chapters: list([item('c1', 'Lebka')], 1200), quizzes: list([]) });
+  it('finds by words in any order and without diacritics', async () => {
+    answer = () =>
+      json({
+        byRole: false,
+        publicSample: null,
+        chapters: list([item('c1', 'Kosti dolní končetiny')]),
+        quizzes: list([]),
+      });
+    show();
+    const chapters = await region('chapters');
+    for (const text of ['koncetiny kosti', 'DOLNI  kosti']) {
+      fireEvent.change(screen.getByRole('searchbox'), { target: { value: text } });
+      expect(within(chapters).getAllByRole('heading', { level: 3 }), text).toHaveLength(1);
+    }
+  });
+
+  it('a block the search empties says so; an empty list says it once', async () => {
+    answer = () =>
+      json({ byRole: false, publicSample: null, chapters: list([item('c1', 'Lebka')]), quizzes: list([]) });
+    show();
+    const chapters = await region('chapters');
+    const quizzes = await region('quizzes');
+    expect(within(quizzes).queryByText(i18n.t('people:empty'))).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'mozek' } });
+    expect(within(chapters).getByText(i18n.t('people:access.noneHere'))).toBeTruthy();
+    expect(within(quizzes).queryByText(i18n.t('people:access.noneHere'))).toBeNull();
+  });
+
+  it('says the public sample, the draft course and from when it opens again', async () => {
+    answer = () =>
+      json({
+        byRole: false,
+        publicSample: 'Srdce',
+        chapters: list([
+          item('c1', 'Lebka', {
+            againFrom: '2027-03-01T10:00:00Z',
+            sources: [source('everyone', { courseId: 'k1', courseName: 'Anatomie', courseDraft: true })],
+          }),
+        ]),
+        quizzes: list([]),
+      });
+    show();
+    const chapters = await region('chapters');
+    expect(chapters.textContent).toContain(`(${i18n.t('people:access.draftCourse')})`);
+    expect(chapters.textContent).toContain(i18n.t('people:access.again', { date: '1. 3. 2027' }).split('1')[0]);
+    expect(screen.getByText(i18n.t('people:access.publicSample', { name: 'Srdce' }))).toBeTruthy();
+  });
+
+  it('is asked for once: not again on focus or when the network comes back', async () => {
+    answer = () => json({ byRole: false, publicSample: null, chapters: list([]), quizzes: list([]) });
+    show();
+    await region('chapters');
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    focusManager.setFocused(undefined);
+    expect(api.requests('/api/users/people/bart/access')).toHaveLength(1);
+  });
+
+  it('a cut list says so, and a search that finds nothing concludes nothing', async () => {
+    answer = () =>
+      json({ byRole: false, publicSample: null, chapters: list([item('c1', 'Lebka')], 1200), quizzes: list([]) });
     show();
     const chapters = await region('chapters');
     expect(chapters.textContent).toContain(i18n.t('people:cappedMember', { shown: 1, total: 1200 }));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'x' } });
-    expect(screen.getByRole('status').textContent).toContain(i18n.t('people:access.searchCut'));
+    expect(screen.getByRole('status').textContent).toBe(i18n.t('people:access.searchCut'));
+    expect(within(chapters).queryByText(i18n.t('people:empty'))).toBeNull();
   });
 
   it('a teacher gets a sentence and no list', async () => {
-    answer = () => json({ byRole: true, chapters: list([]), quizzes: list([]) });
+    answer = () => json({ byRole: true, publicSample: null, chapters: list([]), quizzes: list([]) });
     show();
     expect(await screen.findByText(i18n.t('people:access.byRole'))).toBeTruthy();
     expect(screen.queryByRole('searchbox')).toBeNull();
@@ -131,7 +198,7 @@ describe('AUTH-029: what a person can open', () => {
     answer = () => problem(500);
     show();
     expect(await screen.findByText(i18n.t('people:access.failed'))).toBeTruthy();
-    answer = () => json({ byRole: false, chapters: list([]), quizzes: list([]) });
+    answer = () => json({ byRole: false, publicSample: null, chapters: list([]), quizzes: list([]) });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('people:error.retry') }));
     expect(await region('chapters')).toBeTruthy();
   });

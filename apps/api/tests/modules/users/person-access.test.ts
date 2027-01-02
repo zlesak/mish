@@ -61,12 +61,16 @@ const quiz = async (name: string, chapterId: string | null, publish = true): Pro
 
 const access = (userId: string, who: Who = carol) => c.call('get', `/api/users/people/${userId}/access`, who);
 
+const daysFromNow = (iso: string | null) =>
+  iso === null ? null : Math.round((Date.parse(iso) - Date.now()) / (24 * 60 * 60_000));
+
 interface Source {
   kind: string;
   groupId: string | null;
   groupName: string | null;
   courseId: string | null;
   courseName: string | null;
+  courseDraft: boolean;
   validFrom: string | null;
   validTo: string | null;
 }
@@ -74,6 +78,7 @@ interface Item {
   id: string;
   name: string;
   status: string;
+  againFrom: string | null;
   sources: Source[];
 }
 const byName = (items: Item[]) => new Map(items.map((i) => [i.name, i]));
@@ -99,6 +104,18 @@ beforeAll(async () => {
   await grantChapter(ids['ended']!, { type: 'user', userId: 'bart' }, { validFrom: day(-10), validTo: day(-1) });
   await grantChapter(ids['longAgo']!, { type: 'user', userId: 'bart' }, { validFrom: day(-400), validTo: day(-200) });
   await grantChapter(ids['upcoming']!, { type: 'group', groupId: group }, { validFrom: day(5) });
+  // Grants that follow on, that leave a gap, and ones of another time beside one that holds.
+  for (const name of ['followed', 'gap', 'longest', 'mixed']) ids[name] = await c.chapter(alice, name);
+  const toBart = { type: 'user', userId: 'bart' };
+  await grantChapter(ids['followed']!, toBart, { validTo: day(1) });
+  await grantChapter(ids['followed']!, toBart, { validFrom: day(0.5), validTo: day(60) });
+  await grantChapter(ids['gap']!, toBart, { validTo: day(1) });
+  await grantChapter(ids['gap']!, { type: 'group', groupId: group }, { validFrom: day(10) });
+  await grantChapter(ids['gap']!, { type: 'all-authenticated' }, { validFrom: day(-10), validTo: day(-1) });
+  await grantChapter(ids['longest']!, toBart, { validTo: day(60) });
+  await grantChapter(ids['longest']!, toBart, { validTo: day(1) });
+  await grantChapter(ids['mixed']!, toBart, { validFrom: day(-400), validTo: day(-200) });
+  await grantChapter(ids['mixed']!, { type: 'group', groupId: group }, { validFrom: day(-10), validTo: day(-1) });
   await grantChapter(ids['erik']!, { type: 'user', userId: 'erik' });
   await grantChapter(ids['unpublished']!, { type: 'user', userId: 'bart' });
   await grantChapter(ids['draft']!, { type: 'all-authenticated' });
@@ -151,7 +168,19 @@ describe('AUTH-029: the list is what the student really gets', () => {
     const res = await access('bart');
     const chapters = byName(res.body.chapters.elements as Item[]);
     expect([...chapters.keys()].sort()).toEqual(
-      ['course', 'draftCourse', 'ended', 'everyone', 'group', 'person', 'upcoming'].sort(),
+      [
+        'course',
+        'draftCourse',
+        'ended',
+        'everyone',
+        'followed',
+        'gap',
+        'group',
+        'longest',
+        'mixed',
+        'person',
+        'upcoming',
+      ].sort(),
     );
     expect(short(chapters.get('everyone'))).toEqual(['open', ['everyone||']]);
     expect(short(chapters.get('group'))).toEqual(['open', ['group||Skupina']]);
@@ -170,16 +199,66 @@ describe('AUTH-029: the list is what the student really gets', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/score|attempt|progress|result/i);
   });
 
+  it('grants that follow on end at the real end; after a gap the next start is named', async () => {
+    const chapters = byName((await access('bart')).body.chapters.elements as Item[]);
+    const of = (name: string) => {
+      const item = chapters.get(name)!;
+      return [
+        item.status,
+        daysFromNow(item.againFrom),
+        item.sources.map((s) => [s.kind, daysFromNow(s.validFrom), daysFromNow(s.validTo)]),
+      ];
+    };
+    // `daysFromNow` rounds half a day up.
+    expect(of('followed')).toEqual(['open', null, [['person', null, 60]]]);
+    expect(of('longest')).toEqual(['open', null, [['person', null, 60]]]);
+    // Neither the ended grant nor the one after the gap is a source of what holds now.
+    expect(of('gap')).toEqual(['open', 10, [['person', null, 1]]]);
+    // The grant that ended long ago is not shown beside the one that ended lately.
+    expect(of('mixed')).toEqual(['ended', null, [['group', -10, -1]]]);
+  });
+
+  it('marks a course that is still a draft', async () => {
+    const chapters = byName((await access('bart')).body.chapters.elements as Item[]);
+    expect(chapters.get('draftCourse')!.sources.map((s) => s.courseDraft)).toEqual([true]);
+    expect(chapters.get('course')!.sources.map((s) => s.courseDraft)).toEqual([false]);
+  });
+
+  it('names the public sample only when the student does not have that chapter open', async () => {
+    const mark = async (id: string) => {
+      const doc = await c.call('get', `/api/chapters/${id}`, carol);
+      const res = await c.call('put', `/api/chapters/${id}/public-sample`, carol, {
+        version: doc.body.version,
+        rightsConfirmed: true,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    expect((await access('bart')).body.publicSample).toBeNull();
+    await mark(ids['nobody']!);
+    expect((await access('bart')).body.publicSample).toBe('nobody');
+    await mark(ids['everyone']!);
+    expect((await access('bart')).body.publicSample).toBeNull();
+  });
+
+  it('a person without any role is not told to have more by a role: nothing is open', async () => {
+    await h.t.db
+      .collection<{ _id: string }>('users')
+      .insertOne({ _id: 'noone', name: 'Bez role', nameKey: 'bez role', roles: [], lastSeen: new Date() } as never);
+    const res = await access('noone');
+    expect([res.body.byRole, res.body.chapters.openTotal, res.body.quizzes.openTotal]).toEqual([false, 0, 0]);
+  });
+
   it('a student outside the group gets only what is theirs', async () => {
     const chapters = byName((await access('erik')).body.chapters.elements as Item[]);
-    expect([...chapters.keys()].sort()).toEqual(['draftCourse', 'erik', 'everyone']);
+    expect([...chapters.keys()].sort()).toEqual(['draftCourse', 'erik', 'everyone', 'gap']);
   });
 
   it('each list has a limit, with how many there are in all', async () => {
-    const list = await h.app
+    const view = await h.app
       .get(ChapterAccessSources)
-      .list({ sub: 'bart', roles: new Set(['student']) }, 1, new Date(day(-90)));
-    expect([list.openTotal, list.otherTotal, list.elements.map((e) => e.status)]).toEqual([5, 2, ['open', 'ended']]);
+      .view({ sub: 'bart', roles: new Set(['student']) }, new Date(day(-90)));
+    const list = await view.list(1);
+    expect([list.openTotal, list.otherTotal, list.elements.map((e) => e.status)]).toEqual([8, 3, ['open', 'ended']]);
   });
 });
 
@@ -196,6 +275,7 @@ describe('AUTH-029, AUD-014: who may ask and what is recorded', () => {
     const teacher = await access('alice');
     expect(teacher.body).toEqual({
       byRole: true,
+      publicSample: null,
       chapters: { openTotal: 0, otherTotal: 0, elements: [] },
       quizzes: { openTotal: 0, otherTotal: 0, elements: [] },
     });

@@ -153,6 +153,10 @@ export const getPersonAccessResponseQuizzesElementsMax = 2000;
 
 export const GetPersonAccessResponse = zod
   .object({
+    publicSample: zod
+      .string()
+      .nullable()
+      .describe('Název kapitoly veřejné ukázky, když ji osoba nemá mezi otevřenými: přečte si ji jako ukázku i tak.\n'),
     byRole: zod.boolean().describe('Učitel nebo správce; vidí víc díky roli a seznamy jsou prázdné.'),
     chapters: zod.object({
       openTotal: zod
@@ -169,6 +173,12 @@ export const GetPersonAccessResponse = zod
             id: zod.string(),
             name: zod.string(),
             status: zod.enum(['open', 'upcoming', 'ended']),
+            againFrom: zod.iso
+              .datetime({ offset: true })
+              .nullable()
+              .describe(
+                'U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji\ndrží otevřenou bez přerušení.\n',
+              ),
             sources: zod.array(
               zod.object({
                 kind: zod
@@ -181,6 +191,11 @@ export const GetPersonAccessResponse = zod
                   .nullable()
                   .describe('Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.'),
                 courseName: zod.string().nullable(),
+                courseDraft: zod
+                  .boolean()
+                  .describe(
+                    'Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře.',
+                  ),
                 validFrom: zod.iso.datetime({ offset: true }).nullable(),
                 validTo: zod.iso.datetime({ offset: true }).nullable(),
               }),
@@ -205,6 +220,12 @@ export const GetPersonAccessResponse = zod
             id: zod.string(),
             name: zod.string(),
             status: zod.enum(['open', 'upcoming', 'ended']),
+            againFrom: zod.iso
+              .datetime({ offset: true })
+              .nullable()
+              .describe(
+                'U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji\ndrží otevřenou bez přerušení.\n',
+              ),
             sources: zod.array(
               zod.object({
                 kind: zod
@@ -217,6 +238,11 @@ export const GetPersonAccessResponse = zod
                   .nullable()
                   .describe('Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.'),
                 courseName: zod.string().nullable(),
+                courseDraft: zod
+                  .boolean()
+                  .describe(
+                    'Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře.',
+                  ),
                 validFrom: zod.iso.datetime({ offset: true }).nullable(),
                 validTo: zod.iso.datetime({ offset: true }).nullable(),
               }),

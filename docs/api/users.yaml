@@ -169,6 +169,7 @@ paths:
                 $ref: '#/components/schemas/PersonAccess'
               example:
                 byRole: false
+                publicSample: null
                 chapters:
                   openTotal: 1
                   otherTotal: 0
@@ -176,12 +177,14 @@ paths:
                     - id: 6a6f1e2b9c0d4e5f8a1b2c3d
                       name: Lebka
                       status: open
+                      againFrom: null
                       sources:
                         - kind: group
                           groupId: g-1
                           groupName: 1. ročník
                           courseId: c-1
                           courseName: Anatomie
+                          courseDraft: false
                           validFrom: null
                           validTo: '2027-06-30T22:00:00Z'
                 quizzes:
@@ -191,12 +194,14 @@ paths:
                     - id: 6a6f1e2b9c0d4e5f8a1b2c3e
                       name: Opakování
                       status: open
+                      againFrom: null
                       sources:
                         - kind: no-chapter
                           groupId: null
                           groupName: null
                           courseId: null
                           courseName: null
+                          courseDraft: false
                           validFrom: null
                           validTo: null
         '401':
@@ -437,9 +442,13 @@ components:
     PersonAccess:
       type: object
       description: Co osoba může otevřít (AUTH-029).
-      required: [byRole, chapters, quizzes]
+      required: [byRole, publicSample, chapters, quizzes]
       additionalProperties: false
       properties:
+        publicSample:
+          type: [string, 'null']
+          description: |
+            Název kapitoly veřejné ukázky, když ji osoba nemá mezi otevřenými: přečte si ji jako ukázku i tak.
         byRole:
           type: boolean
           description: Učitel nebo správce; vidí víc díky roli a seznamy jsou prázdné.
@@ -470,7 +479,7 @@ components:
 
     AccessItem:
       type: object
-      required: [id, name, status, sources]
+      required: [id, name, status, againFrom, sources]
       additionalProperties: false
       properties:
         id:
@@ -480,6 +489,12 @@ components:
         status:
           type: string
           enum: [open, upcoming, ended]
+        againFrom:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            U otevřené položky, po které bude mezera: odkdy ji zase otevře. Zdroje otevřené položky jsou ty, které ji
+            drží otevřenou bez přerušení.
         sources:
           type: array
           items:
@@ -487,7 +502,7 @@ components:
 
     AccessSource:
       type: object
-      required: [kind, groupId, groupName, courseId, courseName, validFrom, validTo]
+      required: [kind, groupId, groupName, courseId, courseName, courseDraft, validFrom, validTo]
       additionalProperties: false
       properties:
         kind:
@@ -504,6 +519,9 @@ components:
           description: Kurz, ze kterého zpřístupnění je; `null` = zpřístupnění přímo na kapitole.
         courseName:
           type: [string, 'null']
+        courseDraft:
+          type: boolean
+          description: Kurz je koncept; jeho zpřístupnění na kapitoly platí (CRS-045), kurz sám student neotevře.
         validFrom:
           type: [string, 'null']
           format: date-time
