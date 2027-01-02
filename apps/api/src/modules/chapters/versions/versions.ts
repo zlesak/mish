@@ -3,21 +3,30 @@ import type { ChapterDocument } from '../chapter';
 import {
   CHAPTER_VERSIONS_COLLECTION,
   contentImageIds,
+  currentFacts,
   MAX_CHAPTER_VERSIONS,
   VERSION_TTL_MS,
   versionId,
   type ChapterVersionDocument,
+  type VersionFacts,
 } from './version';
 
 export const versionsCollection = (db: Db): Collection<ChapterVersionDocument> =>
   db.collection<ChapterVersionDocument>(CHAPTER_VERSIONS_COLLECTION);
 
-/** A version is live until its `expireAt` (the TTL monitor deletes it within a minute or so after). */
-const live = (now: Date) => ({ expireAt: { $gt: now } });
+/**
+ * A version is live until its `expireAt` (the TTL monitor deletes it within a minute or so after); a named one has none
+ * (CH-080) and the TTL index passes it by.
+ */
+const live = (now: Date) => ({ $or: [{ expireAt: null }, { expireAt: { $gt: now } }] });
+
+const expiry = (replacedAt: Date, label: string | null): Date | null =>
+  label === null ? new Date(replacedAt.getTime() + VERSION_TTL_MS) : null;
 
 /**
- * CH-042, in a save's transaction (`session` is required): the chapter's state before this save becomes a version,
- * then only the 20 newest versions of the chapter stay. A save that aborts takes both writes with it.
+ * CH-042, in a save's transaction (`session` is required): the chapter's state before this save becomes a version, with
+ * its name if it has one; of the versions without a name only the 20 newest stay. A save that aborts takes both writes
+ * with it.
  */
 export async function recordVersion(
   db: Db,
@@ -26,24 +35,26 @@ export async function recordVersion(
   now = new Date(),
 ): Promise<void> {
   const versions = versionsCollection(db);
+  const facts = currentFacts(before);
   await versions.insertOne(
     {
       _id: versionId(before._id, before.version),
       chapterId: before._id,
-      version: before.version,
-      name: before.name,
+      ...facts,
+      description: before.description,
       content: before.content,
+      mainModelId: before.mainModelId,
+      subchapterModels: before.subchapterModels,
+      mainAreas: before.mainAreas ?? [],
       imageIds: contentImageIds(before.content),
-      // A chapter saved before PV-13 has no record of its last saver (D8: none exists; a fallback, not a migration).
-      savedBy: before.savedBy ?? before.creatorId,
-      savedAt: before.savedAt ?? before.updated,
-      expireAt: new Date(now.getTime() + VERSION_TTL_MS),
+      replacedAt: now,
+      expireAt: expiry(now, facts.label),
     },
     { session },
   );
   const stale = await versions
     .find(
-      { chapterId: before._id },
+      { chapterId: before._id, label: null },
       { session, projection: { _id: 1 }, sort: { version: -1 }, skip: MAX_CHAPTER_VERSIONS },
     )
     .toArray();
@@ -55,6 +66,9 @@ export async function deleteVersionsOfChapter(db: Db, chapterId: string, session
   await versionsCollection(db).deleteMany({ chapterId }, { session });
 }
 
+/** What a list of versions leaves out: the content and what belongs to it. */
+const WITHOUT_CONTENT = { content: 0, subchapterModels: 0, mainAreas: 0, imageIds: 0 } as const;
+
 /** listChapterVersions: the newest first, without content. */
 export async function listVersions(
   db: Db,
@@ -62,12 +76,12 @@ export async function listVersions(
   page: number,
   size: number,
   now = new Date(),
-): Promise<{ total: number; elements: Omit<ChapterVersionDocument, 'content'>[] }> {
+): Promise<{ total: number; elements: VersionFacts[] }> {
   const where = { chapterId, ...live(now) };
   const versions = versionsCollection(db);
   const [elements, total] = await Promise.all([
     versions
-      .find(where, { projection: { content: 0 } })
+      .find(where, { projection: WITHOUT_CONTENT })
       .sort({ version: -1 })
       .skip(page * size)
       .limit(size)
@@ -87,8 +101,42 @@ export function findVersion(
   return versionsCollection(db).findOne({ _id: versionId(chapterId, version), ...live(now) });
 }
 
+/** CH-080: how many versions of the history other than `except` have a name. */
+export function countNamedVersions(db: Db, chapterId: string, except: number, session: ClientSession): Promise<number> {
+  return versionsCollection(db).countDocuments(
+    { chapterId, label: { $type: 'string' }, version: { $ne: except } },
+    { session },
+  );
+}
+
 /**
- * #388: every block id the chapter's history holds (at most 20 versions, so read whole; an expired version not yet
+ * CH-080: gives a live version its name, or takes it away (`null`): a named one does not expire, one without a name
+ * again expires 180 days after it was replaced. Null where the history has no such version.
+ */
+export async function labelVersion(
+  db: Db,
+  session: ClientSession,
+  chapterId: string,
+  version: number,
+  label: string | null,
+  now = new Date(),
+): Promise<VersionFacts | null> {
+  const versions = versionsCollection(db);
+  const found = await versions.findOne(
+    { _id: versionId(chapterId, version), ...live(now) },
+    { session, projection: WITHOUT_CONTENT },
+  );
+  if (found === null) return null;
+  await versions.updateOne(
+    { _id: found._id },
+    { $set: { label, expireAt: expiry(found.replacedAt, label) } },
+    { session },
+  );
+  return { ...found, label };
+}
+
+/**
+ * #388: every block id the chapter's history holds (at most 30 versions, so read whole; an expired version not yet
  * deleted counts too). An import gives its blocks ids outside these, so an id never names two subchapters.
  */
 export async function blockIdsInHistory(db: Db, chapterId: string): Promise<Set<string>> {

@@ -1099,6 +1099,25 @@ export interface ChapterVersionAuthor {
   name: string | null;
 }
 
+export interface ChapterVersionChanges {
+  /**
+   * Počet změn; celá přidaná, odebraná nebo přesunutá podkapitola je jedna.
+   * @minimum 0
+   */
+  changes: number;
+  /**
+   * Podkapitoly (i úvod) aspoň s jednou změnou.
+   * @minimum 0
+   */
+  subchapters: number;
+  /** @minimum 0 */
+  wordsAdded: number;
+  /** @minimum 0 */
+  wordsRemoved: number;
+  /** Změna byla příliš velká na porovnání všech slov; počty slov jsou přibližné. */
+  wordsApproximate: boolean;
+}
+
 /**
  * Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).
  */
@@ -1112,21 +1131,45 @@ export interface ChapterVersionSummary {
   savedBy: ChapterVersionAuthor;
   /** Název kapitoly v této verzi. */
   name: string;
+  /**
+   * Jméno, které verzi dal vyučující (CH-080); `null` = bez jména.
+   * @maxLength 80
+   * @nullable
+   */
+  label: string | null;
+  /** Co toto uložení změnilo proti předchozímu (CH-079); `null` u prvního uložení a když nešlo spočítat. */
+  changes: ChapterVersionChanges | null;
+}
+
+export interface ChapterVersionLabelInput {
+  /**
+   * Řídicí a neviditelné znaky se odstraní a mezery sjednotí, potom 1–80 znaků; `null` jméno zruší.
+   * @minLength 1
+   * @nullable
+   */
+  label: string | null;
 }
 
 /**
  * Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).
  */
 export type ChapterVersion = ChapterVersionSummary & {
+  /** @nullable */
+  description: string | null;
   content: ChapterContent;
+  mainModelId: Id;
+  subchapterModels: SubchapterModel[];
+  mainAreas: MainArea[];
 };
 
 /**
  * Stránka historie verzí kapitoly.
  */
 export type ChapterVersionPage = PageInfo & {
-  /** @maxItems 20 */
+  /** @maxItems 30 */
   elements: ChapterVersionSummary[];
+  /** Současný stav kapitoly; v `elements` ani v `total` není. */
+  current: ChapterVersionSummary;
 };
 
 /**

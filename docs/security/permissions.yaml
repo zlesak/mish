@@ -568,17 +568,18 @@ objects:
           učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru. Připojeno v PV-8 (listChapters?hasIssues=true).
         change: Nové po v1.
       read-history:
-        operations: [listChapterVersions, getChapterVersion]
+        operations: [listChapterVersions, getChapterVersion, setChapterVersionLabel]
         basis: ['#54', CH-042, CH-044, 'ADR 0009 R92']
         cells:
           teacher: { effect: allow, when: [owner], note: 'ne Q10 A: historie může nést smazané pasáže; jiný učitel 403' }
           admin:   { effect: allow }
         note: >-
-          Posledních 20 uložení kapitoly, nejdéle 180 dní (R92). Student nedostane nic (ROLE_REQUIRED), neexistující
+          Posledních 20 uložení kapitoly, nejdéle 180 dní (R92), a nejvýš 10 pojmenovaných verzí (CH-080). Pojmenovat verzi smí,
+          kdo smí historii číst. Student nedostane nic (ROLE_REQUIRED), neexistující
           kapitola 404. Implementuje PV-13.
         change: Nové po v1 (#54).
       read-history-collaborator:
-        operations: [listChapterVersions, getChapterVersion]
+        operations: [listChapterVersions, getChapterVersion, setChapterVersionLabel]
         basis: [CH-044, CH-046, 'ADR 0010 R106', 'ADR 0010 O5', T-SPK-R2]
         cells:
           teacher: { effect: allow, when: [chapter-editor], note: 'spoluautor čte celou historii, i pasáže smazané před tím, než právo dostal (přijaté riziko T-SPK-R2)' }

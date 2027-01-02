@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Inject, Param, Post, Query, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, UseInterceptors } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
 import type { z } from 'zod';
 import {
@@ -8,6 +8,7 @@ import {
   Operation,
   ProblemException,
   unwrap,
+  ZodBody,
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
@@ -16,12 +17,15 @@ import { ChapterLoader } from '../chapter.loader';
 import { ChaptersService } from '../chapters.service';
 import { OwnerDirectory } from '../ports';
 import {
+  currentFacts,
   restoreQuerySchema,
+  versionLabelSchema,
   versionListQuerySchema,
   versionNumberSchema,
-  type ChapterVersionDocument,
   type ChapterVersionSummaryView,
   type ChapterVersionView,
+  type VersionFacts,
+  type VersionLabelInput,
 } from './version';
 import { findVersion, listVersions } from './versions';
 import { OwnerNamesInterceptor } from '../../users';
@@ -61,11 +65,18 @@ export class ChapterVersionsController {
   async list(
     @LoadedResource() resource: ResourceFacts,
     @Query() raw: Record<string, unknown>,
-  ): Promise<{ total: number; page: number; elements: ChapterVersionSummaryView[] }> {
+  ): Promise<{
+    total: number;
+    page: number;
+    elements: ChapterVersionSummaryView[];
+    current: ChapterVersionSummaryView;
+  }> {
     const { page, size } = parse(versionListQuerySchema, raw);
-    const { total, elements } = await listVersions(this.mongo.db(), chapterOf(resource)._id, page, size);
-    const names = await this.names(elements);
-    return { total, page, elements: elements.map((v) => summary(v, names)) };
+    const chapter = chapterOf(resource);
+    const { total, elements } = await listVersions(this.mongo.db(), chapter._id, page, size);
+    const current = currentFacts(chapter);
+    const names = await this.names([current, ...elements]);
+    return { total, page, elements: elements.map((v) => summary(v, names)), current: summary(current, names) };
   }
 
   @Get(':versionNumber')
@@ -78,7 +89,24 @@ export class ChapterVersionsController {
     const version = await findVersion(this.mongo.db(), chapterOf(resource)._id, number);
     if (version === null) throw new ProblemException({ code: 'NOT_FOUND' });
     const names = await this.names([version]);
-    return { ...summary(version, names), content: version.content };
+    const { description, content, mainModelId, subchapterModels, mainAreas } = version;
+    return { ...summary(version, names), description, content, mainModelId, subchapterModels, mainAreas };
+  }
+
+  @Put(':versionNumber/label')
+  @Operation('setChapterVersionLabel', {
+    load: ChapterLoader,
+    audit: { action: 'chapter.version-label', entity: 'chapter' },
+  })
+  async label(
+    @LoadedResource() resource: ResourceFacts,
+    @Param('versionNumber') rawNumber: string,
+    @Body(new ZodBody(versionLabelSchema)) body: VersionLabelInput,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<ChapterVersionSummaryView> {
+    const number = parse(versionNumberSchema, rawNumber, 'versionNumber');
+    const facts = unwrap(await this.chapters.labelVersion(chapterOf(resource), number, body.label, principal));
+    return summary(facts, await this.names([facts]));
   }
 
   @Post(':versionNumber/restore')
@@ -101,20 +129,19 @@ export class ChapterVersionsController {
   }
 
   /** The savers' display names (null = unknown or erased, #110). */
-  private names(versions: readonly Pick<ChapterVersionDocument, 'savedBy'>[]): Promise<ReadonlyMap<string, string>> {
+  private names(versions: readonly Pick<VersionFacts, 'savedBy'>[]): Promise<ReadonlyMap<string, string>> {
     const ids = [...new Set(versions.map((v) => v.savedBy))];
     return ids.length === 0 ? Promise.resolve(new Map()) : this.owners.displayNames(ids);
   }
 }
 
-function summary(
-  v: Omit<ChapterVersionDocument, 'content'>,
-  names: ReadonlyMap<string, string>,
-): ChapterVersionSummaryView {
+function summary(v: VersionFacts, names: ReadonlyMap<string, string>): ChapterVersionSummaryView {
   return {
     version: v.version,
     savedAt: v.savedAt.toISOString(),
     savedBy: { id: v.savedBy, name: names.get(v.savedBy) ?? null },
     name: v.name,
+    label: v.label,
+    changes: v.changes,
   };
 }

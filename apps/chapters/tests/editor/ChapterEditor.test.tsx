@@ -2072,6 +2072,8 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     const list = await within(dialog).findByRole('list', { name: t('editor.history.list') });
     expect(within(list).getByText('Stehenní kost (dřív)')).toBeTruthy();
     expect(within(list).getByText(/Alice Nováková/)).toBeTruthy();
+    // CH-080: every version the history may hold, 20 and 10 named
+    expect(sent('GET', '/api/chapters/c1/versions')[0]!.url.searchParams.get('size')).toBe('30');
     await user().click(within(list).getByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
     const preview = await within(dialog).findByRole('region', { name: /Stehenní kost \(dřív\)/ });
     expect(preview.textContent).toContain('Starý úvod kapitoly.');

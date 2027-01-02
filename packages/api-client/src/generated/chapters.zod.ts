@@ -3637,8 +3637,10 @@ export const GetChapterCollaboratorImpactResponse = zod
 
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
- * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy), a navíc nejvýš 10
+ * pojmenovaných, které samy nemizí (CH-080). Každá verze nese číslo `version`, které kapitola měla po tom uložení,
+ * kdo a kdy ji uložil, název kapitoly, dané jméno (`label`) a co uložení změnilo (`changes`, CH-079). Současný stav
+ * není v `elements`, ale v `current` (i s tím, kdo a kdy ho uložil). Vlastník a správce
  * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
  * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
  * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
@@ -3682,7 +3684,27 @@ export const listChapterVersionsResponseOneTotalMin = 0;
 
 export const listChapterVersionsResponseOnePageMin = 0;
 
-export const listChapterVersionsResponseTwoElementsMax = 20;
+export const listChapterVersionsResponseTwoElementsItemLabelMax = 80;
+
+export const listChapterVersionsResponseTwoElementsItemChangesOneChangesMin = 0;
+
+export const listChapterVersionsResponseTwoElementsItemChangesOneSubchaptersMin = 0;
+
+export const listChapterVersionsResponseTwoElementsItemChangesOneWordsAddedMin = 0;
+
+export const listChapterVersionsResponseTwoElementsItemChangesOneWordsRemovedMin = 0;
+
+export const listChapterVersionsResponseTwoElementsMax = 30;
+
+export const listChapterVersionsResponseTwoCurrentOneLabelMax = 80;
+
+export const listChapterVersionsResponseTwoCurrentOneChangesOneChangesMin = 0;
+
+export const listChapterVersionsResponseTwoCurrentOneChangesOneSubchaptersMin = 0;
+
+export const listChapterVersionsResponseTwoCurrentOneChangesOneWordsAddedMin = 0;
+
+export const listChapterVersionsResponseTwoCurrentOneChangesOneWordsRemovedMin = 0;
 
 export const ListChapterVersionsResponse = zod
   .object({
@@ -3716,18 +3738,92 @@ export const ListChapterVersionsResponse = zod
                   'Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo\nsprávce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než\nkapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).\n',
                 ),
               name: zod.string().describe('Název kapitoly v této verzi.'),
+              label: zod
+                .string()
+                .max(listChapterVersionsResponseTwoElementsItemLabelMax)
+                .nullable()
+                .describe('Jméno, které verzi dal vyučující (CH-080); `null` = bez jména.'),
+              changes: zod
+                .union([
+                  zod.object({
+                    changes: zod
+                      .int()
+                      .min(listChapterVersionsResponseTwoElementsItemChangesOneChangesMin)
+                      .describe('Počet změn; celá přidaná, odebraná nebo přesunutá podkapitola je jedna.'),
+                    subchapters: zod
+                      .int()
+                      .min(listChapterVersionsResponseTwoElementsItemChangesOneSubchaptersMin)
+                      .describe('Podkapitoly (i úvod) aspoň s jednou změnou.'),
+                    wordsAdded: zod.int().min(listChapterVersionsResponseTwoElementsItemChangesOneWordsAddedMin),
+                    wordsRemoved: zod.int().min(listChapterVersionsResponseTwoElementsItemChangesOneWordsRemovedMin),
+                    wordsApproximate: zod
+                      .boolean()
+                      .describe('Změna byla příliš velká na porovnání všech slov; počty slov jsou přibližné.'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Co toto uložení změnilo proti předchozímu (CH-079); `null` u prvního uložení a když nešlo spočítat.',
+                ),
             })
             .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).'),
         )
         .max(listChapterVersionsResponseTwoElementsMax),
+      current: zod
+        .object({
+          version: zod.int().min(1).describe('Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).'),
+          savedAt: zod.iso.datetime({ offset: true }),
+          savedBy: zod
+            .object({
+              id: zod.string().describe('Claim `sub`.'),
+              name: zod
+                .string()
+                .nullable()
+                .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
+            })
+            .describe(
+              'Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo\nsprávce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než\nkapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).\n',
+            ),
+          name: zod.string().describe('Název kapitoly v této verzi.'),
+          label: zod
+            .string()
+            .max(listChapterVersionsResponseTwoCurrentOneLabelMax)
+            .nullable()
+            .describe('Jméno, které verzi dal vyučující (CH-080); `null` = bez jména.'),
+          changes: zod
+            .union([
+              zod.object({
+                changes: zod
+                  .int()
+                  .min(listChapterVersionsResponseTwoCurrentOneChangesOneChangesMin)
+                  .describe('Počet změn; celá přidaná, odebraná nebo přesunutá podkapitola je jedna.'),
+                subchapters: zod
+                  .int()
+                  .min(listChapterVersionsResponseTwoCurrentOneChangesOneSubchaptersMin)
+                  .describe('Podkapitoly (i úvod) aspoň s jednou změnou.'),
+                wordsAdded: zod.int().min(listChapterVersionsResponseTwoCurrentOneChangesOneWordsAddedMin),
+                wordsRemoved: zod.int().min(listChapterVersionsResponseTwoCurrentOneChangesOneWordsRemovedMin),
+                wordsApproximate: zod
+                  .boolean()
+                  .describe('Změna byla příliš velká na porovnání všech slov; počty slov jsou přibližné.'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Co toto uložení změnilo proti předchozímu (CH-079); `null` u prvního uložení a když nešlo spočítat.',
+            ),
+        })
+        .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).')
+        .describe('Současný stav kapitoly; v `elements` ani v `total` není.'),
     }),
   )
   .describe('Stránka historie verzí kapitoly.');
 
 /**
  * **Po v1, implementuje PV-13** (R92, CH-042). Název a obsah kapitoly, jak byly uložené ve verzi `versionNumber`
- * (náhled jen ke čtení). Modely podkapitol a zpřístupnění historie nenese. Kdo smí: jako
- * `listChapterVersions`; verze mimo historii (starší než 20 uložení nebo 180 dní) `404`.
+ * (náhled jen ke čtení). Zpřístupnění historie nenese. Kdo smí: jako
+ * `listChapterVersions`; verze mimo historii (bez jména a starší než 20 uložení nebo 180 dní) `404`.
+ * Nese vše, co kapitola drží s obsahem: popis, výchozí model, modely podkapitol a hlavní oblasti.
  * @summary Obsah jedné verze kapitoly (Po v1, implementuje PV-13)
  */
 export const getChapterVersionPathChapterIdMax = 64;
@@ -3747,8 +3843,30 @@ export const GetChapterVersionParams = zod.object({
     .describe('Číslo verze kapitoly z historie (`ChapterVersionSummary.version`, Po v1, R92).'),
 });
 
+export const getChapterVersionResponseOneLabelMax = 80;
+
+export const getChapterVersionResponseOneChangesOneChangesMin = 0;
+
+export const getChapterVersionResponseOneChangesOneSubchaptersMin = 0;
+
+export const getChapterVersionResponseOneChangesOneWordsAddedMin = 0;
+
+export const getChapterVersionResponseOneChangesOneWordsRemovedMin = 0;
+
 export const getChapterVersionResponseTwoContentBlocksItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getChapterVersionResponseTwoContentBlocksMax = 2000;
+
+export const getChapterVersionResponseTwoMainModelIdMax = 64;
+
+export const getChapterVersionResponseTwoMainModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterVersionResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterVersionResponseTwoSubchapterModelsItemModelIdMax = 64;
+
+export const getChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterVersionResponseTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterVersionResponseTwoMainAreasItemTextureIdMax = 64;
+
+export const getChapterVersionResponseTwoMainAreasItemAreaIdMax = 64;
 
 export const GetChapterVersionResponse = zod
   .object({
@@ -3766,10 +3884,36 @@ export const GetChapterVersionResponse = zod
         'Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo\nsprávce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než\nkapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).\n',
       ),
     name: zod.string().describe('Název kapitoly v této verzi.'),
+    label: zod
+      .string()
+      .max(getChapterVersionResponseOneLabelMax)
+      .nullable()
+      .describe('Jméno, které verzi dal vyučující (CH-080); `null` = bez jména.'),
+    changes: zod
+      .union([
+        zod.object({
+          changes: zod
+            .int()
+            .min(getChapterVersionResponseOneChangesOneChangesMin)
+            .describe('Počet změn; celá přidaná, odebraná nebo přesunutá podkapitola je jedna.'),
+          subchapters: zod
+            .int()
+            .min(getChapterVersionResponseOneChangesOneSubchaptersMin)
+            .describe('Podkapitoly (i úvod) aspoň s jednou změnou.'),
+          wordsAdded: zod.int().min(getChapterVersionResponseOneChangesOneWordsAddedMin),
+          wordsRemoved: zod.int().min(getChapterVersionResponseOneChangesOneWordsRemovedMin),
+          wordsApproximate: zod
+            .boolean()
+            .describe('Změna byla příliš velká na porovnání všech slov; počty slov jsou přibližné.'),
+        }),
+        zod.null(),
+      ])
+      .describe('Co toto uložení změnilo proti předchozímu (CH-079); `null` u prvního uložení a když nešlo spočítat.'),
   })
   .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).')
   .and(
     zod.object({
+      description: zod.string().nullable(),
       content: zod
         .object({
           time: zod.int().optional().describe('Čas uložení v editoru (ms), jen informativní.'),
@@ -3796,16 +3940,158 @@ export const GetChapterVersionResponse = zod
         .describe(
           'Dokument Editor.js (`OutputData`). Bloky a jejich `data` pro nástroje v1 (ADR 0005 R33) určuje\nzod schéma v `@mish/content`; server každý zápis ověří a inline HTML očistí whitelistem (ADR 0005\nR34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky\njsou ve v1 data URL s limitem a povinným popisem (`alt`).\n\n**Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se\nstejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,\nprázdné vynechá a bez jediného údaje klíč `credit` neuloží.\n\n**v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo\ndata URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry\n`width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo\nkapitolu ukládá, splňovat `image-chapter-access` (FILE-026): jeho vlastní dosud nepoužitý obrázek, nebo obrázek\nuž použitý v kapitole, kterou smí číst; neexistující nebo cizí nepoužitý obrázek je `422 CONTENT_INVALID`\n(`errors[].code` `IMAGE_NOT_FOUND`, `pointer` na blok). Editor (od V11-6) každý obrázek, i vložený jako data URL, nahraje sám\npřes `uploadChapterImage` a ukládá jen id. **Blok s data URL (`data.file.url`) server odmítne** (#234):\n`422 CONTENT_INVALID`, `errors[].pointer` `/content/blocks/<i>/data/file/url`, `errors[].params.reason`\n`image-data-url`; nic se nenahraje, nescanuje ani neuloží a data URL se nikdy nepřevádí na soubor (klient\nobrázek nejdřív nahraje a pošle `file.imageId`). `width`/`height` doplní server z uloženého\nobrázku. Uložený dokument (obrázky jako id) má nejvýš 2 MiB (dříve\n16 MiB), jinak `422 CONTENT_INVALID` `document-too-large`; stejně velký je i požadavek uložení (od V11-6, dříve\n16 MiB kvůli data URL), větší je `413 CHAPTER_TOO_LARGE` (`params.maxMegabytes`) ještě před zpracováním.\n\n**Odkaz na oblast modelu** (`mark.texture-link` v inline HTML bloku, [ADR 0009](../adr/0009-po-v1.md) R88,\nCH-037) nese `data-model-id`, `data-texture-id` (trvalé id textury, `Texture.id`) a `data-area-id` (trvalé id\noblasti, `TextureArea.areaId`); barvu pro zvýraznění vezme čtečka z aktuálních oblastí modelu. Jiné atributy\nserver zahodí; odkaz bez `data-area-id` (starý odkaz s barvou) zůstane jen textem. Změna jen barvy nebo názvu\noblasti odkaz nerozbije\n(automatické přepojení); odkaz na odebranou oblast je rozbitý (nález kontroly, `issueCount`, CH-039).\n',
         ),
+      mainModelId: zod
+        .string()
+        .min(1)
+        .max(getChapterVersionResponseTwoMainModelIdMax)
+        .regex(getChapterVersionResponseTwoMainModelIdRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+        ),
+      subchapterModels: zod.array(
+        zod
+          .object({
+            headingBlockId: zod
+              .string()
+              .regex(getChapterVersionResponseTwoSubchapterModelsItemHeadingBlockIdRegExp)
+              .describe('`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'),
+            modelId: zod
+              .string()
+              .min(1)
+              .max(getChapterVersionResponseTwoSubchapterModelsItemModelIdMax)
+              .regex(getChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+              ),
+          })
+          .describe(
+            'Model podkapitoly (#50): podkapitola je nadpis 1. úrovně, určený id svého bloku, ne textem nadpisu.\nPodkapitola bez záznamu zobrazuje výchozí model kapitoly (CH-020).\n',
+          ),
+      ),
+      mainAreas: zod.array(
+        zod
+          .object({
+            headingBlockId: zod
+              .string()
+              .regex(getChapterVersionResponseTwoMainAreasItemHeadingBlockIdRegExp)
+              .nullable()
+              .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+            textureId: zod
+              .string()
+              .min(1)
+              .max(getChapterVersionResponseTwoMainAreasItemTextureIdMax)
+              .describe('`Texture.id` z modelu.'),
+            areaId: zod
+              .string()
+              .min(1)
+              .max(getChapterVersionResponseTwoMainAreasItemAreaIdMax)
+              .describe(
+                '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+              ),
+          })
+          .describe(
+            'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+          ),
+      ),
     }),
   )
   .describe('Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).');
 
 /**
+ * Dá jméno verzi z historie nebo současnému stavu (`versionNumber` = `version` kapitoly), `label: null` ho zruší.
+ * Z jména se odstraní řídicí a neviditelné znaky, mezery se sjednotí a musí zbýt 1–80 znaků. Kapitola má nejvýš 10 pojmenovaných verzí včetně současné,
+ * další je `422` s `errors[].code` `VERSION_LABEL_LIMIT_REACHED` (`params.maxNamedVersions`). Pojmenovaná verze se
+ * sama neodstraní a nepočítá se do 20; po zrušení jména pro ni zase platí obě meze (180 dní od nahrazení hned,
+ * 20 verzí při dalším uložení). Není to uložení: `version` ani `updated` kapitoly se nemění. Smí, kdo smí historii
+ * číst (`chapter.read-history`, `chapter.read-history-collaborator`); právo se rozhodne znovu v transakci zápisu.
+ * Verze, která v historii není ani není současná, je `404`. Zapisuje audit `chapter.version-label`.
+ * @summary Pojmenování verze kapitoly nebo zrušení jména (CH-080)
+ */
+export const setChapterVersionLabelPathChapterIdMax = 64;
+
+export const setChapterVersionLabelPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetChapterVersionLabelParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(setChapterVersionLabelPathChapterIdMax)
+    .regex(setChapterVersionLabelPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+  versionNumber: zod
+    .int()
+    .min(1)
+    .describe('Číslo verze kapitoly z historie (`ChapterVersionSummary.version`, Po v1, R92).'),
+});
+
+export const SetChapterVersionLabelBody = zod.object({
+  label: zod
+    .string()
+    .min(1)
+    .nullable()
+    .describe('Řídicí a neviditelné znaky se odstraní a mezery sjednotí, potom 1–80 znaků; `null` jméno zruší.'),
+});
+
+export const setChapterVersionLabelResponseLabelMax = 80;
+
+export const setChapterVersionLabelResponseChangesOneChangesMin = 0;
+
+export const setChapterVersionLabelResponseChangesOneSubchaptersMin = 0;
+
+export const setChapterVersionLabelResponseChangesOneWordsAddedMin = 0;
+
+export const setChapterVersionLabelResponseChangesOneWordsRemovedMin = 0;
+
+export const SetChapterVersionLabelResponse = zod
+  .object({
+    version: zod.int().min(1).describe('Verze kapitoly po tomto uložení (stejné číslo jako `version` kapitoly).'),
+    savedAt: zod.iso.datetime({ offset: true }),
+    savedBy: zod
+      .object({
+        id: zod.string().describe('Claim `sub`.'),
+        name: zod
+          .string()
+          .nullable()
+          .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
+      })
+      .describe(
+        'Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo\nsprávce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než\nkapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).\n',
+      ),
+    name: zod.string().describe('Název kapitoly v této verzi.'),
+    label: zod
+      .string()
+      .max(setChapterVersionLabelResponseLabelMax)
+      .nullable()
+      .describe('Jméno, které verzi dal vyučující (CH-080); `null` = bez jména.'),
+    changes: zod
+      .union([
+        zod.object({
+          changes: zod
+            .int()
+            .min(setChapterVersionLabelResponseChangesOneChangesMin)
+            .describe('Počet změn; celá přidaná, odebraná nebo přesunutá podkapitola je jedna.'),
+          subchapters: zod
+            .int()
+            .min(setChapterVersionLabelResponseChangesOneSubchaptersMin)
+            .describe('Podkapitoly (i úvod) aspoň s jednou změnou.'),
+          wordsAdded: zod.int().min(setChapterVersionLabelResponseChangesOneWordsAddedMin),
+          wordsRemoved: zod.int().min(setChapterVersionLabelResponseChangesOneWordsRemovedMin),
+          wordsApproximate: zod
+            .boolean()
+            .describe('Změna byla příliš velká na porovnání všech slov; počty slov jsou přibližné.'),
+        }),
+        zod.null(),
+      ])
+      .describe('Co toto uložení změnilo proti předchozímu (CH-079); `null` u prvního uložení a když nešlo spočítat.'),
+  })
+  .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).');
+
+/**
  * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber`
  * přes stejnou validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly,
  * CH-*); stav, popis, výchozí model a zpřístupnění se nemění; model podkapitoly zůstane u každého nadpisu,
- * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a historie je nevrátí (verze drží jen název
- * a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
+ * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a obnova je z historie nevrací (vrací jen
+ * název a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
  * kapitoly, kterou uživatel viděl (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě
  * `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí název a obsah zůstanou
  * v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:

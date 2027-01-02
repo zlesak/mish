@@ -35,10 +35,16 @@ import { IMAGE_VIRUS_SCANNER } from '../../../../src/modules/chapters/images/ima
 import {
   CHAPTER_VERSIONS_COLLECTION,
   MAX_CHAPTER_VERSIONS,
+  MAX_NAMED_VERSIONS,
   VERSION_TTL_MS,
   type ChapterVersionDocument,
 } from '../../../../src/modules/chapters/versions/version';
-import { chaptersHoldingInHistory, HISTORY_HOLDERS_BATCH } from '../../../../src/modules/chapters/versions/versions';
+import * as summaries from '../../../../src/modules/chapters/versions/changes';
+import {
+  chaptersHoldingInHistory,
+  findVersion,
+  HISTORY_HOLDERS_BATCH,
+} from '../../../../src/modules/chapters/versions/versions';
 
 // PV-13 (#54, ADR 0009 R92): the version history of a chapter end to end on a Testcontainers Mongo replica set, with
 // the real migrations and the real image store. CH-042 (every save writes the previous state in its transaction, 20
@@ -276,8 +282,8 @@ describe('CH-042: every save writes the previous state to the history, in its tr
     await saved(id, 2, 'Text 3');
     const stored = await versions().findOne({ chapterId: id, version: 1 });
     // kept for 180 days from the moment it stopped being the current state
-    expect(stored!.expireAt.getTime() - Date.now()).toBeGreaterThan(VERSION_TTL_MS - 60_000);
-    expect(stored!.expireAt.getTime() - Date.now()).toBeLessThanOrEqual(VERSION_TTL_MS);
+    expect(stored!.expireAt!.getTime() - Date.now()).toBeGreaterThan(VERSION_TTL_MS - 60_000);
+    expect(stored!.expireAt!.getTime() - Date.now()).toBeLessThanOrEqual(VERSION_TTL_MS);
     await versions().updateOne({ _id: stored!._id }, { $set: { expireAt: new Date(Date.now() - 1000) } });
     expect((await list(id)).body.elements.map((e: { version: number }) => e.version)).toEqual([2]);
     expect((await getVersion(id, 1)).status).toBe(404);
@@ -712,5 +718,243 @@ describe('#347 (CH-044): an image only the history holds can be read by whoever 
     const res = await save(danas, 1, 'Text', { content: { blocks: [para('p1', 'x'), imageBlock('i1', kept)] } }, carol);
     expect(res.status, JSON.stringify(res.body)).toBe(422);
     expect(res.body.errors[0].code).toBe('IMAGE_NOT_FOUND');
+  });
+});
+
+// ------------------------------------------------------------------------------- what a version holds and says
+
+const named = async (id: string, n: number, label: string | null, who = alice) =>
+  http()
+    .put(`/api/chapters/${id}/versions/${n}/label`)
+    .set(await who())
+    .send({ label });
+
+describe('CH-042: a version holds everything the chapter keeps with its content', () => {
+  it('description, default model, subchapter models and main areas of the replaced state', async () => {
+    const content = { blocks: [para('p1', 'Úvod'), h('h1', 1, 'Mozkovna')] };
+    const mainAreas = [{ headingBlockId: null, textureId: 't1', areaId: areaIdOf('#ff0000') }];
+    const subchapterModels = [{ headingBlockId: 'h1', modelId: 'm-pub2' }];
+    const id = await create({ content, mainAreas, subchapterModels, description: 'Starý popis' });
+    await saved(id, 1, 'x', { mainModelId: 'm-pub2', description: null });
+    const res = await getVersion(id, 1);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      description: 'Starý popis',
+      mainModelId: 'm-pub',
+      subchapterModels,
+      mainAreas,
+      label: null,
+      changes: null,
+    });
+  });
+});
+
+describe('CH-079: a save stores what it changed against the previous state', () => {
+  const facts = { changes: 1, subchapters: 1, wordsAdded: 1, wordsRemoved: 0, wordsApproximate: false };
+
+  it('the current state carries the summary of its save and keeps it in the history; the first save has none', async () => {
+    const id = await create();
+    let res = await list(id);
+    expect(res.body.current).toMatchObject({
+      version: 1,
+      changes: null,
+      savedBy: { id: 'alice', name: 'Alice Nováková' },
+    });
+    await saved(id, 1, 'Text 1 navíc', {}, carol);
+    res = await list(id);
+    expect(res.body.current).toMatchObject({
+      version: 2,
+      name: 'Lebka',
+      changes: facts,
+      savedBy: { id: 'carol', name: 'Carol Správcová' },
+    });
+    expect(Date.parse(res.body.current.savedAt)).toBeGreaterThan(0);
+    expect(res.body.total).toBe(1);
+    await saved(id, 2, 'Text 1 navíc');
+    res = await list(id);
+    expect(res.body.elements.map((e: { changes: unknown }) => e.changes)).toEqual([facts, null]);
+    expect(res.body.current.changes).toMatchObject({ changes: 0, subchapters: 0 });
+    expect((await getVersion(id, 2)).body.changes).toEqual(facts);
+  });
+
+  it('a subchapter model and a renamed chapter count as changes; a restore counts too', async () => {
+    const content = { blocks: [h('h1', 1, 'Mozkovna')] };
+    const id = await create({ content });
+    await saved(id, 1, '', {
+      content,
+      name: 'Lebka 2',
+      subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-pub2' }],
+    });
+    expect((await list(id)).body.current.changes).toMatchObject({ changes: 2, subchapters: 1 });
+    expect((await restore(id, 1, 2)).status).toBe(200);
+    // the restore keeps the model of the heading (CH-043): only the name changes back
+    expect((await list(id)).body.current.changes).toMatchObject({ changes: 1, subchapters: 0 });
+  });
+
+  it('a summary that cannot be counted does not fail the save', async () => {
+    const id = await create();
+    const failing = vi.spyOn(summaries, 'saveChanges').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    await saved(id, 1, 'Text 2');
+    expect(failing).toHaveBeenCalledOnce();
+    failing.mockRestore();
+    expect((await list(id)).body.current.changes).toBeNull();
+  });
+});
+
+describe('CH-080: naming a version', () => {
+  it('names a version of the history and the current one, trimmed; null takes the name away; nothing is saved', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    const before = (await chapters().findOne({ _id: id }))!;
+    const old = await named(id, 1, '  Před zkouškou  ');
+    expect(old.status, JSON.stringify(old.body)).toBe(200);
+    expect(old.body).toMatchObject({ version: 1, label: 'Před zkouškou', savedBy: { name: 'Alice Nováková' } });
+    expect((await named(id, 2, 'Současná', carol)).body).toMatchObject({ version: 2, label: 'Současná' });
+    const after = (await chapters().findOne({ _id: id }))!;
+    expect([after.version, after.updated]).toEqual([before.version, before.updated]);
+    let res = await list(id);
+    expect(res.body.elements[0].label).toBe('Před zkouškou');
+    expect(res.body.current.label).toBe('Současná');
+    // the name goes to the history with its state; the new current state has none
+    await saved(id, 2, 'Text 3');
+    res = await list(id);
+    expect(res.body.elements.map((e: { label: unknown }) => e.label)).toEqual(['Současná', 'Před zkouškou']);
+    expect(res.body.current.label).toBeNull();
+    expect((await versions().findOne({ chapterId: id, version: 2 }))!.expireAt).toBeNull();
+    expect((await named(id, 1, null)).body.label).toBeNull();
+    const cleared = (await versions().findOne({ chapterId: id, version: 1 }))!;
+    expect(cleared.expireAt!.getTime()).toBe(cleared.replacedAt.getTime() + VERSION_TTL_MS);
+    const audit = log
+      .lines()
+      .filter((l) => l['event.action'] === 'chapter.version-label' && l['mish.entity.id'] === id);
+    expect(audit).toHaveLength(3);
+  });
+
+  it('a name of only spaces or over 80 characters → 400; a version the chapter does not have → 404', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    for (const label of ['   ', 'x'.repeat(81)]) expect((await named(id, 1, label)).status).toBe(400);
+    expect((await named(id, 1, 'x'.repeat(80))).status).toBe(200);
+    expect((await named(id, 3, 'x')).status).toBe(404);
+    expect((await named('nope', 1, 'x')).status).toBe(404);
+    await versions().updateOne({ chapterId: id }, { $set: { expireAt: new Date(Date.now() - 1000), label: null } });
+    expect((await named(id, 1, 'x')).status).toBe(404);
+  });
+
+  it('who may read the history may name: a co-author yes; another teacher, `share` and a student 403', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    for (const who of [dana, bart]) expect((await named(id, 1, 'x', who)).status).toBe(403);
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right: 'share' }] } });
+    expect((await named(id, 1, 'x', dana)).status).toBe(403);
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right: 'edit' }] } });
+    expect((await named(id, 1, 'x', dana)).status).toBe(200);
+  });
+
+  it('control and invisible characters are left out as in display names; a name of nothing else → 400', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    const res = await named(id, 1, '\u202EPřed\u0000\n\tzkouškou\u2066\u200B');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.label).toBe('Před zkouškou');
+    for (const label of ['\u200B', '\u0000', '\u202E\u2066', ' \n\t ']) {
+      expect((await named(id, 1, label)).status, JSON.stringify(label)).toBe(400);
+    }
+    expect((await list(id)).body.elements[0].label).toBe('Před zkouškou');
+  });
+
+  it('T-B7-15: the right taken away between the guard and the naming → 403, nothing named, audited as denied', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right: 'edit' }] } });
+    const original = Collection.prototype.findOneAndUpdate;
+    const revoking = vi.spyOn(Collection.prototype, 'findOneAndUpdate').mockImplementationOnce(async function (
+      this: Collection,
+      ...args: unknown[]
+    ) {
+      await chapters().updateOne({ _id: id }, { $set: { collaborators: [] } });
+      return (original as (...a: unknown[]) => Promise<never>).apply(this, args);
+    });
+    const res = await named(id, 1, 'x', dana);
+    revoking.mockRestore();
+    expect(res.status, JSON.stringify(res.body)).toBe(403);
+    expect(res.body.code).toBe('NOT_PERMITTED');
+    expect((await versions().findOne({ chapterId: id, version: 1 }))!.label).toBeNull();
+    const audit = log
+      .lines()
+      .filter((l) => l['event.action'] === 'chapter.version-label' && l['mish.entity.id'] === id);
+    expect(audit.map((l) => l['event.outcome'])).toEqual(['denied']);
+  });
+
+  /** A chapter at version 12 (history 1…11) with versions 1…9 and the current one named. */
+  async function full(): Promise<string> {
+    const id = await create();
+    for (let v = 1; v <= 11; v++) await saved(id, v, `Text ${v + 1}`);
+    for (let v = 1; v <= 9; v++) expect((await named(id, v, `V${v}`)).status).toBe(200);
+    expect((await named(id, 12, 'Teď')).status).toBe(200);
+    return id;
+  }
+
+  it(`at most ${MAX_NAMED_VERSIONS}, the current one included; renaming and clearing still work`, async () => {
+    const id = await full();
+    const refused = await named(id, 10, 'x');
+    expect(refused.status).toBe(422);
+    expect(refused.body.errors).toEqual([
+      { pointer: '/label', code: 'VERSION_LABEL_LIMIT_REACHED', params: { maxNamedVersions: 10 } },
+    ]);
+    expect((await named(id, 1, 'Jinak')).status).toBe(200);
+    expect((await named(id, 12, 'Jinak')).status).toBe(200);
+    expect((await named(id, 12, null)).status).toBe(200);
+    expect((await named(id, 10, 'x')).status).toBe(200);
+    expect((await named(id, 12, 'x')).status).toBe(422);
+    // a version the chapter does not have is not found, limit reached or not
+    expect((await named(id, 99, 'x')).status).toBe(404);
+  });
+
+  it('namings at the same time do not pass the limit', async () => {
+    const id = await full();
+    expect((await named(id, 12, null)).status).toBe(200);
+    const results = await Promise.all([named(id, 10, 'a'), named(id, 11, 'b'), named(id, 12, 'c')]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 422, 422]);
+    const now = (await chapters().findOne({ _id: id }))!;
+    const count = await versions().countDocuments({ chapterId: id, label: { $type: 'string' } });
+    expect(count + (now.savedLabel ? 1 : 0)).toBe(MAX_NAMED_VERSIONS);
+  });
+
+  it('a named version outlives the 20 and the 180 days, and does not use up the 20; without a name it is trimmed', async () => {
+    const kept = await uploaded();
+    const id = await create({ content: { blocks: [para('p1', 'Lebka.'), imageBlock('i1', kept)] } });
+    await saved(id, 1, 'Text 2');
+    await named(id, 1, 'Ponechat');
+    for (let v = 2; v <= 22; v++) await saved(id, v, `Text ${v + 1}`);
+    let res = await list(id, alice, '?size=30');
+    expect(res.body.total).toBe(21);
+    expect(res.body.elements.map((e: { version: number }) => e.version)).toEqual([
+      ...Array.from({ length: 20 }, (_, i) => 22 - i),
+      1,
+    ]);
+    // far past 180 days: the name keeps it, and its image
+    const later = () => new Date(Date.now() + VERSION_TTL_MS + 48 * 3600_000);
+    await imageCleanupTask(later).run({ db: t.db, signal: new AbortController().signal });
+    expect(await images().findOne({ _id: kept })).not.toBeNull();
+    expect(await findVersion(t.db, id, 1, later())).not.toBeNull();
+    await named(id, 1, null);
+    expect(await findVersion(t.db, id, 1, later())).toBeNull();
+    await saved(id, 23, 'Text 24');
+    res = await list(id, alice, '?size=30');
+    expect(res.body.total).toBe(20);
+    expect((await getVersion(id, 1)).status).toBe(404);
+  });
+
+  it('deleting the chapter deletes its named versions too', async () => {
+    const id = await create();
+    await saved(id, 1, 'Text 2');
+    await named(id, 1, 'Ponechat');
+    await http()
+      .delete(`/api/chapters/${id}?version=2`)
+      .set(await alice());
+    expect(await versions().countDocuments({ chapterId: id })).toBe(0);
   });
 });

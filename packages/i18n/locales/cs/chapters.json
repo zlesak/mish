@@ -624,7 +624,10 @@
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
       "confirmAreas": "{count, plural, one {Po obnovení verze {version} nejde zachovat hlavní oblast, odebere se:} few {Po obnovení verze {version} nejdou zachovat # hlavní oblasti, odeberou se:} other {Po obnovení verze {version} nejde zachovat # hlavních oblastí, odeberou se:}}",
       "confirmArea": "{row}: {area}",
-      "areasUnchecked": "Oblasti modelů se nepodařilo zkontrolovat, obnovení může odebrat i další hlavní oblasti."
+      "areasUnchecked": "Oblasti modelů se nepodařilo zkontrolovat, obnovení může odebrat i další hlavní oblasti.",
+      "errors": {
+        "VERSION_LABEL_LIMIT_REACHED": "Kapitola má nejvýš {max} pojmenovaných verzí. Zrušte jméno u verze, kterou už nepotřebujete."
+      }
     },
     "left": {
       "notSaved": "Kapitola nebyla uložena",

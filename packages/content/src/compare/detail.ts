@@ -13,7 +13,7 @@ interface Item {
   readonly depth: number;
 }
 
-function items(value: unknown, depth = 0, out: Item[] = []): Item[] {
+export function items(value: unknown, depth = 0, out: Item[] = []): Item[] {
   for (const item of list(value)) {
     if (typeof item === 'string') out.push({ content: item, depth });
     else {
@@ -48,7 +48,7 @@ function listDiff(older: Fields, newer: Fields): ItemDiff[] {
   });
 }
 
-const rows = (data: Fields): string[][] => list(data['content']).map((row) => list(row).map(str));
+export const rows = (data: Fields): string[][] => list(data['content']).map((row) => list(row).map(str));
 
 function tableDiff(older: Fields, newer: Fields): RowDiff[] {
   const a = rows(older);
