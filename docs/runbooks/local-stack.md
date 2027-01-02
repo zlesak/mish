@@ -111,6 +111,8 @@ docker compose -f infra/compose.yaml exec keycloak /opt/keycloak/bin/kcadm.sh \
 
 ### Administrace Keycloaku
 
+Přidání uživatele a role: [accounts.md](accounts.md).
+
 Administrátorská konzole a admin REST API Keycloaku (`/auth/admin…`) a realm `master` nejsou přes
 nginx dostupné: brána odpoví 404 sama, bez předání Keycloaku, a to v každém zápisu, který nginx
 normalizuje na tuto cestu (bez koncového lomítka, s dotazem, se zdvojeným lomítkem, s `./..`, s `%XX`,

@@ -15,7 +15,8 @@ jen soubor s konfigurací. Lokální vývojový stack popisuje [local-stack.md](
 Verze má tvar `<RRRR.MM.DD>-<sha7>` (stejně jako `pnpm build:release`), obraz nese plný commit v
 popisku `org.opencontainers.image.revision`. Aplikace ho vrací v `GET /api/health`
 (`{"status":"UP","version":"<sha>"}`) a frontend v `/release.json` (`version`, `commit`, `remotes`).
-Žádný image nemá tag `latest`; základní image jsou připnuté tagem i digestem (Renovate je posouvá).
+Žádný image nemá tag `latest`; základní image jsou připnuté tagem i digestem; posouvat je má
+Renovate, který zatím neběží ([plán údržby](maintenance.md#aktualizace-závislostí)).
 
 nginx zůstává oficiální image s konfigurací z `infra/nginx`. Servíruje `/srv/releases/current`, což je
 symlink na adresář vydání ve svazku `releases`. Stará vydání ve svazku zůstávají, proto je rollback

@@ -3,6 +3,14 @@
 Rozcestník dokumentace repozitáře. Proč je to rozdělené takhle: rozhodnutí a pravidla se mění pomalu a mají se číst
 jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se mění s infrastrukturou.
 
+## Nový v projektu
+
+| Co | Kde |
+|---|---|
+| Úvod pro vývojáře (mapa, spuštění, jak co přidat) | [`developer-start.md`](developer-start.md) |
+| Provoz: který runbook kdy, plán údržby | [`runbooks/README.md`](runbooks/README.md), [`runbooks/maintenance.md`](runbooks/maintenance.md) |
+| Předání projektu nástupci | [`handover.md`](handover.md) |
+
 ## Rozhodnutí a pravidla
 
 | Co | Kde |
@@ -28,7 +36,7 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 
 ## Runbooky ([`runbooks/`](runbooks))
 
-Postupy pro provoz a vývoj: [lokální stack](runbooks/local-stack.md), [nasazení](runbooks/deploy.md),
+Postupy pro provoz a vývoj ([rozcestník](runbooks/README.md), [plán údržby](runbooks/maintenance.md)): [lokální stack](runbooks/local-stack.md), [nasazení](runbooks/deploy.md),
 [záloha a obnova](runbooks/backup-restore.md), [e2e](runbooks/e2e.md), [CI](runbooks/ci.md),
 [analytika učení](runbooks/analytics.md), [snímky návodů](runbooks/guide-screenshots.md).
 
