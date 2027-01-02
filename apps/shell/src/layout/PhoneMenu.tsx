@@ -14,6 +14,7 @@ import {
   LogOut,
   Moon,
   Sun,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef } from 'react';
@@ -29,7 +30,7 @@ import { useDarkSwitch } from './ThemeToggle';
 import styles from './PhoneMenu.module.css';
 
 export interface ModuleItem {
-  id: 'dashboard' | RemoteName;
+  id: 'dashboard' | 'groups' | RemoteName;
   label: string;
   href: string;
   isCurrent: boolean;
@@ -41,6 +42,7 @@ const MODULE_ICONS: Record<ModuleItem['id'], LucideIcon> = {
   chapters: BookOpen,
   quizzes: ListChecks,
   courses: GraduationCap,
+  groups: Users,
 };
 
 const ACCOUNT_ICONS: Record<AccountItem['id'], LucideIcon> = {
