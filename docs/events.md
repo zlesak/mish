@@ -179,7 +179,7 @@ i pokusy učební události `LearningEventRecorded` (CH-036, ASM-066), viz [Udá
 
 | Událost | Kdy | `data` | Konzumenti |
 |---|---|---|---|
-| `GroupDeleted` | `deleteGroup` po úspěšném smazání (implementuje V11-7) | `groupId`, `version` (poslední + 1, náhrobek) | `chapters`: odebere zpřístupnění kapitol s cílem `group` = `groupId` a zapíše náhrobek skupiny (`groupId`, `deletedAtVersion`, CRS-020); idempotentně podle `eventId`, odebrání je samo idempotentní |
+| `GroupDeleted` | `deleteGroup` po úspěšném smazání (implementuje V11-7) | `groupId`, `version` (poslední + 1, náhrobek) | `chapters`: odebere zpřístupnění kapitol s cílem `group` = `groupId` a zapíše náhrobek skupiny (`groupId`, `deletedAtVersion`, CRS-020); idempotentně podle `eventId`, odebrání je samo idempotentní. `quizzes`: odebere výjimky času navíc s cílem `groupId` (QZ-095) |
 
 **Proč událost a ne volání:** `chapters` už volá `courses` synchronně (členství přihlášeného pro přístup,
 `CoursesPublicApi.groupIdsOf`, a vlastnictví skupiny při zakládání zpřístupnění); volání `courses → chapters` při

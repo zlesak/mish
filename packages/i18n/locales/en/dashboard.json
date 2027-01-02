@@ -37,7 +37,9 @@
     "emptyRunning": "You have no quiz in progress.",
     "due": "due {date}",
     "pastDue": "was due {date}",
-    "closes": "closes {date}"
+    "closes": "closes {date}",
+    "metaOwnTime": "your time {minutes} min",
+    "ownNoLimit": "your time: no limit"
   },
   "results": {
     "title": "Latest results",

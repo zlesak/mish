@@ -93,6 +93,17 @@ describe('countdown (R44)', () => {
     expect(c.takeExpiry(at(99))).toBe(true); // the expiry is not pushed past the server's deadline
   });
 
+  it('ASM-098: the five minute notice once, only for a limit over five minutes and before the last minute', () => {
+    const c = new Countdown({ remainingSeconds: 400 }, at(0));
+    expect(c.takeEarlyWarning(at(99), 10)).toBe(false); // 301 s left
+    expect(c.takeEarlyWarning(at(100), 10)).toBe(true);
+    expect(c.takeEarlyWarning(at(101), 10)).toBe(false);
+    expect(new Countdown({ remainingSeconds: 300 }, at(0)).takeEarlyWarning(at(0), 5)).toBe(false);
+    // Resumed in the last minute: only that warning.
+    expect(new Countdown({ remainingSeconds: 60 }, at(0)).takeEarlyWarning(at(0), 10)).toBe(false);
+    expect(new Countdown({ remainingSeconds: null }, at(0)).takeEarlyWarning(at(0), 0)).toBe(false);
+  });
+
   it('never negative', () => {
     expect(new Countdown({ remainingSeconds: 3 }, at(0)).left(at(100))).toBe(0);
   });

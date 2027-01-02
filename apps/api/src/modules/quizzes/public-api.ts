@@ -8,6 +8,7 @@ import { ModelsPublicApi } from '../models';
 import { hasChapterAccess, quizFacts } from './access';
 import { idSchema, toCoreQuiz, type PublicationState, type QuizDocument } from './quiz';
 import { QuizzesService } from './quizzes.service';
+import { TimeExceptionsService } from './time-exceptions.service';
 
 /**
  * A quiz as `assessment` starts an attempt from it (ADR 0006 R41–R44, M3-5). SERVER MEMORY ONLY: `quiz` carries the
@@ -84,6 +85,17 @@ export abstract class QuizzesPublicApi {
   abstract dueDate(quizId: string): Promise<Date | null | undefined>;
   /** QZ-094, without authorization; null = the quiz was deleted, has no chapter or names no place. */
   abstract textPlaces(quizId: string): Promise<QuizTextPlaces | null>;
+  /**
+   * QZ-095: the limit in minutes of an attempt `sub` would start now on a quiz with the limit `timeLimit`; 0 = none.
+   */
+  abstract timeLimitFor(quizId: string, sub: string, timeLimit: number): Promise<number>;
+  /**
+   * QZ-095: the caller's own limit where an exception gives her another one than the quiz has; null otherwise, and for
+   * a quiz she may not see (getQuizSummary).
+   */
+  abstract ownTimeLimit(quizId: string, principal: Principal): Promise<number | null>;
+  /** The user's erasure (#110): the exceptions that name `sub`. */
+  abstract erase(sub: string): Promise<void>;
   /** Settings of up to QUIZ_SETTINGS_LIMIT quizzes; deleted ones are absent. More ids is a programming error (throws). */
   abstract getQuizSettings(quizIds: readonly string[]): Promise<ReadonlyMap<string, QuizSettings>>;
 }
@@ -103,6 +115,7 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
     private readonly quizzes: QuizzesService,
     private readonly chapters: ChaptersPublicApi,
     private readonly models: ModelsPublicApi,
+    private readonly exceptions: TimeExceptionsService,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {
     super();
@@ -128,9 +141,7 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
     const doc = await this.load(quizId);
     if (doc === null) return null;
     const chapterAccess = await hasChapterAccess(doc, principal, this.chapters);
-    const actions = this.matrix.operations.get('getQuizSummary');
-    if (actions === undefined) throw new Error('getQuizSummary is not in the permission matrix');
-    if (!decide(this.matrix, actions, principal, quizFacts(doc, chapterAccess)).ok) return null;
+    if (!this.sees(principal, doc, chapterAccess)) return null;
     const quiz = toCoreQuiz(doc);
     const refs = await this.quizzes.modelRefs(doc.modelIds);
     const models = new Map<string, ModelRef>();
@@ -155,6 +166,29 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
       models,
       issues: checkQuizRefs(quiz, { models: refs }, 'publish'),
     };
+  }
+
+  /** The access of getQuizSummary (D7). */
+  private sees(principal: Principal, doc: QuizDocument, chapterAccess: boolean): boolean {
+    const actions = this.matrix.operations.get('getQuizSummary');
+    if (actions === undefined) throw new Error('getQuizSummary is not in the permission matrix');
+    return decide(this.matrix, actions, principal, quizFacts(doc, chapterAccess)).ok;
+  }
+
+  timeLimitFor(quizId: string, sub: string, timeLimit: number): Promise<number> {
+    return this.exceptions.timeLimitFor(quizId, sub, timeLimit);
+  }
+
+  async ownTimeLimit(quizId: string, principal: Principal): Promise<number | null> {
+    const doc = await this.load(quizId);
+    if (doc === null) return null;
+    const own = await this.exceptions.timeLimitFor(doc._id, principal.sub, doc.timeLimit);
+    if (own === doc.timeLimit) return null;
+    return this.sees(principal, doc, await hasChapterAccess(doc, principal, this.chapters)) ? own : null;
+  }
+
+  erase(sub: string): Promise<void> {
+    return this.exceptions.erase(sub);
   }
 
   async currentQuestions(quizId: string): Promise<readonly Question[] | null> {

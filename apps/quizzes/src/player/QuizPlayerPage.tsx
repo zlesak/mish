@@ -25,6 +25,7 @@ import {
   startQuizAttempt,
   type Attempt,
   type AttemptSummary,
+  type QuizAttemptState,
 } from '@mish/api-client/assessment';
 import { getQuiz, getQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { reasonOf, type LeftSubmission } from './AttemptSession';
@@ -54,7 +55,7 @@ import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 
 type Phase =
   | { kind: 'loading' }
-  | { kind: 'start'; quiz: QuickQuiz & { issues?: readonly ProblemFieldError[] }; used: number }
+  | { kind: 'start'; quiz: QuickQuiz & { issues?: readonly ProblemFieldError[] }; attempts: QuizAttemptState }
   | { kind: 'resume'; running: AttemptSummary }
   | {
       kind: 'playing';
@@ -312,7 +313,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         if (resumeOnly) return void navigate('../../results', { relative: 'path', replace: true });
         if (!asked) {
           const quiz = staff ? await getQuiz(quizId) : await getQuizSummary(quizId);
-          if (!cancelled) setPhase({ kind: 'start', quiz, used: state.attemptsUsed });
+          if (!cancelled) setPhase({ kind: 'start', quiz, attempts: state });
           return;
         }
         const attempt = await startQuizAttempt({ quizId });
@@ -501,7 +502,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
       );
     }
     case 'start':
-      return <StartView Page={Page} quiz={phase.quiz} used={phase.used} busy={busy} onStart={() => void start()} />;
+      return <StartView Page={Page} {...phase} busy={busy} onStart={() => void start()} />;
     case 'resume':
       return (
         <ResumeView

@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { queryDefaults } from '@mish/api-client';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote, testQueryClient } from '../render';
@@ -54,6 +54,30 @@ afterEach(() => {
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, options);
 
 describe('quiz detail for a student (#40)', () => {
+  it('says the limit of a running attempt as the attempt’s, not as hers', async () => {
+    const before = attempts;
+    onTestFinished(() => void (attempts = before));
+    const running = { attemptId: 'a1', answeredCount: 0, questionCount: 6, timeLimit: 30, remainingSeconds: 1000 };
+    attempts = { quizId: 'q1', attemptsUsed: 1, running };
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.facts.attemptTime', { minutes: 30 }))).toBeTruthy();
+    expect(screen.queryByText(t('detail.facts.ownTime', { minutes: 30 }))).toBeNull();
+  });
+
+  it.each([
+    [30, 'detail.facts.ownTime', 'detail.start.hint'],
+    [0, 'detail.facts.ownNoTime', null],
+  ])('QZ-095: says her own time (%i minutes) instead of the quiz limit', async (own, fact, hint) => {
+    const before = attempts;
+    onTestFinished(() => void (attempts = before));
+    attempts = { quizId: 'q1', attemptsUsed: 0, running: null, ownTimeLimit: own };
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t(fact, { minutes: own }))).toBeTruthy();
+    expect(screen.queryByText(t('detail.facts.time', { minutes: 20 }))).toBeNull();
+    if (hint) expect(screen.getByText(t(hint, { minutes: own }))).toBeTruthy();
+    else expect(screen.queryByText(t('detail.start.hint', { minutes: 20 }))).toBeNull();
+  });
+
   it('shows the parameters, the used attempts, the correct-answers setting and Spustit kvíz to the player', async () => {
     render(remote(i18n, '/quizzes/q1'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();

@@ -5,7 +5,7 @@ import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
 import { gradeOf, isPassed, passPercentOf } from '@mish/quiz-core';
-import { useFormat, useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation, type TFunction } from '@mish/i18n';
 import { ListingBody } from '@mish/remote-kit/listing-body';
 import { filterChips, useListing, useSeenAuthors } from '@mish/remote-kit/use-listing';
 import { Button, linkButtonClass } from '@mish/ui/button';
@@ -343,9 +343,7 @@ function QuizRow({
         quiz.issueCount ? (
           <StatusBadge key="findings" tone="warning" label={t('list.findings', { count: quiz.issueCount })} />
         ) : null,
-        quiz.timeLimit > 0 ? (
-          <StatusBadge key="time" tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
-        ) : null,
+        timeBadge(t, quiz),
         // A student's row keeps this place whether it has a result or not: the result comes with a request of its own,
         // after the list, and nothing under it may move then.
         staff ? null : (
@@ -380,4 +378,15 @@ function QuizRow({
       ]}
     />
   );
+}
+
+/** The limit of a row; the reader's own (QZ-095) is said as hers. */
+function timeBadge(t: TFunction<'quizzes'>, { timeLimit, ownTimeLimit }: QuickQuiz) {
+  const label =
+    ownTimeLimit === undefined
+      ? timeLimit > 0 && t('list.timed', { minutes: timeLimit })
+      : ownTimeLimit > 0
+        ? t('list.ownTimed', { minutes: ownTimeLimit })
+        : t('list.ownNoTime');
+  return label ? <StatusBadge key="time" tone="info" label={label} /> : null;
 }

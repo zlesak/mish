@@ -829,14 +829,14 @@ objects:
           Spojit kvíz s kapitolou (createQuiz i updateQuiz) smí ukládající jen s kapitolou, kterou vlastní nebo na ní
           má share/edit (správce, course.edit-others, s jakoukoli); pravidlo modulu, QZ-091.
       edit-own:
-        operations: [updateQuiz]
-        basis: [AUTH-006, AUTH-010]
+        operations: [updateQuiz, listQuizTimeExceptions, setQuizTimeException, deleteQuizTimeException]
+        basis: [AUTH-006, AUTH-010, '#1013', QZ-095]
         cells:
           teacher: { effect: allow, when: [owner] }
         change: Autor bez role teacher svůj kvíz už neupraví.
       edit-others:
-        operations: [updateQuiz]
-        basis: [AUTH-007, '#45']
+        operations: [updateQuiz, listQuizTimeExceptions, setQuizTimeException, deleteQuizTimeException]
+        basis: [AUTH-007, '#45', '#1013', QZ-095]
         cells:
           teacher: { effect: deny, when: [not-owner], note: D1 }
           admin:   { effect: allow, when: [not-owner], note: D1 }

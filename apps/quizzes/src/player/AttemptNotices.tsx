@@ -12,7 +12,7 @@ const FOCUSED = { live: 'off' } as const;
 
 interface NoticesProps extends SubmitErrorState {
   /** The minute before the end has come up; said by the notice only when it came up outside full screen (#876). */
-  warning: { up: boolean; speak: boolean };
+  warning: { up: boolean; early: boolean; speak: boolean };
   /** Saves waiting for the connection; `null` when none does. */
   offline: { kept: boolean; pending: number } | null;
   stale: Stale;
@@ -27,7 +27,10 @@ export function AttemptNotices(props: NoticesProps) {
   const { error, sending, putOff, timed } = submit;
   return (
     <>
-      {warning.up ? <TimeWarningNotice speak={warning.speak} /> : null}
+      {/* Keyed: the last minute is a new notice, so it is announced again. */}
+      {warning.up ? (
+        <TimeWarningNotice key={String(warning.early)} early={warning.early} speak={warning.speak} />
+      ) : null}
       {/* While the hand-in waits for the sign-in, its own notice says it. */}
       {offline && !(sending && putOff && error) ? (
         <OfflineNotice {...offline} putOff={putOff} timed={timed} sending={sending} />
@@ -39,10 +42,14 @@ export function AttemptNotices(props: NoticesProps) {
   );
 }
 
-function TimeWarningNotice({ speak }: { speak: boolean }) {
+function TimeWarningNotice({ early, speak }: { early: boolean; speak: boolean }) {
   const { t } = useTranslation('quiz-player');
   return (
-    <Notification tone="warning" title={t('player.timer.warningTitle')} {...(speak ? null : { live: 'off' as const })}>
+    <Notification
+      tone="warning"
+      title={early ? t('player.timer.earlyTitle') : t('player.timer.warningTitle')}
+      {...(speak ? null : { live: 'off' as const })}
+    >
       {t('player.timer.warningText')}
     </Notification>
   );

@@ -210,6 +210,23 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(within(todo).getByRole('listitem').textContent).toContain(t('todo.closes', { date: '' }).trim());
   });
 
+  it('QZ-095: a quiz to write says her own limit', async () => {
+    answers.quizzes = () =>
+      json(
+        page([
+          quiz('q1', 'Kosti', { timeLimit: 15, ownTimeLimit: 30 }),
+          quiz('q2', 'Svaly', { timeLimit: 15, ownTimeLimit: 0 }),
+        ]),
+      );
+    renderDashboard();
+    const todo = block('todo.title');
+    await within(todo).findByRole('link', { name: /Kosti/ });
+    const [first, second] = within(todo).getAllByRole('listitem');
+    expect(first!.textContent).toContain(t('todo.metaOwnTime', { minutes: 30 }));
+    expect(second!.textContent).toContain(t('todo.ownNoLimit'));
+    expect(todo.textContent).not.toContain(t('todo.metaTime', { minutes: 15 }));
+  });
+
   it('"Kvízy k vyplnění": running attempts first with the remaining time, then published quizzes without a result (max 5)', async () => {
     answers.attempts = () => json([attempt('a1', 'q2', 'Svaly kyčle')]);
     answers.quizzes = () =>

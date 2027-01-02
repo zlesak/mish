@@ -36,7 +36,8 @@
       "minutes": "⟦{count,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
       "seconds": "⟦{count,plural,one{# šěěkůňďáá} few{# šěěkůňďýý} other{# šěěkůňď}}⟧",
       "warningTitle": "⟦Žbýývá póóšlěďňíí míňůůťá⟧",
-      "warningText": "⟦Póó výpřšěěňí líímíťůů šě kvííž óďěěšlě ááůťóómáťííčký, včěěťňě řóóžěpšááňýčh óóďpóvěěďí.⟧"
+      "warningText": "⟦Póó výpřšěěňí líímíťůů šě kvííž óďěěšlě ááůťóómáťííčký, včěěťňě řóóžěpšááňýčh óóďpóvěěďí.⟧",
+      "earlyTitle": "⟦Žbýývá mééňě ňěěž 5 míňůůť⟧"
     },
     "nav": {
       "label": "⟦ÓÓťážkýý kvížůů⟧",
