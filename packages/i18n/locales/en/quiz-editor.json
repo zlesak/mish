@@ -200,7 +200,9 @@
     "answers": "Accepted answers",
     "answer": "Accepted answer {n, number}",
     "exact": "Exact match (distinguish upper and lower case)",
-    "exactHint": "Off: letter case is ignored. Diacritics always count."
+    "exactHint": "Off: letter case is ignored.",
+    "diacritics": "Require diacritics",
+    "diacriticsHint": "Off: an answer that differs only in diacritics counts. On: it gets no points."
   },
   "matching": {
     "legend": "Pairs (a left item and the right item that belongs to it)",
@@ -411,6 +413,6 @@
   },
   "handedIn": {
     "title": "{count, plural, one {Students have handed in # attempt} other {Students have handed in # attempts}}",
-    "text": "If you change the wording, options or correct answer of a question, the results overview shows the earlier and the new wording separately. Handed-in attempts stay as they are and are not graded again."
+    "text": "If you change the wording, options or correct answer of a question, or whether it requires diacritics, the results overview shows the earlier and the new wording separately. Handed-in attempts stay as they are and are not graded again."
   }
 }

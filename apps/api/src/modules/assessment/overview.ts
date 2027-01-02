@@ -22,6 +22,7 @@ export interface OverviewInput {
       readonly questionText: string;
       readonly type: string;
       readonly options?: readonly { readonly itemId: string; readonly text: string }[];
+      readonly requireDiacritics?: boolean;
     };
   }[];
 }
@@ -39,6 +40,8 @@ export interface QuizResultsOverview {
     wordingId: string;
     earlierWording: boolean;
     changed?: WordingPart[];
+    /** ASM-094: this wording required diacritics. */
+    requireDiacritics?: true;
     questionText: string;
     type: string;
     options?: { itemId: string; text: string }[];
@@ -105,6 +108,7 @@ interface WordingCounts {
   type: string;
   options: { itemId: string; text: string }[] | undefined;
   parts: Wording['parts'] | undefined;
+  strict: boolean;
   at: number;
 }
 
@@ -143,6 +147,7 @@ export class OverviewAccumulator {
         type: item.question.type,
         options: undefined,
         parts: item.parts,
+        strict: item.question.requireDiacritics === true,
         at: -Infinity,
       };
       q.results += 1;
@@ -195,6 +200,7 @@ export class OverviewAccumulator {
           ...(wordingId !== now && parts && q.parts
             ? { changed: differences({ id: wordingId, parts: q.parts }, { id: now!, parts }) }
             : {}),
+          ...(q.strict ? { requireDiacritics: true as const } : {}),
           questionText: q.questionText,
           type: q.type,
           ...(q.options === undefined ? {} : { options: q.options }),

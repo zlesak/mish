@@ -44,7 +44,7 @@ export type DraftQuestion = QuestionBase &
   (
     | { type: 'SINGLE_CHOICE'; options: DraftItem[]; correct: string | null }
     | { type: 'MULTIPLE_CHOICE'; options: DraftItem[]; correct: string[] }
-    | { type: 'OPEN_TEXT'; placeholder: string; answers: DraftItem[]; exactMatch: boolean }
+    | { type: 'OPEN_TEXT'; placeholder: string; answers: DraftItem[]; exactMatch: boolean; requireDiacritics?: boolean }
     | {
         type: 'MATCHING';
         pairs: DraftPair[];
@@ -94,6 +94,7 @@ function fromCore(q: QuestionInput): DraftQuestion {
         placeholder: '',
         answers: [item()],
         exactMatch: q.key?.exactMatch === true,
+        requireDiacritics: false,
       };
     case 'MATCHING':
       return {
@@ -152,6 +153,7 @@ const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: Question
     // A draft stored without an answer gets a row to type into, as a new question has.
     answers: q.key.acceptableAnswers.length ? q.key.acceptableAnswers.map((text) => ({ id: newId(), text })) : [item()],
     exactMatch: q.key.exactMatch,
+    requireDiacritics: q.requireDiacritics === true,
   }),
   MATCHING: (q, base) => {
     const right = new Map(q.rightItems.map((r) => [r.itemId, r]));
@@ -256,6 +258,8 @@ const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) =
     ...base,
     type: q.type,
     ...(q.placeholder.trim() === '' ? {} : { placeholder: q.placeholder }),
+    // A copy kept in the browser before the choice existed has none: off.
+    ...(q.requireDiacritics ? { requireDiacritics: true } : {}),
     key: { type: 'OPEN_TEXT', acceptableAnswers: q.answers.map((a) => a.text), exactMatch: q.exactMatch },
   }),
   MATCHING: (q, base) => ({

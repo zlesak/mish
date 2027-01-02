@@ -1156,6 +1156,13 @@ components:
             placeholder:
               type: string
               description: Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.
+            requireDiacritics:
+              type: boolean
+              default: false
+              description: |
+                `true`: diakritika se počítá (ASM-094) a student to ví předem; chybí, když ne. Co se liší a jak zní
+                správný pravopis, plyne jen z `correctAnswer` výsledku.
+              example: true
 
     MatchingAttemptQuestion:
       allOf:
@@ -1667,13 +1674,17 @@ components:
                   liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
                 items:
                   type: string
-                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER]
+                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER, DIACRITICS]
               wordingId:
                 type: string
                 maxLength: 64
                 description: |
                   Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
-                  i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+                  i jejich pořadí), správná odpověď ani vyžadování diakritiky. Body a pořadí otázek ho nemění.
+              requireDiacritics:
+                type: boolean
+                description: Jen `true`, když toto znění otevřené otázky vyžadovalo diakritiku (ASM-094).
+                example: true
               earlierWording:
                 type: boolean
                 description: |

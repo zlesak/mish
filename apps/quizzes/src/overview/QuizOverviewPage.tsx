@@ -16,7 +16,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
-import { EarlierMark } from './EarlierMark';
+import { EarlierMark, StrictMark } from './EarlierMark';
 import { numbered } from './quality';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -327,6 +327,7 @@ function Overview({
                         changed={question.changed}
                       />
                     ) : null}
+                    {question.requireDiacritics ? <StrictMark /> : null}
                   </th>
                   <td role="cell">{typeLabel(question.type, t)}</td>
                   <td role="cell" className={styles.number}>

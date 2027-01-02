@@ -154,6 +154,52 @@ const noCanary = (body: unknown) => {
 };
 
 describe('stage 2: assessment over the real quizzes module', () => {
+  it.each([
+    [true, 0, 'incorrect'],
+    [false, 1, 'correct'],
+  ])(
+    'ASM-094: "require diacritics" %s saved with updateQuiz is read back by the owner and graded: %i points',
+    async (on, points, outcome) => {
+      const questions = [
+        {
+          type: 'OPEN_TEXT',
+          questionText: 'Napiš',
+          points: 1,
+          key: { type: 'OPEN_TEXT', acceptableAnswers: ['pánev'], exactMatch: false },
+        },
+      ];
+      const created = await quiz({ questions }, false);
+      const stored = (await get(`/api/quizzes/${created.id}/with-answers`, alice)).body;
+      const updated = await h
+        .http()
+        .put(`/api/quizzes/${created.id}`)
+        .set(await alice())
+        .send({
+          ...quizInput({ questions: [{ ...stored.questions[0], requireDiacritics: on }] }),
+          version: stored.version,
+        });
+      expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+      const read = (await get(`/api/quizzes/${created.id}/with-answers`, alice)).body;
+      expect(read.questions[0].requireDiacritics === true).toBe(on);
+      const published = await h
+        .http()
+        .post(`/api/quizzes/${created.id}/publish`)
+        .set(await alice())
+        .send({ version: read.version });
+      expect(published.status, JSON.stringify(published.body)).toBe(200);
+      await h.relay();
+
+      const started = await start(created.id);
+      expect(started.status, JSON.stringify(started.body)).toBe(201);
+      expect(started.body.questions[0].requireDiacritics === true).toBe(on);
+      const done = await submit(started.body.attemptId, [
+        { questionId: started.body.questions[0].questionId, answer: { type: 'OPEN_TEXT', text: 'panev' } },
+      ]);
+      expect(done.status, JSON.stringify(done.body)).toBe(201);
+      expect(done.body.items[0]).toMatchObject({ outcome, points });
+    },
+  );
+
   it('S1 (canary): getQuizSummary, listQuizzes, getQuiz (403) and every attempt and result operation carry no key', async () => {
     const q = await quiz();
     const bodies: unknown[] = [];

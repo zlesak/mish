@@ -110,6 +110,14 @@ describe('draft: the stored quiz and the body to send', () => {
     expect(body.rightItems.map((r) => r.itemId)).toEqual(['r1', 'r2', 'r3']);
   });
 
+  it('QZ-092: requiring diacritics is off in a new question and survives stored → form → body when on', () => {
+    const created = createQuestion('OPEN_TEXT');
+    expect(created.type === 'OPEN_TEXT' && created.requireDiacritics).toBe(false);
+    const on = { ...all[2]!, requireDiacritics: true } as (typeof all)[number];
+    expect(toInput(fromQuiz(stored([on]))).questions[0]).toMatchObject({ requireDiacritics: true });
+    expect(toInput(fromQuiz(stored(all))).questions[2]).not.toHaveProperty('requireDiacritics');
+  });
+
   it('numbers are what is typed: a number that is not one reaches quiz-core as NaN, an empty attempts field is unlimited', () => {
     const draft = { ...fromQuiz(stored(all)), timeLimit: '1x', maxAttempts: '  ' };
     const body = toInput(draft);

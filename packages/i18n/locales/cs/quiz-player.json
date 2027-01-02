@@ -92,8 +92,10 @@
     },
     "open": {
       "label": "Vaše odpověď",
-      "hint": "Diakritika se počítá. Odpověď se ukládá sama po krátké pauze v psaní.",
-      "hintTrial": "Diakritika se počítá."
+      "hint": "Na diakritice nezáleží. Odpověď se ukládá sama po krátké pauze v psaní.",
+      "hintTrial": "Na diakritice nezáleží.",
+      "hintDiacritics": "Diakritika se počítá. Odpověď se ukládá sama po krátké pauze v psaní.",
+      "hintTrialDiacritics": "Diakritika se počítá."
     },
     "matching": {
       "hint": "Ke každé položce vlevo vyberte jednu možnost vpravo.",
@@ -242,7 +244,8 @@
     "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný.",
     "choices": "Možnosti",
     "onlyDiacritics": "Od uznávané odpovědi se liší jen diakritikou. Diakritika se počítá.",
-    "openChapter": "Otevřít kapitolu {name}"
+    "openChapter": "Otevřít kapitolu {name}",
+    "spelling": "Uznáno, jen diakritika se liší. Správný pravopis: {spelling}"
   },
   "trial": {
     "title": "Zkouška kvízu",

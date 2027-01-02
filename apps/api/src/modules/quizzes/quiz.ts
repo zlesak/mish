@@ -164,7 +164,7 @@ export function questionWithoutKey(q: Question): Record<string, unknown> {
       // R41: options keep the author order ("a) … d) všechny"); the key is a separate id, not a position.
       return { ...base, options: copyItems(q.options) };
     case 'OPEN_TEXT':
-      return { ...base, placeholder: q.placeholder ?? '' };
+      return { ...base, placeholder: q.placeholder ?? '', ...(q.requireDiacritics ? { requireDiacritics: true } : {}) };
     case 'ORDERING':
       return { ...base, items: byItemId(q.items) };
     case 'MATCHING':
@@ -190,6 +190,7 @@ export function questionWithKey(q: Question): Record<string, unknown> {
       return {
         ...base,
         placeholder: q.placeholder ?? '',
+        ...(q.requireDiacritics ? { requireDiacritics: true } : {}),
         key: { type: q.type, acceptableAnswers: [...q.key.acceptableAnswers], exactMatch: q.key.exactMatch },
       };
     case 'ORDERING':
@@ -275,6 +276,7 @@ const questionInput = z.discriminatedUnion('type', [
     type: z.literal('OPEN_TEXT'),
     // Not an R42 limit (main 30. 11.): the contract's maxLength as a shape rule.
     placeholder: z.string().max(500).optional(),
+    requireDiacritics: z.boolean().optional(),
     // R40: exactMatch is required, a missing value is 400.
     key: z.object({ type: z.literal('OPEN_TEXT'), acceptableAnswers: z.array(z.string()), exactMatch: z.boolean() }),
   }),

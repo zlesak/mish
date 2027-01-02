@@ -156,7 +156,7 @@
         "TEXTURE_CLICK": "Area on the model"
       },
       "earlier": "Earlier wording",
-      "changed": "Some questions changed after attempts were handed in (wording, options or correct answer) or left the quiz. An earlier wording stands on its own, with its own attempts and numbers.",
+      "changed": "Some questions changed after attempts were handed in (wording, options, correct answer or requiring diacritics) or left the quiz. An earlier wording stands on its own, with its own attempts and numbers.",
       "earlierNumbered": "Earlier wording {version, number}",
       "changedParts": "changed: {parts}",
       "part": {
@@ -165,8 +165,10 @@
         "HINT": "hint",
         "OPTIONS": "options",
         "MODEL": "model or texture",
-        "CORRECT_ANSWER": "correct answer"
-      }
+        "CORRECT_ANSWER": "correct answer",
+        "DIACRITICS": "requiring diacritics"
+      },
+      "strict": "requires diacritics"
     },
     "quality": {
       "title": "Question quality",

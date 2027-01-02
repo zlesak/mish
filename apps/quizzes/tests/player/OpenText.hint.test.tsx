@@ -70,3 +70,31 @@ describe('the hint of an open question in a trial (ASM-093)', () => {
     expect(screen.queryByText(/ukládá/)).toBeNull();
   });
 });
+
+describe('ASM-094: whether diacritics count is said at the field', () => {
+  it.each([
+    [false, false, 'player.open.hint'],
+    [false, true, 'player.open.hintDiacritics'],
+    [true, false, 'player.open.hintTrial'],
+    [true, true, 'player.open.hintTrialDiacritics'],
+  ])('trial %s, required %s', async (trial, required, key) => {
+    const i18n = await createI18n({ namespaces: ['quiz-player'] });
+    const question = { questionId: 'q', number: 1, type: 'OPEN_TEXT', questionText: 'Kost?', points: 1 } as const;
+    render(
+      <I18nextProvider i18n={i18n}>
+        <TrialContext value={trial}>
+          <OpenTextInput
+            question={required ? { ...question, requireDiacritics: true } : question}
+            answer={undefined}
+            onChange={nothing}
+            onDraft={nothing}
+            onFlush={nothing}
+          />
+        </TrialContext>
+      </I18nextProvider>,
+    );
+    const said = document.getElementById(screen.getByRole('textbox').getAttribute('aria-describedby')!)!.textContent;
+    expect(said).toBe(i18n.t(`quiz-player:${key}`));
+    expect(said.startsWith(required ? 'Diakritika se počítá' : 'Na diakritice nezáleží')).toBe(true);
+  });
+});

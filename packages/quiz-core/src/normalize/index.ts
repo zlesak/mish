@@ -44,6 +44,34 @@ export const foldAnswer = (s: string, exact: boolean): string => {
   return exact ? t : t.toLowerCase();
 };
 
+/**
+ * A text without the accents of its Latin and Greek letters (the combining diacritical marks U+0300–U+036F of the
+ * decomposed form). Elsewhere a mark makes another letter or sign (й is not и, ≠ is not =); so does a letter with no
+ * decomposed form (ł, ø, đ, ß), which therefore stays.
+ */
+export const withoutDiacritics = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '$1')
+    .normalize('NFC');
+
+/** How an open answer meets the accepted ones. `spellings`: those it differs from only in diacritics. */
+export type OpenAnswerMatch =
+  { readonly kind: 'same' | 'none' } | { readonly kind: 'diacritics'; readonly spellings: readonly string[] };
+
+/**
+ * The one comparison of an open answer (ASM-034/035/094): grading (attempt and trial) and what a result says of it.
+ * An answer equal to any accepted one is `same`, also where another accepted one differs from it only in diacritics.
+ * Case and spaces are judged as `foldAnswer` does, with or without diacritics.
+ */
+export function matchOpenAnswer(text: string, accepted: readonly string[], exact: boolean): OpenAnswerMatch {
+  const given = foldAnswer(text, exact);
+  if (accepted.some((a) => foldAnswer(a, exact) === given)) return { kind: 'same' };
+  const bare = withoutDiacritics(given);
+  const spellings = accepted.filter((a) => withoutDiacritics(foldAnswer(a, exact)) === bare);
+  return spellings.length > 0 ? { kind: 'diacritics', spellings } : { kind: 'none' };
+}
+
 const trimmed = (v: unknown): unknown => (isString(v) ? v.trim() : v);
 
 type Rec = Record<string, unknown>;
@@ -159,6 +187,8 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
     // A hint of nothing to see is no hint; what is written is kept as written.
     const hint = trimmed(q['placeholder']);
     if (isString(hint) && withoutInvisible(hint).trim() !== '') out['placeholder'] = hint;
+    // QZ-092: off is the same as not said, so it is not kept.
+    if (q['requireDiacritics'] === true) out['requireDiacritics'] = true;
   }
   const key = q['key'];
   out['key'] = isRecord(key) && isQuestionType(type) ? normalizeKey(type, key, map) : key;

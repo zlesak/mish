@@ -129,6 +129,16 @@ describe("the editor check is quiz-core's validateQuiz and checkQuizForPublish",
     expect(codes(none)).toEqual(['OPEN_ANSWERS_EMPTY']);
   });
 
+  it('ASM-094: a hint without the accents gives the answer away only where diacritics do not count', () => {
+    const q = createQuestion('OPEN_TEXT');
+    if (q.type !== 'OPEN_TEXT') throw new Error('type');
+    const open = { ...q, text: 'Jak?', placeholder: 'např. panev', answers: [{ id: 'a', text: 'pánev' }] };
+    const warned = (requireDiacritics: boolean) =>
+      hintsWithAnswer({ ...valid(), questions: [{ ...open, requireDiacritics }] });
+    expect(warned(false)).toEqual([0]);
+    expect(warned(true)).toEqual([]);
+  });
+
   it('R42: a text over its limit is reported with the maximum', () => {
     const found = run({ ...valid(), name: 'x'.repeat(201) }).findings;
     expect(found).toEqual([{ pointer: '/name', code: 'QUIZ_NAME_TOO_LONG', params: { max: 200 }, blocks: 'save' }]);
