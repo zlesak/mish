@@ -181,7 +181,7 @@ export function testFixture(): SweepFixture {
       'doc-image': [{ kind: 'doc-image', cls: 'teacher+admin', id: 'groups.webp', roles: ['teacher', 'admin'] }],
       import: [{ kind: 'import', cls: 'new', id: '', target: null }],
     },
-    params: { searchTerm: 'autorizace', anyQuiz: quizzes.alice.id, anyModel: models[0]!.id },
+    params: { searchTerm: 'autorizace', anyQuiz: quizzes.alice.id, anyModel: models[0]!.id, anyPerson: 'bart-sub' },
     filters: {
       quizOf: {
         anonymous: quizzes.alice,

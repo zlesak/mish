@@ -172,7 +172,7 @@
     "title": "Odchod učitele",
     "area": "account",
     "roles": ["teacher", "admin"],
-    "summary": "Co předat, než učitel odejde: kapitoly, kurzy, modely, kvízy a skupiny, co udělá učitel sám a co správce.",
+    "summary": "Co předat, než učitel odejde: kapitoly, kurzy, modely, kvízy a skupiny, co udělá učitel sám a co správce, a jak správce najde, co po učiteli zbývá.",
     "status": "ready"
   },
   {
