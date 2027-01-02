@@ -1,0 +1,75 @@
+{
+  "intro": "Studentovi nebo skupině můžete u tohoto kvízu dát delší čas. Ukládá se hned a platí pro pokusy zahájené potom; běžící pokus se nezmění. Je-li student uveden sám i ve skupině, platí štědřejší hodnota. Pokus s časem navíc zahájený před termínem může skončit po něm; výsledek se pak označí „Po termínu“.",
+  "loading": "Načítá se čas navíc…",
+  "error": "Čas navíc se nepodařilo načíst",
+  "empty": "Nikdo nemá čas navíc.",
+  "list": "Kdo má čas navíc",
+  "allowance": {
+    "x125": "1,25× limit",
+    "x150": "1,5× limit",
+    "x200": "2× limit",
+    "unlimited": "bez limitu"
+  },
+  "target": {
+    "user": "{name}",
+    "userUnknown": "Neznámý student (…{tail})",
+    "group": "Skupina {name}",
+    "groupOwned": "Skupina {name} ({owner})",
+    "groupGone": "Smazaná skupina"
+  },
+  "add": {
+    "kind": "Komu",
+    "allowance": "Kolik času",
+    "pending": "Ukládá se…",
+    "done": "Čas navíc je uložený.",
+    "noLimit": "Uložený kvíz nemá časový limit.",
+    "user": {
+      "kind": "Studentovi",
+      "choose": "Vybrat studenta a přidat"
+    },
+    "group": {
+      "kind": "Skupině",
+      "choose": "Vybrat skupinu a přidat"
+    },
+    "studentGone": "Tomuto člověku čas navíc přidat nejde: hledání studentů ho nenabízí.",
+    "groupGone": "Tato skupina už neexistuje nebo k ní nemáte přístup.",
+    "full": "U kvízu je už nejvyšší počet výjimek (500). Nejdřív některou odeberte.",
+    "again": "Zkusit znovu přidat: {name}, {allowance}"
+  },
+  "remove": {
+    "button": "Odebrat",
+    "label": "Odebrat čas navíc: {target}",
+    "pending": "Odebírá se…",
+    "done": "Čas navíc je odebraný."
+  },
+  "picker": {
+    "close": "Zavřít",
+    "cancel": "Zrušit",
+    "pick": "Přidat čas navíc",
+    "error": "Hledání se nepodařilo",
+    "empty": "Nic se nenašlo",
+    "ownedBy": "{name} ({owner})",
+    "count": "{count, plural, one {# výsledek} few {# výsledky} other {# výsledků}}",
+    "short": {
+      "title": "Napište aspoň 3 znaky",
+      "text": "Hledá se podle jména nebo přihlašovacího jména."
+    },
+    "user": {
+      "title": "Vybrat studenta",
+      "search": "Jméno nebo přihlašovací jméno",
+      "list": "Nalezení studenti",
+      "emptyText": "Student se objeví, až se aspoň jednou přihlásí.",
+      "hint": "Vyberte jednoho studenta."
+    },
+    "group": {
+      "title": "Vybrat skupinu",
+      "search": "Název skupiny",
+      "list": "Skupiny",
+      "emptyText": "Skupinu založíte na stránce Skupiny.",
+      "hint": "Vyberte jednu skupinu."
+    }
+  },
+  "retry": "Načíst čas navíc znovu",
+  "waiting": "Kvíz je teď bez časového limitu. Čas navíc nastavený dřív zůstává uložený a začne znovu platit, až kvízu limit nastavíte.",
+  "minutes": "({minutes, plural, one {# minuta} few {# minuty} other {# minut}})"
+}

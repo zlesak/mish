@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useId, useState, type ReactNode } from 'react';
 import { useAuth } from '@mish/auth';
-import { useFormat, useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation, type TFunction } from '@mish/i18n';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { MyAttempt } from '@mish/api-client/assessment';
@@ -132,7 +132,7 @@ function QuizItem({ quiz }: { quiz: QuickQuiz }) {
   const meta = [
     quiz.chapterName ? t('todo.chapter', { name: quiz.chapterName }) : null,
     t('todo.meta', { questions: quiz.questionCount }),
-    quiz.timeLimit > 0 ? t('todo.metaTime', { minutes: quiz.timeLimit }) : t('todo.noLimit'),
+    limitText(t, quiz),
     quiz.dueAt
       ? quiz.pastDue
         ? t('todo.pastDue', { date: format.dateTime(quiz.dueAt) })
@@ -438,4 +438,10 @@ export function StudentDashboard() {
       {todoFirst ? null : todoBlock}
     </BlockGrid>
   );
+}
+
+/** The limit of a quiz to write; the reader's own (QZ-095) is said as hers. */
+function limitText(t: TFunction<'dashboard'>, { timeLimit, ownTimeLimit }: QuickQuiz): string {
+  if (ownTimeLimit === undefined) return timeLimit > 0 ? t('todo.metaTime', { minutes: timeLimit }) : t('todo.noLimit');
+  return ownTimeLimit > 0 ? t('todo.metaOwnTime', { minutes: ownTimeLimit }) : t('todo.ownNoLimit');
 }

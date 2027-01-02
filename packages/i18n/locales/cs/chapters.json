@@ -184,7 +184,9 @@
       "due": "termín {date}",
       "pastDue": "termín uplynul {date}",
       "closes": "zavírá se {date}",
-      "closed": "uzavřen {date}"
+      "closed": "uzavřen {date}",
+      "ownLimit": "váš čas {minutes, number} min",
+      "ownNoLimit": "váš čas: bez limitu"
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {

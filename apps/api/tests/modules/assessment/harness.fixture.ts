@@ -188,6 +188,17 @@ export class FakeQuizzes extends QuizzesForAssessment {
     };
   }
 
+  /** QZ-095: the limit in minutes an exception gives, by quiz and user. */
+  readonly ownLimits = new Map<string, number>();
+
+  async timeLimitFor(quizId: string, sub: string, timeLimit: number) {
+    return this.ownLimits.get(`${quizId}/${sub}`) ?? timeLimit;
+  }
+
+  async ownTimeLimit(quizId: string, principal: Principal) {
+    return this.ownLimits.get(`${quizId}/${principal.sub}`) ?? null;
+  }
+
   async textPlaces(quizId: string) {
     const q = this.quizzes.get(quizId);
     if (q === undefined || q.deleted || q.quiz.chapterId === null) return null;

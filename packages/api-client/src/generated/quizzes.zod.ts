@@ -226,6 +226,8 @@ export const listQuizzesResponseTwoElementsItemOneIdRegExp = new RegExp('^[A-Za-
 export const listQuizzesResponseTwoElementsItemTwoTimeLimitMin = 0;
 export const listQuizzesResponseTwoElementsItemTwoTimeLimitMax = 600;
 
+export const listQuizzesResponseTwoElementsItemTwoOwnTimeLimitMin = 0;
+
 export const listQuizzesResponseTwoElementsItemTwoMaxAttemptsMax = 20;
 
 export const listQuizzesResponseTwoElementsItemTwoPassPercentMax = 100;
@@ -323,6 +325,13 @@ export const ListQuizzesResponse = zod
                 .min(listQuizzesResponseTwoElementsItemTwoTimeLimitMin)
                 .max(listQuizzesResponseTwoElementsItemTwoTimeLimitMax)
                 .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+              ownTimeLimit: zod
+                .int()
+                .min(listQuizzesResponseTwoElementsItemTwoOwnTimeLimitMin)
+                .optional()
+                .describe(
+                  'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+                ),
               maxAttempts: zod
                 .int()
                 .min(1)
@@ -1064,6 +1073,8 @@ export const createQuizResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createQuizResponseOneTwoTimeLimitMin = 0;
 export const createQuizResponseOneTwoTimeLimitMax = 600;
 
+export const createQuizResponseOneTwoOwnTimeLimitMin = 0;
+
 export const createQuizResponseOneTwoMaxAttemptsMax = 20;
 
 export const createQuizResponseOneTwoPassPercentMax = 100;
@@ -1237,6 +1248,13 @@ export const CreateQuizResponse = zod
         .min(createQuizResponseOneTwoTimeLimitMin)
         .max(createQuizResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(createQuizResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -1850,6 +1868,8 @@ export const getQuizResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getQuizResponseOneTwoTimeLimitMin = 0;
 export const getQuizResponseOneTwoTimeLimitMax = 600;
 
+export const getQuizResponseOneTwoOwnTimeLimitMin = 0;
+
 export const getQuizResponseOneTwoMaxAttemptsMax = 20;
 
 export const getQuizResponseOneTwoPassPercentMax = 100;
@@ -2006,6 +2026,13 @@ export const GetQuizResponse = zod
         .min(getQuizResponseOneTwoTimeLimitMin)
         .max(getQuizResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(getQuizResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -3143,6 +3170,8 @@ export const updateQuizResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateQuizResponseOneTwoTimeLimitMin = 0;
 export const updateQuizResponseOneTwoTimeLimitMax = 600;
 
+export const updateQuizResponseOneTwoOwnTimeLimitMin = 0;
+
 export const updateQuizResponseOneTwoMaxAttemptsMax = 20;
 
 export const updateQuizResponseOneTwoPassPercentMax = 100;
@@ -3316,6 +3345,13 @@ export const UpdateQuizResponse = zod
         .min(updateQuizResponseOneTwoTimeLimitMin)
         .max(updateQuizResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(updateQuizResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -3956,6 +3992,8 @@ export const getQuizSummaryResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getQuizSummaryResponseTwoTimeLimitMin = 0;
 export const getQuizSummaryResponseTwoTimeLimitMax = 600;
 
+export const getQuizSummaryResponseTwoOwnTimeLimitMin = 0;
+
 export const getQuizSummaryResponseTwoMaxAttemptsMax = 20;
 
 export const getQuizSummaryResponseTwoPassPercentMax = 100;
@@ -4042,6 +4080,13 @@ export const GetQuizSummaryResponse = zod
         .min(getQuizSummaryResponseTwoTimeLimitMin)
         .max(getQuizSummaryResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(getQuizSummaryResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -4103,6 +4148,8 @@ export const getQuizWithAnswersResponseOneOneIdRegExp = new RegExp('^[A-Za-z0-9_
 
 export const getQuizWithAnswersResponseOneTwoTimeLimitMin = 0;
 export const getQuizWithAnswersResponseOneTwoTimeLimitMax = 600;
+
+export const getQuizWithAnswersResponseOneTwoOwnTimeLimitMin = 0;
 
 export const getQuizWithAnswersResponseOneTwoMaxAttemptsMax = 20;
 
@@ -4305,6 +4352,13 @@ export const GetQuizWithAnswersResponse = zod
         .min(getQuizWithAnswersResponseOneTwoTimeLimitMin)
         .max(getQuizWithAnswersResponseOneTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(getQuizWithAnswersResponseOneTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -4930,6 +4984,8 @@ export const publishQuizResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const publishQuizResponseTwoTimeLimitMin = 0;
 export const publishQuizResponseTwoTimeLimitMax = 600;
 
+export const publishQuizResponseTwoOwnTimeLimitMin = 0;
+
 export const publishQuizResponseTwoMaxAttemptsMax = 20;
 
 export const publishQuizResponseTwoPassPercentMax = 100;
@@ -5016,6 +5072,13 @@ export const PublishQuizResponse = zod
         .min(publishQuizResponseTwoTimeLimitMin)
         .max(publishQuizResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(publishQuizResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -5089,6 +5152,8 @@ export const unpublishQuizResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const unpublishQuizResponseTwoTimeLimitMin = 0;
 export const unpublishQuizResponseTwoTimeLimitMax = 600;
+
+export const unpublishQuizResponseTwoOwnTimeLimitMin = 0;
 
 export const unpublishQuizResponseTwoMaxAttemptsMax = 20;
 
@@ -5176,6 +5241,13 @@ export const UnpublishQuizResponse = zod
         .min(unpublishQuizResponseTwoTimeLimitMin)
         .max(unpublishQuizResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(unpublishQuizResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -5259,6 +5331,8 @@ export const changeQuizOwnerResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$')
 
 export const changeQuizOwnerResponseTwoTimeLimitMin = 0;
 export const changeQuizOwnerResponseTwoTimeLimitMax = 600;
+
+export const changeQuizOwnerResponseTwoOwnTimeLimitMin = 0;
 
 export const changeQuizOwnerResponseTwoMaxAttemptsMax = 20;
 
@@ -5346,6 +5420,13 @@ export const ChangeQuizOwnerResponse = zod
         .min(changeQuizOwnerResponseTwoTimeLimitMin)
         .max(changeQuizOwnerResponseTwoTimeLimitMax)
         .describe('Časový limit pokusu v minutách; `0` = bez limitu (QZ-002, R42).'),
+      ownTimeLimit: zod
+        .int()
+        .min(changeQuizOwnerResponseTwoOwnTimeLimitMin)
+        .optional()
+        .describe(
+          'Jen ve výpisu `listQuizzes`: limit přihlášeného v minutách (`0` = bez limitu), když mu ho výjimka\n(QZ-095) mění proti `timeLimit`. Jinak pole chybí; cizí výjimky odpověď nenese.\n',
+        ),
       maxAttempts: zod
         .int()
         .min(1)
@@ -5382,3 +5463,193 @@ export const ChangeQuizOwnerResponse = zod
     }),
   )
   .describe('Kvíz ve tvaru pro výpis a pro detail studenta (bez otázek).');
+
+/**
+ * Výjimky z časového limitu (QZ-095). Čte a mění je jen ten, kdo smí kvíz upravit (`quiz.edit-own`,
+ * `quiz.edit-others`); jinou odpovědí API je nenese.
+ * @summary Čas navíc u kvízu
+ */
+export const listQuizTimeExceptionsPathQuizIdMax = 64;
+
+export const listQuizTimeExceptionsPathQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListQuizTimeExceptionsParams = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(listQuizTimeExceptionsPathQuizIdMax)
+    .regex(listQuizTimeExceptionsPathQuizIdRegExp)
+    .describe('ID kvízu.'),
+});
+
+export const listQuizTimeExceptionsResponseElementsItemIdMax = 64;
+
+export const listQuizTimeExceptionsResponseElementsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizTimeExceptionsResponseElementsItemTargetUserIdMax = 255;
+
+export const listQuizTimeExceptionsResponseElementsItemTargetGroupIdMax = 64;
+
+export const listQuizTimeExceptionsResponseElementsItemTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizTimeExceptionsResponseElementsMax = 500;
+
+export const ListQuizTimeExceptionsResponse = zod.object({
+  elements: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(listQuizTimeExceptionsResponseElementsItemIdMax)
+          .regex(listQuizTimeExceptionsResponseElementsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+          ),
+        target: zod
+          .object({
+            type: zod.enum(['user', 'group']),
+            userId: zod.string().min(1).max(listQuizTimeExceptionsResponseElementsItemTargetUserIdMax).optional(),
+            groupId: zod
+              .string()
+              .min(1)
+              .max(listQuizTimeExceptionsResponseElementsItemTargetGroupIdMax)
+              .regex(listQuizTimeExceptionsResponseElementsItemTargetGroupIdRegExp)
+              .optional()
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+              ),
+          })
+          .describe('Student (`userId`) nebo skupina (`groupId`).'),
+        allowance: zod
+          .enum(['x1.25', 'x1.5', 'x2', 'unlimited'])
+          .describe('Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'),
+        userName: zod.string().nullish().describe('Jen u studenta; `null` = člověk už není znám.'),
+        groupName: zod.string().nullish().describe('Jen u skupiny.'),
+        groupOwnerName: zod.string().nullish().describe('Jen u skupiny jiného učitele.'),
+      }),
+    )
+    .max(listQuizTimeExceptionsResponseElementsMax),
+});
+
+/**
+ * Na jeden cíl je jedna výjimka: opakované nastavení změní její hodnotu, stejná hodnota nezapíše nic. Verzi
+ * kvízu nemění. Skupinu lze zvolit jako u zpřístupnění kapitoly (vlastní, správce jakoukoli; jinak `422`
+ * `GROUP_NOT_FOUND`), člověka jen studenta (jinak `422` `STUDENT_NOT_FOUND`). Kvíz bez limitu `422`
+ * `QUIZ_WITHOUT_TIME_LIMIT`, nejvýš 500 výjimek (`TIME_EXCEPTION_LIMIT`). Platí pro pokusy zahájené potom.
+ * Zapisuje se do auditu.
+ * @summary Dát studentovi nebo skupině čas navíc
+ */
+export const setQuizTimeExceptionPathQuizIdMax = 64;
+
+export const setQuizTimeExceptionPathQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetQuizTimeExceptionParams = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(setQuizTimeExceptionPathQuizIdMax)
+    .regex(setQuizTimeExceptionPathQuizIdRegExp)
+    .describe('ID kvízu.'),
+});
+
+export const setQuizTimeExceptionBodyTargetUserIdMax = 255;
+
+export const setQuizTimeExceptionBodyTargetGroupIdMax = 64;
+
+export const setQuizTimeExceptionBodyTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const SetQuizTimeExceptionBody = zod.object({
+  target: zod
+    .object({
+      type: zod.enum(['user', 'group']),
+      userId: zod.string().min(1).max(setQuizTimeExceptionBodyTargetUserIdMax).optional(),
+      groupId: zod
+        .string()
+        .min(1)
+        .max(setQuizTimeExceptionBodyTargetGroupIdMax)
+        .regex(setQuizTimeExceptionBodyTargetGroupIdRegExp)
+        .optional()
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+        ),
+    })
+    .describe('Student (`userId`) nebo skupina (`groupId`).'),
+  allowance: zod
+    .enum(['x1.25', 'x1.5', 'x2', 'unlimited'])
+    .describe('Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'),
+});
+
+export const setQuizTimeExceptionResponseElementsItemIdMax = 64;
+
+export const setQuizTimeExceptionResponseElementsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const setQuizTimeExceptionResponseElementsItemTargetUserIdMax = 255;
+
+export const setQuizTimeExceptionResponseElementsItemTargetGroupIdMax = 64;
+
+export const setQuizTimeExceptionResponseElementsItemTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const setQuizTimeExceptionResponseElementsMax = 500;
+
+export const SetQuizTimeExceptionResponse = zod.object({
+  elements: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(setQuizTimeExceptionResponseElementsItemIdMax)
+          .regex(setQuizTimeExceptionResponseElementsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+          ),
+        target: zod
+          .object({
+            type: zod.enum(['user', 'group']),
+            userId: zod.string().min(1).max(setQuizTimeExceptionResponseElementsItemTargetUserIdMax).optional(),
+            groupId: zod
+              .string()
+              .min(1)
+              .max(setQuizTimeExceptionResponseElementsItemTargetGroupIdMax)
+              .regex(setQuizTimeExceptionResponseElementsItemTargetGroupIdRegExp)
+              .optional()
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}`.\n',
+              ),
+          })
+          .describe('Student (`userId`) nebo skupina (`groupId`).'),
+        allowance: zod
+          .enum(['x1.25', 'x1.5', 'x2', 'unlimited'])
+          .describe('Čas navíc: 1,25×, 1,5×, 2× limitu (na celé minuty nahoru), nebo bez limitu.'),
+        userName: zod.string().nullish().describe('Jen u studenta; `null` = člověk už není znám.'),
+        groupName: zod.string().nullish().describe('Jen u skupiny.'),
+        groupOwnerName: zod.string().nullish().describe('Jen u skupiny jiného učitele.'),
+      }),
+    )
+    .max(setQuizTimeExceptionResponseElementsMax),
+});
+
+/**
+ * Zahájené pokusy se nemění (QZ-095). Zapisuje se do auditu.
+ * @summary Zrušit čas navíc
+ */
+export const deleteQuizTimeExceptionPathQuizIdMax = 64;
+
+export const deleteQuizTimeExceptionPathQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const deleteQuizTimeExceptionPathExceptionIdMax = 64;
+
+export const deleteQuizTimeExceptionPathExceptionIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DeleteQuizTimeExceptionParams = zod.object({
+  quizId: zod
+    .string()
+    .min(1)
+    .max(deleteQuizTimeExceptionPathQuizIdMax)
+    .regex(deleteQuizTimeExceptionPathQuizIdRegExp)
+    .describe('ID kvízu.'),
+  exceptionId: zod
+    .string()
+    .min(1)
+    .max(deleteQuizTimeExceptionPathExceptionIdMax)
+    .regex(deleteQuizTimeExceptionPathExceptionIdRegExp)
+    .describe('ID výjimky.'),
+});
+
+export const DeleteQuizTimeExceptionResponse = zod.void();

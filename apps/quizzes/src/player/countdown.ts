@@ -12,6 +12,8 @@ export const playerClock = { now: (): number => performance.now() };
 
 /** When to warn: one minute before the end, once (ASM-011). */
 export const WARN_AT_SECONDS = 60;
+/** ASM-098: the earlier notice, for a limit longer than this. */
+export const EARLY_WARN_AT_SECONDS = 300;
 /** The client submits with a margin: when 1 s or less is left by its own count (ASM-015). */
 export const AUTO_SUBMIT_AT_SECONDS = 1;
 
@@ -58,6 +60,7 @@ export function nextTickDelay(left: number): number {
 export class Countdown {
   private anchor: { seconds: number; at: number } | null;
   private warned = false;
+  private warnedEarly = false;
   private expired = false;
 
   constructor(timing: ServerTiming, now: number) {
@@ -88,6 +91,18 @@ export class Countdown {
   left(now: number): number | null {
     if (!this.anchor) return null;
     return Math.max(0, this.anchor.seconds - (now - this.anchor.at) / 1000);
+  }
+
+  /**
+   * True exactly once: the first time the count is at five minutes or less and more than the last minute (ASM-098).
+   * `limitMinutes` = the attempt's limit: one of five minutes or less has no earlier notice.
+   */
+  takeEarlyWarning(now: number, limitMinutes: number): boolean {
+    const left = this.left(now);
+    if (left === null || this.warnedEarly || limitMinutes * 60 <= EARLY_WARN_AT_SECONDS) return false;
+    if (left > EARLY_WARN_AT_SECONDS || left <= WARN_AT_SECONDS) return false;
+    this.warnedEarly = true;
+    return true;
   }
 
   /** True exactly once: the first time the count is at a minute or less (ASM-011). */

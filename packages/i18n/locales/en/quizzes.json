@@ -97,7 +97,9 @@
       }
     },
     "lastPassed": "Last passed, {percent}",
-    "lastFailed": "Last not passed, {percent}"
+    "lastFailed": "Last not passed, {percent}",
+    "ownTimed": "Your time: {minutes} min",
+    "ownNoTime": "Your time: no limit"
   },
   "detail": {
     "title": "Quiz",
@@ -129,7 +131,8 @@
       "updated": "Updated",
       "pass": "To pass",
       "passValue": "at least {percent}",
-      "passNext": "(new attempts at least {percent})"
+      "passNext": "(new attempts at least {percent})",
+      "ownTimeLimit": "Your time"
     },
     "start": {
       "button": "Start the quiz",
@@ -263,7 +266,11 @@
       "noTime": "no time limit",
       "attemptsUnlimited": "unlimited attempts",
       "attemptsUsed": "{used, number} used",
-      "points": "{count, plural, one {# point} other {# points}}"
+      "points": "{count, plural, one {# point} other {# points}}",
+      "ownTime": "Your time: {minutes} min",
+      "ownNoTime": "Your time: no time limit",
+      "attemptTime": "Time of this attempt: {minutes} min",
+      "attemptNoTime": "This attempt has no time limit"
     }
   },
   "attempt": {

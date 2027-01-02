@@ -83,7 +83,8 @@ export interface SessionHandlers {
   /** A submission the student left did not simply succeed (a success goes to `onResult`). */
   onLeft: (message: LeftSubmission) => void;
   /** A minute is left (ASM-011). */
-  onWarning: () => void;
+  /** `early`: the five minute notice (ASM-098), else the last minute (ASM-011). */
+  onWarning: (early: boolean) => void;
 }
 
 /** Runs `fn` after (or every) `ms`; returns what cancels it. */
@@ -579,11 +580,12 @@ export class AttemptSession {
     return left !== null && left <= AUTO_SUBMIT_AT_SECONDS;
   }
 
-  /** The warning a minute before (ASM-011) and the automatic submission (ASM-013). Changes nothing else (#450). */
+  /** The notice five minutes before (ASM-098), the warning a minute before (ASM-011) and the automatic submission (ASM-013). Changes nothing else (#450). */
   private tick(): void {
     if (this.ended) return;
     const at = this.options.now();
-    if (this.countdown.takeWarning(at)) this.handlers.onWarning();
+    if (this.countdown.takeEarlyWarning(at, this.initial.timeLimit)) this.handlers.onWarning(true);
+    if (this.countdown.takeWarning(at)) this.handlers.onWarning(false);
     if (this.countdown.takeExpiry(at)) this.submit(true);
   }
 

@@ -36,7 +36,8 @@
       "minutes": "{count, plural, one {# minute} other {# minutes}}",
       "seconds": "{count, plural, one {# second} other {# seconds}}",
       "warningTitle": "Last minute",
-      "warningText": "When the time is up, the quiz is submitted automatically, including answers you are still writing."
+      "warningText": "When the time is up, the quiz is submitted automatically, including answers you are still writing.",
+      "earlyTitle": "Less than 5 minutes left"
     },
     "nav": {
       "label": "Quiz questions",

@@ -184,7 +184,9 @@
       "due": "due {date}",
       "pastDue": "was due {date}",
       "closes": "closes {date}",
-      "closed": "closed {date}"
+      "closed": "closed {date}",
+      "ownLimit": "your time {minutes, number} min",
+      "ownNoLimit": "your time: no limit"
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {

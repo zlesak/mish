@@ -162,11 +162,41 @@ VM. Na VM (M4) platí:
   `SOPS_AGE_KEY_FILE=/etc/mish/sops-age-key.txt sops -d --input-type dotenv --output-type dotenv
   staging.env.sops > infra/staging.env`.
 - Nový správce nebo rotace klíče: přidat/odebrat příjemce v `.sops.yaml` a `sops updatekeys staging.env.sops`;
-  rotace hesel = změna v `sops staging.env.sops` a nové nasazení. Starší záloha se obnoví i po rotaci hesel
+  rotace hesel databází **nestačí změnit v env souboru** (postup níže). Starší záloha se obnoví i po rotaci hesel
   Monga a databáze Keycloaku (cílový stack si ponechá své uživatele Monga, viz obnova výše); heslo správce
   Keycloaku ale přijde ze zálohy, takže po obnově staré zálohy platí to z doby zálohy, dokud ho správce znovu
   nezmění (`kcadm.sh set-password`).
 - Klíč záloh (age) a klíč sops jsou různé páry: zálohy může otevřít jen správce, ne VM.
+
+### Rotace hesel databází a správce Keycloaku
+
+`MONGO_*_PASSWORD`, `KEYCLOAK_DB_PASSWORD` a `KEYCLOAK_ADMIN_PASSWORD` se uplatní **jen při prvním startu s prázdným
+svazkem**. Změna jen v env souboru by po nasazení nechala databázi se starým heslem a aplikace by se nepřipojila.
+**Naplánujte to jako odstávku** a zatím to berte jako nevyzkoušené (nikdo to na stacku nezkusil, poprvé mimo provoz):
+
+1. záloha;
+2. na VM nejdřív zapsat nové hodnoty do `sops staging.env.sops` (jinak je další rozšifrování přepíše starými);
+3. změnit hesla v běžících službách (příkazy níže, hesla zadávat na výzvu);
+4. rozšifrovat do `infra/staging.env` (lokálně soubor rovnou upravit) a nasadit aktuální verzi,
+   `infra/deploy/deploy.sh <verze>`.
+
+Nasazení vytvoří znovu služby, kterým se změnilo prostředí (Mongo, PostgreSQL, Keycloak, app), takže po tu dobu
+systém neběží. Po změně hesla roota je `mongo` až do nasazení `unhealthy` (healthcheck má ještě staré). Heslo správce
+Keycloaku se v env souboru jen eviduje, do běžícího stacku se z něj nepřenáší.
+
+```bash
+# Mongo (MONGO_APP_PASSWORD; jen hex, jde do URL). Root obdobně: getSiblingDB("admin") a MONGO_INITDB_ROOT_USERNAME
+infra/deploy/compose.sh exec mongo mongosh --quiet --norc "mongodb://mongo:27017/?replicaSet=rs0" --eval '
+  db.getSiblingDB("admin").auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD);
+  db.getSiblingDB(process.env.MONGO_DB).changeUserPassword(process.env.MONGO_APP_USER, passwordPrompt())'
+# PostgreSQL Keycloaku (KEYCLOAK_DB_PASSWORD)
+infra/deploy/compose.sh exec keycloak-db psql -U keycloak -d keycloak -c '\password keycloak'
+# správce Keycloaku
+infra/deploy/compose.sh exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --config /tmp/kcadm.config --server http://localhost:8080/auth --realm master --user admin
+infra/deploy/compose.sh exec keycloak /opt/keycloak/bin/kcadm.sh set-password \
+  --config /tmp/kcadm.config -r master --username admin
+```
 
 Konkrétní soubory `.sops.yaml` a `staging.env.sops` vzniknou s VM v M4 (#114); v M1 žádný skutečný VM není a
 lokální `.env` / `staging.env` obsahují jen hodnoty na jedno použití ([threat model T-X-01](../security/threat-model.md)).

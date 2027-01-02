@@ -146,9 +146,9 @@ Keycloak; žádný runbook zatím nepopisuje, jak je napojit na lokální stack.
 jednodušší stack níže.
 
 ```sh
-pnpm --filter @mish/api build
+pnpm turbo run build --filter=@mish/api    # i s balíčky, na kterých API stojí
 MONGO_URL=… OIDC_ISSUER=… pnpm --filter @mish/api start   # http://localhost:3100/api/health
-pnpm --filter @mish/shell dev                            # http://localhost:3000
+pnpm --filter @mish/shell dev                            # http://localhost:3000, jen shell bez remotů
 ```
 
 **Celý stack se seed daty.** Potřebuje Docker (na Macu např. Colima). Postaví image z commitnutého stromu, nasadí je na
@@ -175,6 +175,8 @@ Další postupy a porty: [lokální stack](docs/runbooks/local-stack.md), [nasaz
 ## Kam dál
 
 - [`docs/README.md`](docs/README.md): rozcestník celé dokumentace.
+- Nový v projektu: [úvod pro vývojáře](docs/developer-start.md), [provoz](docs/runbooks/README.md),
+  [předání projektu](docs/handover.md).
 - [Runbooky](docs/runbooks): [lokální stack](docs/runbooks/local-stack.md), [nasazení](docs/runbooks/deploy.md),
   [e2e](docs/runbooks/e2e.md), [CI](docs/runbooks/ci.md), [záloha a obnova](docs/runbooks/backup-restore.md),
   [analytika učení](docs/runbooks/analytics.md), [snímky návodů](docs/runbooks/guide-screenshots.md).

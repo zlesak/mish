@@ -61,6 +61,21 @@ describe('quizzes listing for a student', () => {
     ]);
   });
 
+  it.each([
+    [30, 'list.ownTimed'],
+    [0, 'list.ownNoTime'],
+  ])('QZ-095: a row says her own limit (%i minutes)', async (ownTimeLimit, key) => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes'
+        ? json({ total: 1, page: 0, elements: [{ ...quiz, timeLimit: 20, ownTimeLimit }] })
+        : answer(input),
+    );
+    render(remote(i18n, '/quizzes'));
+    expect(await screen.findByText(i18n.t(`quizzes:${key}`, { minutes: ownTimeLimit }))).toBeTruthy();
+    expect(screen.queryByText(i18n.t('quizzes:list.timed', { minutes: 20 }))).toBeNull();
+    fetchSpy.mockImplementation(answer);
+  });
+
   it('#1021: the last result is judged by the limit of its attempt', async () => {
     fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
       new URL(String(input), 'https://app').pathname === '/api/results'

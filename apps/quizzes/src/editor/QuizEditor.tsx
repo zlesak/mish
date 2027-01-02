@@ -15,7 +15,7 @@ import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
 import { hrefs } from '../routes';
-import { BasicsPanel } from './BasicsPanel';
+import { BasicsSection } from './BasicsSection';
 import { BlockedNotice } from './BlockedNotice';
 import { blocking, hintsWithAnswer, questionOf, type EditorFinding } from './check';
 import { totalPoints, type Draft } from './draft';
@@ -403,23 +403,7 @@ function QuizEditorForm(props: FormProps) {
           )}
           <div className={styles.sections}>
             {whole || form.current === null ? (
-              <div onFocus={() => form.show(null)}>
-                <BasicsPanel
-                  draft={draft}
-                  onChange={form.changeBasics}
-                  messages={messages}
-                  chapter={data.chapter}
-                  onChapter={(chapter) => {
-                    data.noteChapter(chapter);
-                    form.changeBasics({ chapterId: chapter?.id ?? null });
-                  }}
-                  chaptersFailed={data.chaptersFailed}
-                  joinedChapter={
-                    quiz?.chapterId ? { id: quiz.chapterId, name: quiz.chapterName ?? quiz.chapterId } : undefined
-                  }
-                  stored={quiz?.id ? { passPercent: form.initial.passPercent } : undefined}
-                />
-              </div>
+              <BasicsSection form={form} data={data} messages={messages} quiz={quiz} />
             ) : (
               <p className={styles.quizName}>{draft.name}</p>
             )}

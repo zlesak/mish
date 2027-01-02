@@ -115,8 +115,5 @@ zůstane ve stavu „uzavřené“.
 ## Bus factor (R-01): co je potřeba mít
 
 Samostatně, protože jde o jedno ze dvou rizik s dopadem i pravděpodobností V (spolu s R-12) a jediné, které se nedá zmírnit kódem.
-Úkoly vycházejí z #97:
-
-- [ ] Provozní dokumentace: nasazení, návrat k předchozí verzi (#101), obnova ze zálohy krok za krokem (#93).
-- [ ] Předávací postup: kde jsou tajemství, kdo má přístup k serveru, Keycloaku, DNS, zálohám a GitHubu.
-- [ ] **Druhý správce s přístupy**, který si aspoň jednou vyzkoušel obnovu a nasazení podle dokumentace.
+Úkoly vycházejí z #97 a vede je jeden seznam, [předání projektu](handover.md): co předat, co si druhý správce ručně
+vyzkouší a co musí rozhodnout vlastník. Provozní postupy jsou v [rozcestníku provozu](runbooks/README.md).

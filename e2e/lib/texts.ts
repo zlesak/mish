@@ -10,6 +10,7 @@ import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: '
 import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
 import quizzesCs from '../../packages/i18n/locales/cs/quizzes.json' with { type: 'json' };
 import quizEditorCs from '../../packages/i18n/locales/cs/quiz-editor.json' with { type: 'json' };
+import quizTimeCs from '../../packages/i18n/locales/cs/quiz-time.json' with { type: 'json' };
 import quizPlayerCs from '../../packages/i18n/locales/cs/quiz-player.json' with { type: 'json' };
 import quizResultsCs from '../../packages/i18n/locales/cs/quiz-results.json' with { type: 'json' };
 import dashboardCs from '../../packages/i18n/locales/cs/dashboard.json' with { type: 'json' };
@@ -44,6 +45,7 @@ export const texts = {
   // Namespaces of the quizzes remote (M3-7 founded the files; M3-8, M3-9 and M3-10 fill their own).
   quizzes: quizzesCs,
   'quiz-editor': quizEditorCs,
+  'quiz-time': quizTimeCs,
   'quiz-player': quizPlayerCs,
   'quiz-results': quizResultsCs,
   // Texts shared by every remote (@mish/ui filter texts: filterCombo, searchNotice of #409).

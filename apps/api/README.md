@@ -44,7 +44,7 @@ v Mongu ([katalog událostí](../../docs/events.md)). Každý modul vlastní kol
 ## Příkazy
 
 ```sh
-pnpm --filter @mish/api build && pnpm --filter @mish/api start   # http://localhost:3100/api/health
+pnpm turbo run build --filter=@mish/api && pnpm --filter @mish/api start   # http://localhost:3100/api/health
 pnpm --filter @mish/api test
 ```
 
