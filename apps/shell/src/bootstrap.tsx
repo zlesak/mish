@@ -8,6 +8,7 @@ import { watchHistorySteps } from '@mish/ui/page';
 import { authSettings } from './auth/config';
 import { renderKeepingPlace } from './landing/keepPlace';
 import { loadLanding } from './landing/load';
+import { watchOutsideLinks } from './links/outsideLinks';
 import { startShellRum } from './observability/rum';
 import { paths } from './paths';
 import { watchPlace } from './layout/place';
@@ -24,6 +25,8 @@ if (!root) throw new Error('#root element missing in index.html');
 watchHistorySteps();
 // #772: the place on the page over a reload.
 watchPlace();
+// NAV-031: a link out of MISH asks first.
+watchOutsideLinks();
 
 // MF-05: the active route's remote starts loading while the shell initialises i18n.
 preloadActiveRemote(window.location.pathname);

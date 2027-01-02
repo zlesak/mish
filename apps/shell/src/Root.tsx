@@ -10,6 +10,7 @@ import { SignOutDialog } from './auth/SignOutDialog';
 import { AppError } from './AppError';
 import { ErrorBoundary } from './ErrorBoundary';
 import { MissingTexts } from './errors/MissingTexts';
+import { OutsideLinkGuard } from './links/OutsideLinkGuard';
 
 function Toasts() {
   const { t } = useTranslation('shell');
@@ -41,6 +42,8 @@ export function Root({ i18n, queryClient }: { i18n: I18n; queryClient: QueryClie
             {/* Outside the router and the page: a re-login never unmounts what the user is working on. */}
             <SessionExpiredDialog />
             <SignOutDialog />
+            {/* NAV-031: over whatever is shown, also a dialog or a preview. */}
+            <OutsideLinkGuard />
           </QueryClientProvider>
         </AppLocaleProvider>
       </I18nextProvider>
